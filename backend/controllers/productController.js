@@ -1,0 +1,473 @@
+const mongoose = require('mongoose');
+const Product = require('../models/Product');
+const { uploadProductImages, deleteProductImage } = require('../middleware/uploadMiddleware');
+
+const AGE_GROUP_ALIASES = {
+  '9-12 Yrs': ['9-10 Yrs', '11-12 Yrs', '9-12 Yrs'],
+};
+
+const parseJsonField = (value, fallback) => {
+  if (value === undefined || value === null || value === '') return fallback;
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+};
+
+const parseStringList = (value) => {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[')) {
+      const parsed = parseJsonField(trimmed, []);
+      if (Array.isArray(parsed)) {
+        return parsed.map((item) => String(item).trim()).filter(Boolean);
+      }
+    }
+    return trimmed
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  return [];
+};
+
+const toBoolean = (value, fallback = false) => {
+  if (value === undefined || value === null || value === '') return fallback;
+  return value === true || value === 'true';
+};
+
+const buildOrderedImages = (imageOrder, existingImages, uploadedImages, urlImages) => {
+  if (!Array.isArray(imageOrder) || imageOrder.length === 0) {
+    return [...(existingImages || []), ...(uploadedImages || []), ...(urlImages || [])];
+  }
+  const result = [];
+  for (const item of imageOrder) {
+    if (item?.type === 'existing' && item.url) {
+      const match = (existingImages || []).find((img) => img.url === item.url);
+      result.push(match || { url: item.url, public_id: item.public_id || '' });
+    } else if (item?.type === 'new' && Number.isInteger(item.fileIndex)) {
+      const uploaded = uploadedImages?.[item.fileIndex];
+      if (uploaded) result.push(uploaded);
+    } else if (item?.type === 'uploaded' && item.url) {
+      result.push({ url: item.url.trim(), public_id: (item.public_id || '').trim() });
+    } else if (item?.type === 'url' && item.url) {
+      result.push({ url: item.url.trim(), public_id: '' });
+    }
+  }
+  return result.length > 0
+    ? result
+    : [...(existingImages || []), ...(uploadedImages || []), ...(urlImages || [])];
+};
+
+const getMinPrice = (product) => {
+  if (!product.variants || product.variants.length === 0) return 0;
+  return Math.min(...product.variants.map((v) => Number(v.price) || 0));
+};
+
+const getProducts = async (req, res, next) => {
+  try {
+    const {
+      category,
+      ageGroup,
+      color,
+      minPrice,
+      maxPrice,
+      inStock,
+      featured,
+      search,
+      sort = 'newest',
+      includeInactive,
+    } = req.query;
+
+    const filter = {};
+    if (includeInactive !== 'true') {
+      filter.isActive = true;
+    }
+
+    if (category) {
+      const cats = category.split(',').map((c) => c.trim()).filter(Boolean);
+      if (cats.length > 0) filter.category = { $in: cats };
+    }
+
+    if (color) {
+      const colors = color.split(',').map((c) => new RegExp(`^${c.trim()}$`, 'i'));
+      if (colors.length > 0) filter.color = { $in: colors };
+    }
+
+    if (featured === 'true') {
+      filter.isFeatured = true;
+    }
+
+    if (search && search.trim()) {
+      const regex = new RegExp(search.trim(), 'i');
+      filter.$or = [
+        { name: regex },
+        { title: regex },
+        { description: regex },
+        { category: regex },
+        { subcategory: regex },
+        { productType: regex },
+        { color: regex },
+        { fabric: regex },
+        { pattern: regex },
+        { workType: regex },
+        { occasion: regex },
+        { sku: regex },
+        { tags: regex },
+        { searchKeywords: regex },
+      ];
+    }
+
+    const ageList = ageGroup
+      ? ageGroup
+          .split(',')
+          .flatMap((ag) => AGE_GROUP_ALIASES[ag.trim()] || [ag.trim()])
+          .filter(Boolean)
+      : null;
+
+    const minP = minPrice !== undefined && minPrice !== '' ? Number(minPrice) : null;
+    const maxP = maxPrice !== undefined && maxPrice !== '' ? Number(maxPrice) : null;
+    const wantInStock = inStock === 'true';
+
+    if (ageList || minP !== null || maxP !== null || wantInStock) {
+      const elemMatch = {};
+      if (ageList && ageList.length > 0) {
+        elemMatch.ageGroup = { $in: ageList };
+      }
+      if (minP !== null || maxP !== null) {
+        elemMatch.price = {};
+        if (minP !== null && !Number.isNaN(minP)) elemMatch.price.$gte = minP;
+        if (maxP !== null && !Number.isNaN(maxP)) elemMatch.price.$lte = maxP;
+      }
+      if (wantInStock) {
+        elemMatch.stock = { $gt: 0 };
+      }
+      filter.variants = { $elemMatch: elemMatch };
+    }
+
+    let products = await Product.find(filter).sort({ createdAt: -1 }).lean();
+
+    if (sort === 'price_asc') {
+      products.sort((a, b) => getMinPrice(a) - getMinPrice(b));
+    } else if (sort === 'price_desc') {
+      products.sort((a, b) => getMinPrice(b) - getMinPrice(a));
+    }
+
+    res.json({ products, total: products.length });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getProductById = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const query = mongoose.Types.ObjectId.isValid(id) ? { _id: id } : { slug: id };
+    const product = await Product.findOne(query);
+
+    if (!product) {
+      res.status(404);
+      return next(new Error('Product not found'));
+    }
+
+    res.json(product);
+  } catch (err) {
+    next(err);
+  }
+};
+
+const uploadImages = async (req, res, next) => {
+  try {
+    if (!req.files || req.files.length === 0) {
+      res.status(400);
+      return next(new Error('Please select at least one image file to upload'));
+    }
+    const images = await uploadProductImages(req.files, req);
+    res.status(201).json({ images });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const deleteUploadedImage = async (req, res, next) => {
+  try {
+    const publicId = req.body?.public_id || req.query?.public_id;
+    if (!publicId) {
+      res.status(400);
+      return next(new Error('public_id is required'));
+    }
+    const outcome = await deleteProductImage(publicId);
+    res.json({ message: 'Image deleted', public_id: publicId, outcome });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const createProduct = async (req, res, next) => {
+  try {
+    const {
+      name,
+      title,
+      description,
+      category,
+      subcategory,
+      productType,
+      fabric,
+      color,
+      pattern,
+      workType,
+      occasion,
+      style,
+      washCare,
+      seoTitle,
+      seoDescription,
+      sku,
+      price,
+      discountPrice,
+      status,
+      isFeatured,
+      isNewArrival,
+      isActive,
+      aiGenerated,
+      aiApproved,
+    } = req.body;
+
+    const variants = parseJsonField(req.body.variants, []);
+    const imageUrls = parseJsonField(req.body.imageUrls, []);
+    const imageOrder = parseJsonField(req.body.imageOrder, null);
+
+    if (!Array.isArray(variants) || variants.length === 0) {
+      res.status(400);
+      return next(new Error('At least one age/size variant is required'));
+    }
+
+    const uploadedImages = await uploadProductImages(req.files, req);
+    const urlImages = Array.isArray(imageUrls)
+      ? imageUrls
+          .filter((u) => typeof u === 'string' && u.trim())
+          .map((u) => ({ url: u.trim(), public_id: '' }))
+      : [];
+
+    const images = buildOrderedImages(imageOrder, [], uploadedImages, urlImages);
+    const resolvedStatus = ['Active', 'Draft', 'Out of Stock'].includes(status)
+      ? status
+      : isActive === false || isActive === 'false'
+      ? 'Draft'
+      : 'Active';
+
+    const product = await Product.create({
+      name,
+      title: title || name,
+      description,
+      category,
+      subcategory: subcategory || '',
+      productType: productType || '',
+      fabric: fabric || '',
+      color,
+      pattern: pattern || '',
+      workType: workType || '',
+      occasion: occasion || '',
+      style: style || '',
+      washCare,
+      seoTitle: seoTitle || '',
+      seoDescription: seoDescription || '',
+      tags: parseStringList(req.body.tags),
+      searchKeywords: parseStringList(req.body.searchKeywords),
+      sku: sku || '',
+      price: price !== undefined && price !== '' ? Number(price) : undefined,
+      discountPrice:
+        discountPrice !== undefined && discountPrice !== '' ? Number(discountPrice) : undefined,
+      status: resolvedStatus,
+      variants: variants.map((v) => ({
+        ageGroup: v.ageGroup,
+        lengthInches: Number(v.lengthInches) || 0,
+        waistInches: Number(v.waistInches) || 0,
+        price: Number(v.price),
+        mrp: v.mrp ? Number(v.mrp) : undefined,
+        stock: Number(v.stock) || 0,
+      })),
+      images,
+      isFeatured: toBoolean(isFeatured, false),
+      isNewArrival: toBoolean(isNewArrival, false),
+      isActive:
+        isActive === undefined ? resolvedStatus !== 'Draft' : toBoolean(isActive, true),
+      aiGenerated: toBoolean(aiGenerated, false),
+      aiNeedsReview: parseStringList(req.body.aiNeedsReview),
+      aiApproved: toBoolean(aiApproved, false),
+    });
+
+    res.status(201).json(product);
+  } catch (err) {
+    next(err);
+  }
+};
+
+const updateProduct = async (req, res, next) => {
+  try {
+    const product = await Product.findById(req.params.id);
+    if (!product) {
+      res.status(404);
+      return next(new Error('Product not found'));
+    }
+
+    const {
+      name,
+      title,
+      description,
+      category,
+      subcategory,
+      productType,
+      fabric,
+      color,
+      pattern,
+      workType,
+      occasion,
+      style,
+      washCare,
+      seoTitle,
+      seoDescription,
+      sku,
+      price,
+      discountPrice,
+      status,
+      isFeatured,
+      isNewArrival,
+      isActive,
+      aiGenerated,
+      aiApproved,
+    } = req.body;
+
+    if (name !== undefined) product.name = name;
+    if (title !== undefined) product.title = title;
+    if (description !== undefined) product.description = description;
+    if (category !== undefined) product.category = category;
+    if (subcategory !== undefined) product.subcategory = subcategory;
+    if (productType !== undefined) product.productType = productType;
+    if (fabric !== undefined) product.fabric = fabric;
+    if (color !== undefined) product.color = color;
+    if (pattern !== undefined) product.pattern = pattern;
+    if (workType !== undefined) product.workType = workType;
+    if (occasion !== undefined) product.occasion = occasion;
+    if (style !== undefined) product.style = style;
+    if (washCare !== undefined) product.washCare = washCare;
+    if (seoTitle !== undefined) product.seoTitle = seoTitle;
+    if (seoDescription !== undefined) product.seoDescription = seoDescription;
+    if (req.body.tags !== undefined) product.tags = parseStringList(req.body.tags);
+    if (req.body.searchKeywords !== undefined) {
+      product.searchKeywords = parseStringList(req.body.searchKeywords);
+    }
+    if (sku !== undefined) product.sku = sku;
+    if (price !== undefined && price !== '') product.price = Number(price);
+    if (discountPrice !== undefined) {
+      product.discountPrice = discountPrice === '' ? undefined : Number(discountPrice);
+    }
+    if (status !== undefined && ['Active', 'Draft', 'Out of Stock'].includes(status)) {
+      product.status = status;
+    }
+    if (isFeatured !== undefined) product.isFeatured = toBoolean(isFeatured, false);
+    if (isNewArrival !== undefined) product.isNewArrival = toBoolean(isNewArrival, false);
+    if (isActive !== undefined) {
+      product.isActive = toBoolean(isActive, true);
+      if (status === undefined) {
+        product.status = product.isActive ? 'Active' : 'Draft';
+      }
+    }
+    if (aiGenerated !== undefined) product.aiGenerated = toBoolean(aiGenerated, false);
+    if (req.body.aiNeedsReview !== undefined) {
+      product.aiNeedsReview = parseStringList(req.body.aiNeedsReview);
+    }
+    if (aiApproved !== undefined) product.aiApproved = toBoolean(aiApproved, false);
+
+    if (req.body.variants !== undefined) {
+      const parsedVariants = parseJsonField(req.body.variants, null);
+      if (!Array.isArray(parsedVariants) || parsedVariants.length === 0) {
+        res.status(400);
+        return next(new Error('At least one age/size variant is required'));
+      }
+      product.variants = parsedVariants.map((v) => ({
+        _id: v._id,
+        ageGroup: v.ageGroup,
+        lengthInches: Number(v.lengthInches) || 0,
+        waistInches: Number(v.waistInches) || 0,
+        price: Number(v.price),
+        mrp: v.mrp ? Number(v.mrp) : undefined,
+        stock: Number(v.stock) || 0,
+      }));
+    }
+
+    const removeImageIds = parseJsonField(req.body.removeImageIds, []);
+    if (Array.isArray(removeImageIds) && removeImageIds.length > 0) {
+      for (const pubId of removeImageIds) {
+        await deleteProductImage(pubId);
+      }
+      product.images = product.images.filter(
+        (img) => !removeImageIds.includes(img.public_id) && !removeImageIds.includes(img.url)
+      );
+    }
+
+    const keepImages = parseJsonField(req.body.existingImages, null);
+    const baseExisting = Array.isArray(keepImages) ? keepImages : product.images;
+
+    const uploadedImages = await uploadProductImages(req.files, req);
+    const imageUrls = parseJsonField(req.body.imageUrls, []);
+    const urlImages = Array.isArray(imageUrls)
+      ? imageUrls
+          .filter((u) => typeof u === 'string' && u.trim())
+          .map((u) => ({ url: u.trim(), public_id: '' }))
+      : [];
+
+    const imageOrder = parseJsonField(req.body.imageOrder, null);
+    if (Array.isArray(imageOrder) && imageOrder.length > 0) {
+      product.images = buildOrderedImages(imageOrder, baseExisting, uploadedImages, urlImages);
+    } else {
+      if (Array.isArray(keepImages)) {
+        product.images = keepImages;
+      }
+      if (uploadedImages.length > 0 || urlImages.length > 0) {
+        product.images.push(...uploadedImages, ...urlImages);
+      }
+    }
+
+    const updated = await product.save();
+    res.json(updated);
+  } catch (err) {
+    next(err);
+  }
+};
+
+const deleteProduct = async (req, res, next) => {
+  try {
+    const product = await Product.findById(req.params.id);
+    if (!product) {
+      res.status(404);
+      return next(new Error('Product not found'));
+    }
+
+    for (const img of product.images || []) {
+      if (img.public_id) {
+        await deleteProductImage(img.public_id);
+      }
+    }
+
+    await product.deleteOne();
+    res.json({ message: 'Product deleted successfully' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+module.exports = {
+  getProducts,
+  getProductById,
+  uploadImages,
+  deleteUploadedImage,
+  createProduct,
+  updateProduct,
+  deleteProduct,
+};

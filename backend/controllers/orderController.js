@@ -1,0 +1,405 @@
+const crypto = require('crypto');
+const Order = require('../models/Order');
+const Product = require('../models/Product');
+const { isRazorpayEnabled, getRazorpayInstance } = require('../config/razorpay');
+
+const generateReadableOrderId = async () => {
+  const year = new Date().getFullYear();
+  const prefix = `ORD-${year}-`;
+  const existingOrders = await Order.find({ orderId: new RegExp(`^${prefix}`) })
+    .select('orderId')
+    .lean();
+
+  let maxNumber = 1000;
+  for (const ord of existingOrders) {
+    const parts = (ord.orderId || '').split('-');
+    const num = parseInt(parts[2], 10);
+    if (!Number.isNaN(num) && num > maxNumber) {
+      maxNumber = num;
+    }
+  }
+  return `${prefix}${maxNumber + 1}`;
+};
+
+const rollbackStock = async (decremented) => {
+  for (const entry of decremented) {
+    await Product.updateOne(
+      { _id: entry.productId, 'variants.ageGroup': entry.ageGroup },
+      { $inc: { 'variants.$.stock': entry.quantity } }
+    ).catch(() => {});
+  }
+};
+
+const getStoreConfig = (req, res) => {
+  res.json({
+    razorpayEnabled: isRazorpayEnabled(),
+    razorpayKeyId: isRazorpayEnabled() ? process.env.RAZORPAY_KEY_ID : '',
+    storeWhatsappNumber: process.env.STORE_WHATSAPP_NUMBER || '919876543210',
+    storeName: process.env.STORE_NAME || 'SwaraEthnics',
+  });
+};
+
+const createOrder = async (req, res, next) => {
+  const decremented = [];
+
+  try {
+    const { shippingAddress, items, paymentMethod = 'COD' } = req.body;
+
+    if (!shippingAddress || !Array.isArray(items) || items.length === 0) {
+      res.status(400);
+      return next(new Error('Shipping address and at least one order item are required'));
+    }
+
+    if (paymentMethod === 'Razorpay' && !isRazorpayEnabled()) {
+      res.status(400);
+      return next(
+        new Error('Online payment is currently unavailable. Please select Cash on Delivery or WhatsApp.')
+      );
+    }
+
+    const orderItems = [];
+    let totalAmount = 0;
+
+    for (const item of items) {
+      const qty = Number(item.quantity);
+      if (!item.product || !item.ageGroup || !qty || qty < 1) {
+        await rollbackStock(decremented);
+        res.status(400);
+        return next(new Error('Each order item must specify product, ageGroup, and valid quantity'));
+      }
+
+      const updatedProduct = await Product.findOneAndUpdate(
+        {
+          _id: item.product,
+          isActive: true,
+          variants: {
+            $elemMatch: {
+              ageGroup: item.ageGroup,
+              stock: { $gte: qty },
+            },
+          },
+        },
+        { $inc: { 'variants.$.stock': -qty } },
+        { new: true }
+      );
+
+      if (!updatedProduct) {
+        await rollbackStock(decremented);
+        const existing = await Product.findById(item.product).lean();
+        res.status(400);
+        if (!existing) {
+          return next(new Error('One of the requested products is no longer available'));
+        }
+        const matchedVariant = existing.variants.find((v) => v.ageGroup === item.ageGroup);
+        if (!matchedVariant) {
+          return next(new Error(`Size ${item.ageGroup} is unavailable for ${existing.name}`));
+        }
+        return next(
+          new Error(
+            `Only ${matchedVariant.stock} left in stock for ${existing.name} (${item.ageGroup})`
+          )
+        );
+      }
+
+      decremented.push({
+        productId: updatedProduct._id,
+        ageGroup: item.ageGroup,
+        quantity: qty,
+      });
+
+      const variant = updatedProduct.variants.find((v) => v.ageGroup === item.ageGroup);
+      const unitPrice = Number(variant.price);
+      totalAmount += unitPrice * qty;
+
+      orderItems.push({
+        product: updatedProduct._id,
+        name: updatedProduct.name,
+        image: updatedProduct.images?.[0]?.url || '',
+        ageGroup: item.ageGroup,
+        price: unitPrice,
+        quantity: qty,
+      });
+    }
+
+    const orderId = await generateReadableOrderId();
+    let razorpayOrder = null;
+
+    if (paymentMethod === 'Razorpay') {
+      const rzp = getRazorpayInstance();
+      razorpayOrder = await rzp.orders.create({
+        amount: Math.round(totalAmount * 100),
+        currency: 'INR',
+        receipt: orderId,
+      });
+    }
+
+    const order = await Order.create({
+      orderId,
+      user: req.user ? req.user._id : null,
+      shippingAddress,
+      items: orderItems,
+      totalAmount,
+      paymentMethod,
+      paymentStatus: 'Pending',
+      razorpayOrderId: razorpayOrder ? razorpayOrder.id : '',
+      orderStatus: 'Placed',
+    });
+
+    res.status(201).json({
+      order,
+      razorpayOrder,
+      razorpayKeyId: isRazorpayEnabled() ? process.env.RAZORPAY_KEY_ID : '',
+    });
+  } catch (err) {
+    await rollbackStock(decremented);
+    next(err);
+  }
+};
+
+const verifyRazorpayPayment = async (req, res, next) => {
+  try {
+    const { orderId, razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
+
+    if (!isRazorpayEnabled()) {
+      res.status(400);
+      return next(new Error('Razorpay is not enabled'));
+    }
+
+    const order = await Order.findById(orderId);
+    if (!order) {
+      res.status(404);
+      return next(new Error('Order not found'));
+    }
+
+    const expectedSignature = crypto
+      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .digest('hex');
+
+    if (expectedSignature !== razorpay_signature) {
+      order.paymentStatus = 'Failed';
+      await order.save();
+      res.status(400);
+      return next(new Error('Invalid payment signature'));
+    }
+
+    order.paymentStatus = 'Paid';
+    order.razorpayPaymentId = razorpay_payment_id;
+    if (order.orderStatus === 'Placed') {
+      order.orderStatus = 'Confirmed';
+    }
+    await order.save();
+
+    res.json({ order });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getMyOrders = async (req, res, next) => {
+  try {
+    const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 });
+    res.json({ orders });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getAllOrdersAdmin = async (req, res, next) => {
+  try {
+    const { status, search } = req.query;
+    const filter = {};
+    if (status && status !== 'All') {
+      filter.orderStatus = status;
+    }
+    if (search && search.trim()) {
+      const regex = new RegExp(search.trim(), 'i');
+      filter.$or = [
+        { orderId: regex },
+        { 'shippingAddress.fullName': regex },
+        { 'shippingAddress.phone': regex },
+      ];
+    }
+
+    const orders = await Order.find(filter)
+      .populate('user', 'name email phone')
+      .sort({ createdAt: -1 });
+
+    res.json({ orders, total: orders.length });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getAdminDashboardStats = async (req, res, next) => {
+  try {
+    const [orders, products] = await Promise.all([
+      Order.find().sort({ createdAt: -1 }).lean(),
+      Product.find({ isActive: true }).lean(),
+    ]);
+
+    const totalOrders = orders.length;
+    const pendingOrders = orders.filter((o) =>
+      ['Placed', 'Confirmed', 'Packed', 'Shipped'].includes(o.orderStatus)
+    ).length;
+    const deliveredOrders = orders.filter((o) => o.orderStatus === 'Delivered').length;
+    const totalRevenue = orders
+      .filter((o) => o.orderStatus !== 'Cancelled')
+      .reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
+
+    const lowStockAlerts = [];
+    for (const product of products) {
+      for (const variant of product.variants || []) {
+        if (variant.stock <= 2) {
+          lowStockAlerts.push({
+            productId: product._id,
+            productName: product.name,
+            category: product.category,
+            image: product.images?.[0]?.url || '',
+            ageGroup: variant.ageGroup,
+            stock: variant.stock,
+            price: variant.price,
+          });
+        }
+      }
+    }
+
+    lowStockAlerts.sort((a, b) => a.stock - b.stock);
+
+    res.json({
+      totalOrders,
+      pendingOrders,
+      deliveredOrders,
+      totalRevenue,
+      totalProducts: products.length,
+      lowStockAlerts,
+      recentOrders: orders.slice(0, 5),
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const createManualOrderAdmin = async (req, res, next) => {
+  try {
+    const {
+      fullName,
+      phone,
+      street,
+      city,
+      state,
+      pincode,
+      productName,
+      ageGroup,
+      quantity,
+      totalAmount,
+      paymentStatus,
+      orderStatus,
+    } = req.body;
+
+    if (!fullName?.trim() || !phone?.trim() || !productName?.trim()) {
+      res.status(400);
+      return next(new Error('Customer name, phone, and product name are required'));
+    }
+
+    const numericAmount = Number(totalAmount);
+    if (Number.isNaN(numericAmount) || numericAmount < 0) {
+      res.status(400);
+      return next(new Error('Valid total amount is required'));
+    }
+
+    const qty = Math.max(1, Number(quantity) || 1);
+    const orderId = `ORD-WA-${Date.now().toString().slice(-6)}`;
+
+    const order = await Order.create({
+      orderId,
+      orderSource: 'WhatsApp',
+      shippingAddress: {
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        street: street?.trim() || 'WhatsApp Order',
+        city: city?.trim() || 'Gujarat',
+        state: state?.trim() || 'Gujarat',
+        pincode: pincode?.trim() || '380009',
+      },
+      items: [
+        {
+          product: null,
+          name: productName.trim(),
+          ageGroup: ageGroup?.trim() || 'Standard',
+          price: Math.round(numericAmount / qty),
+          quantity: qty,
+        },
+      ],
+      totalAmount: numericAmount,
+      paymentMethod: 'WhatsApp',
+      paymentStatus: paymentStatus || 'Pending',
+      orderStatus: orderStatus || 'Confirmed',
+    });
+
+    res.status(201).json(order);
+  } catch (err) {
+    next(err);
+  }
+};
+
+const updateOrderStatusAdmin = async (req, res, next) => {
+  try {
+    const { orderStatus, paymentStatus, courierName, trackingId, trackingUrl } = req.body;
+    const order = await Order.findById(req.params.id);
+
+    if (!order) {
+      res.status(404);
+      return next(new Error('Order not found'));
+    }
+
+    const previousStatus = order.orderStatus;
+
+    if (orderStatus) {
+      order.orderStatus = orderStatus;
+      if (orderStatus === 'Shipped' && !order.shippedAt) {
+        order.shippedAt = new Date();
+      }
+    }
+    if (paymentStatus) {
+      order.paymentStatus = paymentStatus;
+    }
+    if (courierName !== undefined) {
+      order.courierName = String(courierName).trim();
+    }
+    if (trackingId !== undefined) {
+      order.trackingId = String(trackingId).trim();
+    }
+    if (trackingUrl !== undefined) {
+      order.trackingUrl = String(trackingUrl).trim();
+    }
+
+    if (orderStatus === 'Cancelled' && previousStatus !== 'Cancelled') {
+      await rollbackStock(
+        order.items
+          .filter((item) => item.product)
+          .map((item) => ({
+            productId: item.product,
+            ageGroup: item.ageGroup,
+            quantity: item.quantity,
+          }))
+      );
+    }
+
+    const updated = await order.save();
+    res.json(updated);
+  } catch (err) {
+    next(err);
+  }
+};
+
+module.exports = {
+  getStoreConfig,
+  createOrder,
+  verifyRazorpayPayment,
+  getMyOrders,
+  getAllOrdersAdmin,
+  getAdminDashboardStats,
+  createManualOrderAdmin,
+  updateOrderStatusAdmin,
+};

@@ -1,0 +1,522 @@
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  CheckCircle2,
+  MapPin,
+  Banknote,
+  CreditCard,
+  MessageCircle,
+  ArrowRight,
+  Lock,
+} from 'lucide-react';
+import api, { getErrorMessage } from '../utils/api';
+import { useAuth } from '../context/AuthContext';
+import { useCart } from '../context/CartContext';
+import { useToast } from '../context/ToastContext';
+import {
+  formatINR,
+  formatDateDDMMYYYY,
+  buildWhatsAppOrderUrl,
+} from '../utils/formatters';
+
+export default function CheckoutPage() {
+  const { user, isAuthenticated, saveAddress } = useAuth();
+  const { items, cartTotal, clearCart } = useCart();
+  const { showToast } = useToast();
+  const navigate = useNavigate();
+
+  const [storeConfig, setStoreConfig] = useState({
+    razorpayEnabled: false,
+    razorpayKeyId: '',
+    storeWhatsappNumber: '919876543210',
+    storeName: 'SwaraEthnics',
+  });
+
+  const [address, setAddress] = useState({
+    fullName: user?.name || '',
+    phone: user?.phone || '',
+    street: '',
+    city: '',
+    state: '',
+    pincode: '',
+  });
+  const [saveToProfile, setSaveToProfile] = useState(true);
+  const [paymentMethod, setPaymentMethod] = useState('COD');
+  const [submitting, setSubmitting] = useState(false);
+  const [confirmedOrder, setConfirmedOrder] = useState(null);
+
+  useEffect(() => {
+    api
+      .get('/orders/config')
+      .then(({ data }) => setStoreConfig(data))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (user?.addresses?.length > 0 && !address.street) {
+      const def = user.addresses.find((a) => a.isDefault) || user.addresses[0];
+      setAddress({
+        fullName: def.fullName || user.name || '',
+        phone: def.phone || user.phone || '',
+        street: def.street || '',
+        city: def.city || '',
+        state: def.state || '',
+        pincode: def.pincode || '',
+      });
+    }
+  }, [user, address.street]);
+
+  const selectSavedAddress = (saved) => {
+    setAddress({
+      fullName: saved.fullName,
+      phone: saved.phone,
+      street: saved.street,
+      city: saved.city,
+      state: saved.state,
+      pincode: saved.pincode,
+    });
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (items.length === 0) return;
+
+    setSubmitting(true);
+    try {
+      if (isAuthenticated && saveToProfile) {
+        const exists = (user?.addresses || []).some(
+          (a) => a.street === address.street && a.pincode === address.pincode
+        );
+        if (!exists) {
+          await saveAddress({ address }).catch(() => {});
+        }
+      }
+
+      const payload = {
+        shippingAddress: address,
+        items: items.map((i) => ({
+          product: i.productId,
+          ageGroup: i.ageGroup,
+          quantity: i.quantity,
+        })),
+        paymentMethod,
+      };
+
+      const { data } = await api.post('/orders', payload);
+
+      if (paymentMethod === 'Razorpay' && data.razorpayOrder && window.Razorpay) {
+        const options = {
+          key: data.razorpayKeyId,
+          amount: data.razorpayOrder.amount,
+          currency: data.razorpayOrder.currency,
+          name: storeConfig.storeName,
+          description: `Order ${data.order.orderId}`,
+          order_id: data.razorpayOrder.id,
+          handler: async (response) => {
+            const verifyRes = await api.post('/orders/razorpay/verify', {
+              orderId: data.order._id,
+              ...response,
+            });
+            clearCart();
+            setConfirmedOrder(verifyRes.data.order);
+            showToast('Payment successful & order confirmed!');
+          },
+          prefill: {
+            name: address.fullName,
+            contact: address.phone,
+          },
+          theme: { color: '#8B1E3F' },
+        };
+        const rzp = new window.Razorpay(options);
+        rzp.open();
+      } else {
+        clearCart();
+        setConfirmedOrder(data.order);
+        showToast(`Order ${data.order.orderId} placed successfully!`);
+      }
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Unable to place order'), 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (confirmedOrder) {
+    const itemsSummary = (confirmedOrder.items || [])
+      .map((i) => `${i.name} (${i.ageGroup}) x${i.quantity}`)
+      .join(', ');
+    const waUrl = buildWhatsAppOrderUrl({
+      phone: storeConfig.storeWhatsappNumber,
+      orderId: confirmedOrder.orderId,
+      itemsSummary,
+      price: confirmedOrder.totalAmount,
+    });
+
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-14">
+        <div className="bg-white rounded-3xl p-8 border border-amber-200 shadow-sm text-center space-y-5">
+          <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+            <CheckCircle2 className="w-9 h-9" />
+          </div>
+          <div>
+            <p className="text-xs uppercase tracking-widest text-[#D97706] font-bold">
+              Order Confirmed
+            </p>
+            <h1 className="font-display text-3xl font-bold text-stone-900 mt-1">
+              Thank You for Your Order!
+            </h1>
+            <p className="text-sm text-stone-600 mt-2">
+              Order ID:{' '}
+              <span className="font-bold text-[#8B1E3F]">{confirmedOrder.orderId}</span> •
+              Placed on {formatDateDDMMYYYY(confirmedOrder.createdAt)}
+            </p>
+          </div>
+
+          <div className="bg-[#FAF8F5] rounded-2xl p-4 text-left text-sm space-y-2 border border-stone-200">
+            <div className="flex justify-between">
+              <span className="text-stone-500">Payment Method</span>
+              <span className="font-semibold">{confirmedOrder.paymentMethod}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-stone-500">Total Amount</span>
+              <span className="font-bold text-[#8B1E3F] tabular-nums">
+                {formatINR(confirmedOrder.totalAmount)}
+              </span>
+            </div>
+            <div className="pt-2 border-t border-stone-200 text-xs text-stone-600">
+              Delivering to: {confirmedOrder.shippingAddress?.fullName},{' '}
+              {confirmedOrder.shippingAddress?.street},{' '}
+              {confirmedOrder.shippingAddress?.city} -{' '}
+              {confirmedOrder.shippingAddress?.pincode}
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
+            {confirmedOrder.paymentMethod === 'WhatsApp' && (
+              <a
+                href={waUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold"
+              >
+                <MessageCircle className="w-4 h-4" />
+                Send Order on WhatsApp
+              </a>
+            )}
+            {isAuthenticated ? (
+              <button
+                onClick={() => navigate('/orders')}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-sm font-semibold"
+              >
+                Track My Order
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            ) : (
+              <Link
+                to="/shop"
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-sm font-semibold"
+              >
+                Continue Shopping
+              </Link>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <div className="max-w-2xl mx-auto px-4 py-16 text-center">
+        <h1 className="font-display text-2xl font-bold text-stone-900">
+          Your cart is empty
+        </h1>
+        <Link
+          to="/shop"
+          className="inline-block mt-4 px-6 py-2.5 rounded-full bg-[#8B1E3F] text-white text-sm font-semibold"
+        >
+          Browse Collection
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <h1 className="font-display text-3xl font-bold text-stone-900 mb-6">Checkout</h1>
+
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div className="lg:col-span-7 space-y-6">
+          {isAuthenticated && user?.addresses?.length > 0 && (
+            <div className="bg-white rounded-2xl p-5 border border-stone-200">
+              <h2 className="font-display text-lg font-bold text-stone-900 mb-3 flex items-center gap-2">
+                <MapPin className="w-4 h-4 text-[#8B1E3F]" />
+                Saved Delivery Addresses
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {user.addresses.map((saved) => (
+                  <button
+                    type="button"
+                    key={saved._id}
+                    onClick={() => selectSavedAddress(saved)}
+                    className={`text-left p-3 rounded-xl border text-xs transition-all ${
+                      address.street === saved.street && address.pincode === saved.pincode
+                        ? 'border-[#8B1E3F] bg-[#FDF2F5]'
+                        : 'border-stone-200 hover:border-[#8B1E3F]'
+                    }`}
+                  >
+                    <p className="font-bold text-stone-900">{saved.fullName}</p>
+                    <p className="text-stone-600 mt-0.5">
+                      {saved.street}, {saved.city}, {saved.state} - {saved.pincode}
+                    </p>
+                    <p className="text-stone-500 mt-0.5">Phone: {saved.phone}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="bg-white rounded-2xl p-6 border border-stone-200 space-y-4">
+            <h2 className="font-display text-xl font-bold text-stone-900">
+              Delivery Address
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  Parent / Recipient Full Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={address.fullName}
+                  onChange={(e) => setAddress({ ...address, fullName: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-sm border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  Mobile Number *
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={address.phone}
+                  onChange={(e) => setAddress({ ...address, phone: e.target.value })}
+                  placeholder="10-digit Indian mobile"
+                  className="w-full px-3.5 py-2.5 text-sm border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">
+                House / Flat / Society / Street Address *
+              </label>
+              <input
+                type="text"
+                required
+                value={address.street}
+                onChange={(e) => setAddress({ ...address, street: e.target.value })}
+                className="w-full px-3.5 py-2.5 text-sm border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  City *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={address.city}
+                  onChange={(e) => setAddress({ ...address, city: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-sm border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  State *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={address.state}
+                  onChange={(e) => setAddress({ ...address, state: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-sm border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  PIN Code *
+                </label>
+                <input
+                  type="text"
+                  required
+                  pattern="[0-9]{6}"
+                  title="Enter 6-digit PIN code"
+                  value={address.pincode}
+                  onChange={(e) => setAddress({ ...address, pincode: e.target.value })}
+                  className="w-full px-3.5 py-2.5 text-sm border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
+                />
+              </div>
+            </div>
+
+            {isAuthenticated && (
+              <label className="flex items-center gap-2 text-xs text-stone-600 pt-1">
+                <input
+                  type="checkbox"
+                  checked={saveToProfile}
+                  onChange={(e) => setSaveToProfile(e.target.checked)}
+                  className="accent-[#8B1E3F]"
+                />
+                Save this address to my account for faster checkout
+              </label>
+            )}
+          </div>
+
+          <div className="bg-white rounded-2xl p-6 border border-stone-200 space-y-3">
+            <h2 className="font-display text-xl font-bold text-stone-900">
+              Payment Method
+            </h2>
+
+            <label
+              className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-all ${
+                paymentMethod === 'COD'
+                  ? 'border-[#8B1E3F] bg-[#FDF2F5]'
+                  : 'border-stone-200 hover:border-stone-300'
+              }`}
+            >
+              <input
+                type="radio"
+                name="paymentMethod"
+                value="COD"
+                checked={paymentMethod === 'COD'}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                className="mt-1 accent-[#8B1E3F]"
+              />
+              <Banknote className="w-5 h-5 text-[#8B1E3F] shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-bold text-stone-900">Cash on Delivery (COD)</p>
+                <p className="text-xs text-stone-500">
+                  Pay in cash or UPI upon delivery at your doorstep.
+                </p>
+              </div>
+            </label>
+
+            <label
+              className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-all ${
+                paymentMethod === 'WhatsApp'
+                  ? 'border-[#8B1E3F] bg-[#FDF2F5]'
+                  : 'border-stone-200 hover:border-stone-300'
+              }`}
+            >
+              <input
+                type="radio"
+                name="paymentMethod"
+                value="WhatsApp"
+                checked={paymentMethod === 'WhatsApp'}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                className="mt-1 accent-[#8B1E3F]"
+              />
+              <MessageCircle className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-bold text-stone-900">
+                  Confirm & Pay via WhatsApp
+                </p>
+                <p className="text-xs text-stone-500">
+                  Reserve your sizes now and complete UPI/GPay directly with our family store
+                  on WhatsApp.
+                </p>
+              </div>
+            </label>
+
+            <label
+              className={`flex items-start gap-3 p-4 rounded-xl border transition-all ${
+                !storeConfig.razorpayEnabled
+                  ? 'border-stone-200 bg-stone-50 opacity-60 cursor-not-allowed'
+                  : paymentMethod === 'Razorpay'
+                  ? 'border-[#8B1E3F] bg-[#FDF2F5] cursor-pointer'
+                  : 'border-stone-200 hover:border-stone-300 cursor-pointer'
+              }`}
+            >
+              <input
+                type="radio"
+                name="paymentMethod"
+                value="Razorpay"
+                disabled={!storeConfig.razorpayEnabled}
+                checked={paymentMethod === 'Razorpay'}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                className="mt-1 accent-[#8B1E3F]"
+              />
+              <CreditCard className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-bold text-stone-900">
+                  Online Payment (Razorpay UPI / Cards)
+                  {!storeConfig.razorpayEnabled && (
+                    <span className="ml-2 text-[11px] font-medium text-stone-500">
+                      (Currently Disabled)
+                    </span>
+                  )}
+                </p>
+                <p className="text-xs text-stone-500">
+                  Instant payment via UPI, Debit/Credit Cards, or Netbanking.
+                </p>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div className="lg:col-span-5">
+          <div className="bg-white rounded-2xl p-6 border border-amber-200/80 shadow-sm sticky top-24 space-y-4">
+            <h2 className="font-display text-xl font-bold text-stone-900">
+              Review Order Items
+            </h2>
+
+            <div className="divide-y divide-stone-100 max-h-72 overflow-y-auto pr-1">
+              {items.map((item) => (
+                <div
+                  key={`${item.productId}-${item.ageGroup}`}
+                  className="py-3 flex items-center justify-between gap-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold text-stone-800 truncate">{item.name}</p>
+                    <p className="text-xs text-stone-500">
+                      Age: {item.ageGroup} × {item.quantity}
+                    </p>
+                  </div>
+                  <span className="font-bold text-stone-900 tabular-nums shrink-0">
+                    {formatINR(item.price * item.quantity)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="border-t border-stone-200 pt-4 space-y-2 text-sm">
+              <div className="flex justify-between text-stone-600">
+                <span>Shipping</span>
+                <span className="font-semibold text-emerald-700">FREE</span>
+              </div>
+              <div className="flex justify-between items-baseline text-base">
+                <span className="font-bold text-stone-900">Total Amount</span>
+                <span className="text-2xl font-bold text-[#8B1E3F] tabular-nums">
+                  {formatINR(cartTotal)}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full py-3.5 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] disabled:bg-stone-400 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md transition-colors"
+            >
+              <Lock className="w-4 h-4" />
+              {submitting ? 'Placing Order...' : `Place Order (${formatINR(cartTotal)})`}
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}

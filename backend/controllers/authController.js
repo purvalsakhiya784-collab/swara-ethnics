@@ -1,0 +1,339 @@
+const jwt = require('jsonwebtoken');
+const { OAuth2Client } = require('google-auth-library');
+const User = require('../models/User');
+
+const googleClient = new OAuth2Client();
+
+const generateToken = (id) =>
+  jwt.sign({ id }, process.env.JWT_SECRET, {
+    expiresIn: process.env.JWT_EXPIRES_IN || '30d',
+  });
+
+const formatUserResponse = (user, includeToken = false) => {
+  const payload = {
+    _id: user._id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    avatar: user.avatar || '',
+    role: user.role,
+    addresses: user.addresses || [],
+    createdAt: user.createdAt,
+  };
+  if (includeToken) {
+    payload.token = generateToken(user._id);
+  }
+  return payload;
+};
+
+const registerUser = async (req, res, next) => {
+  try {
+    const { name, email, phone, password } = req.body;
+
+    if (!name || !email || !phone || !password) {
+      res.status(400);
+      return next(new Error('Name, email, phone, and password are required'));
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const existing = await User.findOne({ email: normalizedEmail });
+    if (existing) {
+      res.status(400);
+      return next(new Error('An account with this email already exists'));
+    }
+
+    const user = await User.create({
+      name: name.trim(),
+      email: normalizedEmail,
+      phone: phone.trim(),
+      password,
+      role: 'customer',
+    });
+
+    res.status(201).json(formatUserResponse(user, true));
+  } catch (err) {
+    next(err);
+  }
+};
+
+const loginUser = async (req, res, next) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      res.status(400);
+      return next(new Error('Email and password are required'));
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase().trim() }).select('+password');
+    if (!user || !(await user.matchPassword(password))) {
+      res.status(401);
+      return next(new Error('Invalid email or password'));
+    }
+
+    res.json(formatUserResponse(user, true));
+  } catch (err) {
+    next(err);
+  }
+};
+
+const googleLogin = async (req, res, next) => {
+  try {
+    const idToken = req.body?.credential || req.body?.idToken || req.body?.id_token;
+    if (!idToken) {
+      res.status(400);
+      return next(new Error('Google credential token is required'));
+    }
+
+    const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+    if (!clientId) {
+      res.status(503);
+      return next(
+        new Error('Google OAuth is not configured on the server (missing GOOGLE_CLIENT_ID)')
+      );
+    }
+
+    const ticket = await googleClient.verifyIdToken({
+      idToken,
+      audience: clientId,
+    });
+    const payload = ticket.getPayload();
+    if (!payload?.email) {
+      res.status(401);
+      return next(new Error('Unable to verify Google account email'));
+    }
+
+    const normalizedEmail = payload.email.toLowerCase().trim();
+    let user = await User.findOne({ email: normalizedEmail });
+
+    if (user) {
+      let dirty = false;
+      if (!user.googleId && payload.sub) {
+        user.googleId = payload.sub;
+        dirty = true;
+      }
+      if (!user.avatar && payload.picture) {
+        user.avatar = payload.picture;
+        dirty = true;
+      }
+      if (dirty) await user.save();
+    } else {
+      user = await User.create({
+        name: payload.name || normalizedEmail.split('@')[0],
+        email: normalizedEmail,
+        googleId: payload.sub || '',
+        avatar: payload.picture || '',
+        role: 'customer',
+      });
+    }
+
+    res.json(formatUserResponse(user, true));
+  } catch (err) {
+    res.status(401);
+    next(new Error(err?.message || 'Google authentication failed'));
+  }
+};
+
+const getProfile = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      res.status(404);
+      return next(new Error('User not found'));
+    }
+    res.json(formatUserResponse(user, false));
+  } catch (err) {
+    next(err);
+  }
+};
+
+const updateProfile = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      res.status(404);
+      return next(new Error('User not found'));
+    }
+
+    const { name, email, phone } = req.body;
+    if (name !== undefined) {
+      if (!name.trim()) {
+        res.status(400);
+        return next(new Error('Full name is required'));
+      }
+      user.name = name.trim();
+    }
+    if (email !== undefined) {
+      const normalized = email.toLowerCase().trim();
+      if (!normalized) {
+        res.status(400);
+        return next(new Error('Email is required'));
+      }
+      if (normalized !== user.email) {
+        const exists = await User.findOne({ email: normalized, _id: { $ne: user._id } });
+        if (exists) {
+          res.status(400);
+          return next(new Error('An account with this email already exists'));
+        }
+        user.email = normalized;
+      }
+    }
+    if (phone !== undefined) {
+      if (!phone.trim()) {
+        res.status(400);
+        return next(new Error('Mobile number is required'));
+      }
+      user.phone = phone.trim();
+    }
+
+    await user.save();
+    res.json(formatUserResponse(user, false));
+  } catch (err) {
+    next(err);
+  }
+};
+
+const changePassword = async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword) {
+      res.status(400);
+      return next(new Error('Current password and new password are required'));
+    }
+    if (String(newPassword).length < 6) {
+      res.status(400);
+      return next(new Error('New password must be at least 6 characters'));
+    }
+
+    const user = await User.findById(req.user._id).select('+password');
+    if (!user || !(await user.matchPassword(currentPassword))) {
+      res.status(401);
+      return next(new Error('Current password is incorrect'));
+    }
+
+    user.password = newPassword;
+    await user.save();
+    res.json({ message: 'Password updated successfully' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const updateAddresses = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      res.status(404);
+      return next(new Error('User not found'));
+    }
+
+    const { action, addressId, address, addresses } = req.body;
+
+    if (Array.isArray(addresses)) {
+      user.addresses = addresses;
+    } else if (action === 'delete' && addressId) {
+      user.addresses = user.addresses.filter((addr) => addr._id.toString() !== addressId);
+    } else {
+      const payload = address || req.body;
+      const { fullName, phone, street, city, state, pincode, isDefault } = payload;
+
+      if (!fullName || !phone || !street || !city || !state || !pincode) {
+        res.status(400);
+        return next(new Error('All address fields (fullName, phone, street, city, state, pincode) are required'));
+      }
+
+      if (isDefault) {
+        user.addresses.forEach((a) => {
+          a.isDefault = false;
+        });
+      }
+
+      const targetId = addressId || payload._id;
+      if (targetId) {
+        const existingAddr = user.addresses.id(targetId);
+        if (!existingAddr) {
+          res.status(404);
+          return next(new Error('Address not found'));
+        }
+        existingAddr.fullName = fullName.trim();
+        existingAddr.phone = phone.trim();
+        existingAddr.street = street.trim();
+        existingAddr.city = city.trim();
+        existingAddr.state = state.trim();
+        existingAddr.pincode = pincode.trim();
+        if (typeof isDefault === 'boolean') {
+          existingAddr.isDefault = isDefault;
+        }
+      } else {
+        user.addresses.push({
+          fullName: fullName.trim(),
+          phone: phone.trim(),
+          street: street.trim(),
+          city: city.trim(),
+          state: state.trim(),
+          pincode: pincode.trim(),
+          isDefault: Boolean(isDefault) || user.addresses.length === 0,
+        });
+      }
+    }
+
+    await user.save();
+    res.json({ addresses: user.addresses });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getCart = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      res.status(404);
+      return next(new Error('User not found'));
+    }
+    res.json({ cart: user.cart || [] });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const syncCart = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      res.status(404);
+      return next(new Error('User not found'));
+    }
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    user.cart = items.map((item) => ({
+      productId: String(item.productId),
+      name: String(item.name || ''),
+      slug: String(item.slug || ''),
+      image: String(item.image || ''),
+      category: String(item.category || ''),
+      color: String(item.color || ''),
+      ageGroup: String(item.ageGroup || ''),
+      lengthInches: Number(item.lengthInches) || 0,
+      price: Number(item.price) || 0,
+      mrp: Number(item.mrp) || 0,
+      maxStock: Number(item.maxStock) || 0,
+      quantity: Math.max(1, Number(item.quantity) || 1),
+    }));
+    await user.save();
+    res.json({ cart: user.cart });
+  } catch (err) {
+    next(err);
+  }
+};
+
+module.exports = {
+  registerUser,
+  loginUser,
+  googleLogin,
+  getProfile,
+  updateProfile,
+  changePassword,
+  updateAddresses,
+  getCart,
+  syncCart,
+};

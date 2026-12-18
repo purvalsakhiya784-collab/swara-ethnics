@@ -1,0 +1,17 @@
+
+node_modules/
+dist/
+build/
+
+.env
+.env.*
+!.env.example
+
+backend/.mongodb-data/
+**/.mongodb-data/
+
+*.log
+logs/
+
+.DS_Store
+Thumbs.db

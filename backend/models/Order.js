@@ -1,0 +1,72 @@
+const mongoose = require('mongoose');
+
+const ORDER_STATUSES = [
+  'Placed',
+  'Confirmed',
+  'Packed',
+  'Shipped',
+  'Delivered',
+  'Cancelled',
+];
+
+const PAYMENT_METHODS = ['COD', 'Razorpay', 'WhatsApp'];
+const PAYMENT_STATUSES = ['Pending', 'Paid', 'Failed'];
+
+const ORDER_SOURCES = ['Website', 'WhatsApp'];
+
+const orderItemSchema = new mongoose.Schema(
+  {
+    product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', default: null },
+    name: { type: String, required: true },
+    image: { type: String, default: '' },
+    ageGroup: { type: String, required: true },
+    price: { type: Number, required: true, min: 0 },
+    quantity: { type: Number, required: true, min: 1 },
+  },
+  { _id: false }
+);
+
+const shippingAddressSchema = new mongoose.Schema(
+  {
+    fullName: { type: String, required: true, trim: true },
+    phone: { type: String, required: true, trim: true },
+    street: { type: String, required: true, trim: true },
+    city: { type: String, required: true, trim: true },
+    state: { type: String, required: true, trim: true },
+    pincode: { type: String, required: true, trim: true },
+  },
+  { _id: false }
+);
+
+const orderSchema = new mongoose.Schema(
+  {
+    orderId: { type: String, unique: true, required: true },
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    shippingAddress: { type: shippingAddressSchema, required: true },
+    items: {
+      type: [orderItemSchema],
+      validate: {
+        validator: (v) => Array.isArray(v) && v.length > 0,
+        message: 'Order must contain at least one item',
+      },
+    },
+    totalAmount: { type: Number, required: true, min: 0 },
+    paymentMethod: { type: String, enum: PAYMENT_METHODS, default: 'COD' },
+    paymentStatus: { type: String, enum: PAYMENT_STATUSES, default: 'Pending' },
+    razorpayOrderId: { type: String, default: '' },
+    razorpayPaymentId: { type: String, default: '' },
+    orderStatus: { type: String, enum: ORDER_STATUSES, default: 'Placed' },
+    orderSource: { type: String, enum: ORDER_SOURCES, default: 'Website' },
+    courierName: { type: String, trim: true, default: '' },
+    trackingId: { type: String, trim: true, default: '' },
+    trackingUrl: { type: String, trim: true, default: '' },
+    shippedAt: { type: Date, default: null },
+  },
+  { timestamps: true }
+);
+
+module.exports = mongoose.model('Order', orderSchema);
+module.exports.ORDER_STATUSES = ORDER_STATUSES;
+module.exports.ORDER_SOURCES = ORDER_SOURCES;
+module.exports.PAYMENT_METHODS = PAYMENT_METHODS;
+module.exports.PAYMENT_STATUSES = PAYMENT_STATUSES;

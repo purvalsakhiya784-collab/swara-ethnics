@@ -1,0 +1,485 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Sparkles,
+  ShieldCheck,
+  Truck,
+  Ruler,
+} from 'lucide-react';
+import api from '../utils/api';
+import ProductCard from '../components/ProductCard';
+import LookbookSection from '../components/LookbookSection';
+import CustomerReviewsSection from '../components/CustomerReviewsSection';
+
+const QUICK_AGE_GROUPS = [
+  { label: '1-2 Yrs', sub: 'Toddler Twirls', badge: '18" Length' },
+  { label: '3-4 Yrs', sub: 'Little Princess', badge: '22" Length' },
+  { label: '5-6 Yrs', sub: 'Garba Ready', badge: '26" Length' },
+  { label: '7-8 Yrs', sub: 'Festive Grace', badge: '30" Length' },
+  { label: '9-12 Yrs', sub: 'Junior Heritage', badge: '34"-37" Length' },
+];
+
+const OCCASION_CARDS = [
+  {
+    name: 'Navratri Special',
+    tagline: 'Vibrant Garba flares with traditional Kutchi motifs',
+    bg: 'from-[#8B1E3F] to-[#5E1128]',
+  },
+  {
+    name: 'Wedding & Festive',
+    tagline: 'Rich zari borders & festive celebratory drapes',
+    bg: 'from-[#9A3412] to-[#7C2D12]',
+  },
+  {
+    name: 'Mirror Work',
+    tagline: 'Authentic shisha sparkle handcrafted for dance nights',
+    bg: 'from-[#0F766E] to-[#115E59]',
+  },
+  {
+    name: 'Cotton Daily',
+    tagline: 'Breathable mulmul & handblock prints for comfort',
+    bg: 'from-[#15803D] to-[#14532D]',
+  },
+  {
+    name: 'Designer Silk',
+    tagline: 'Heirloom Banarasi & art silk boutique ensembles',
+    bg: 'from-[#BE185D] to-[#831843]',
+  },
+];
+
+const HERO_SLIDES = [
+  {
+    badge: 'Navratri & Wedding Collection 2026',
+    titleStart: 'Handcrafted Chaniya Cholis for Little',
+    titleHighlight: 'Festive Stars',
+    subtext:
+      'Designed by our family studio in Gujarat with authentic mirror work, Gamthi embroidery, and ultra-soft cotton lining so kids twirl comfortably from 1 to 12 years.',
+    primaryCta: {
+      label: 'Shop Navratri Collection',
+      to: '/shop?category=Navratri+Special',
+    },
+    secondaryCta: {
+      label: 'Explore Wedding Wear',
+      to: '/shop?category=Wedding+%26+Festive',
+    },
+    cards: [
+      {
+        eyebrow: 'Pure Comfort',
+        title: '100% Cotton Inner',
+        body: 'Zero itch lining gentle on delicate skin for long Garba nights.',
+      },
+      {
+        eyebrow: 'Age-Wise Fit',
+        title: '1 to 12 Yrs',
+        body: 'Adjustable drawstring waist & exact lehenga lengths in inches.',
+      },
+    ],
+    promise: {
+      eyebrow: 'Family Store Promise',
+      title: 'Cash on Delivery & WhatsApp Sizing Help',
+    },
+  },
+  {
+    badge: 'Limited Time Festive Offer',
+    titleStart: 'Festive Combo: Buy 2, Get Extra',
+    titleHighlight: '15% Off',
+    subtext:
+      'Use code SWARA15 at checkout. Free shipping across India on orders above ₹1,499.',
+    primaryCta: {
+      label: 'Shop Combo',
+      to: '/shop',
+    },
+    secondaryCta: {
+      label: 'View All Offers',
+      to: '/shop?category=Wedding+%26+Festive',
+    },
+    cards: [
+      {
+        eyebrow: 'Combo Savings',
+        title: 'Extra 15% Off',
+        body: 'Apply code SWARA15 on any 2 or more festive outfits at checkout.',
+      },
+      {
+        eyebrow: 'Pan-India Delivery',
+        title: 'Free Shipping',
+        body: 'Complimentary doorstep delivery on all orders above ₹1,499.',
+      },
+    ],
+    promise: {
+      eyebrow: 'Festive Celebration Deal',
+      title: 'Bundle & Save Across All Kids Ethnic Collections',
+    },
+  },
+  {
+    badge: 'Custom Fit & Sizing Help',
+    titleStart: 'Authentic Mirror Work for Every',
+    titleHighlight: 'Little Twirl',
+    subtext:
+      'Need help choosing the right length or age size? Chat directly with our family studio on WhatsApp.',
+    primaryCta: {
+      label: 'Explore Navratri',
+      to: '/shop?category=Navratri+Special',
+    },
+    secondaryCta: {
+      label: 'WhatsApp Sizing Help',
+      href: 'https://wa.me/919876543210?text=Namaste!%20I%20need%20help%20choosing%20the%20right%20size%20for%20a%20Kids%20Chaniya%20Choli.',
+    },
+    cards: [
+      {
+        eyebrow: 'Tailored Lengths',
+        title: '18" to 37" Fit',
+        body: 'Exact lehenga & blouse sizing guidance for every age group.',
+      },
+      {
+        eyebrow: 'Direct Studio Help',
+        title: 'WhatsApp Support',
+        body: 'Instant photo previews and size recommendations from our team.',
+      },
+    ],
+    promise: {
+      eyebrow: 'Personalised Sizing Care',
+      title: '1-on-1 Guidance Before Your Little One’s Big Day',
+    },
+  },
+];
+
+export default function HomePage() {
+  const [featured, setFeatured] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+  const touchStartX = useRef(null);
+
+  useEffect(() => {
+    if (isPaused) return undefined;
+    const timer = setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [isPaused]);
+
+  const goToPrevSlide = () => {
+    setActiveSlide((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length);
+  };
+
+  const goToNextSlide = () => {
+    setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+  };
+
+  const handleTouchStart = (e) => {
+    touchStartX.current = e.touches?.[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e) => {
+    if (touchStartX.current === null) return;
+    const endX = e.changedTouches?.[0]?.clientX ?? touchStartX.current;
+    const diff = touchStartX.current - endX;
+    if (diff > 40) {
+      goToNextSlide();
+    } else if (diff < -40) {
+      goToPrevSlide();
+    }
+    touchStartX.current = null;
+  };
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get('/products')
+      .then(({ data }) => {
+        if (active) setFeatured((data.products || []).slice(0, 12));
+      })
+      .catch(() => {
+        if (active) setFeatured([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return (
+    <div>
+      <section
+        onMouseEnter={() => setIsPaused(true)}
+        onMouseLeave={() => setIsPaused(false)}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        className="relative overflow-hidden bg-gradient-to-br from-[#5E1128] via-[#8B1E3F] to-[#4A0E20] text-white"
+      >
+        <div
+          className="flex transition-transform duration-700 ease-in-out"
+          style={{ transform: `translateX(-${activeSlide * 100}%)` }}
+        >
+          {HERO_SLIDES.map((slide, idx) => (
+            <div key={idx} className="w-full shrink-0">
+              <div className="max-w-7xl mx-auto px-5 sm:px-10 lg:px-14 pt-12 pb-16 sm:py-20 min-h-[520px] sm:min-h-[500px] grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+                <div className="lg:col-span-7 space-y-5 sm:space-y-6">
+                  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-xs font-semibold tracking-wide">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    {slide.badge}
+                  </div>
+
+                  <h1 className="font-display text-3xl sm:text-5xl lg:text-6xl font-bold leading-tight text-amber-50">
+                    {slide.titleStart}{' '}
+                    <span className="text-amber-300">{slide.titleHighlight}</span>
+                  </h1>
+
+                  <p className="text-sm sm:text-lg text-amber-100/90 max-w-xl leading-relaxed">
+                    {slide.subtext}
+                  </p>
+
+                  <div className="flex flex-wrap gap-3 pt-1">
+                    <Link
+                      to={slide.primaryCta.to}
+                      className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[#D97706] hover:bg-amber-500 text-white font-semibold text-sm shadow-lg transition-all"
+                    >
+                      {slide.primaryCta.label}
+                      <ArrowRight className="w-4 h-4" />
+                    </Link>
+                    {slide.secondaryCta.href ? (
+                      <a
+                        href={slide.secondaryCta.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-amber-200/40 text-amber-50 font-semibold text-sm transition-all"
+                      >
+                        {slide.secondaryCta.label}
+                      </a>
+                    ) : (
+                      <Link
+                        to={slide.secondaryCta.to}
+                        className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-amber-200/40 text-amber-50 font-semibold text-sm transition-all"
+                      >
+                        {slide.secondaryCta.label}
+                      </Link>
+                    )}
+                  </div>
+                </div>
+
+                <div className="lg:col-span-5 grid grid-cols-2 gap-3 sm:gap-4">
+                  {slide.cards.map((card) => (
+                    <div
+                      key={card.eyebrow}
+                      className="bg-white/10 backdrop-blur-sm border border-amber-200/25 rounded-2xl p-4 space-y-2"
+                    >
+                      <p className="text-xs uppercase tracking-wider text-amber-300 font-semibold">
+                        {card.eyebrow}
+                      </p>
+                      <p className="font-display text-lg sm:text-xl font-bold">{card.title}</p>
+                      <p className="text-xs text-amber-100/80">{card.body}</p>
+                    </div>
+                  ))}
+                  <div className="col-span-2 bg-gradient-to-r from-[#D97706]/30 to-amber-500/20 border border-amber-300/35 rounded-2xl p-4 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs uppercase tracking-wider text-amber-200 font-semibold">
+                        {slide.promise.eyebrow}
+                      </p>
+                      <p className="font-display text-base sm:text-lg font-bold mt-0.5">
+                        {slide.promise.title}
+                      </p>
+                    </div>
+                    <Sparkles className="w-8 h-8 text-amber-300 shrink-0" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={goToPrevSlide}
+          aria-label="Previous slide"
+          className="hidden sm:flex items-center justify-center absolute left-3 lg:left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-amber-400/15 hover:bg-[#D97706] border border-amber-300/40 text-amber-100 backdrop-blur-sm transition-all shadow-md"
+        >
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={goToNextSlide}
+          aria-label="Next slide"
+          className="hidden sm:flex items-center justify-center absolute right-3 lg:right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-amber-400/15 hover:bg-[#D97706] border border-amber-300/40 text-amber-100 backdrop-blur-sm transition-all shadow-md"
+        >
+          <ChevronRight className="w-5 h-5" />
+        </button>
+
+        <div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-2.5 z-10">
+          {HERO_SLIDES.map((_, idx) => (
+            <button
+              key={idx}
+              type="button"
+              onClick={() => setActiveSlide(idx)}
+              aria-label={`Go to slide ${idx + 1}`}
+              className={`h-2.5 rounded-full transition-all ${
+                activeSlide === idx
+                  ? 'w-7 bg-[#D97706] ring-2 ring-amber-200/60'
+                  : 'w-2.5 bg-amber-200/40 hover:bg-amber-200/70'
+              }`}
+            />
+          ))}
+        </div>
+      </section>
+
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className="flex items-end justify-between mb-6">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-widest text-[#D97706]">
+              Quick Size Finder
+            </p>
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-stone-900 mt-1">
+              Shop by Age Group
+            </h2>
+          </div>
+          <Link
+            to="/shop"
+            className="text-sm font-semibold text-[#8B1E3F] hover:underline inline-flex items-center gap-1"
+          >
+            View All Sizes <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+          {QUICK_AGE_GROUPS.map((age) => (
+            <Link
+              key={age.label}
+              to={`/shop?ageGroup=${encodeURIComponent(age.label)}`}
+              className="group bg-white rounded-2xl p-4 sm:p-5 border border-amber-200/80 hover:border-[#8B1E3F] hover:shadow-md transition-all text-center"
+            >
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-50 text-[#D97706] text-[11px] font-semibold border border-amber-200 mb-2">
+                {age.badge}
+              </span>
+              <h3 className="font-display text-xl font-bold text-[#8B1E3F] group-hover:scale-105 transition-transform">
+                {age.label}
+              </h3>
+              <p className="text-xs text-stone-500 mt-1">{age.sub}</p>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div className="mb-6">
+          <p className="text-xs font-bold uppercase tracking-widest text-[#D97706]">
+            Curated Ethnic Styles
+          </p>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-stone-900 mt-1">
+            Shop by Occasion & Craft
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          {OCCASION_CARDS.map((cat) => (
+            <Link
+              key={cat.name}
+              to={`/shop?category=${encodeURIComponent(cat.name)}`}
+              className={`rounded-2xl p-5 bg-gradient-to-br ${cat.bg} text-white shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col justify-between min-h-[140px]`}
+            >
+              <div>
+                <h3 className="font-display text-lg font-bold text-amber-100">{cat.name}</h3>
+                <p className="text-xs text-white/85 mt-1.5 leading-relaxed">{cat.tagline}</p>
+              </div>
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 mt-4">
+                Explore <ArrowRight className="w-3.5 h-3.5" />
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className="flex items-end justify-between mb-6">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-widest text-[#D97706]">
+              Bestsellers & New Arrivals
+            </p>
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-stone-900 mt-1">
+              Featured Festive Collection
+            </h2>
+          </div>
+          <Link
+            to="/shop"
+            className="text-sm font-semibold text-[#8B1E3F] hover:underline inline-flex items-center gap-1"
+          >
+            Shop All <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+
+        {loading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {[1, 2, 3, 4].map((n) => (
+              <div
+                key={n}
+                className="bg-white rounded-2xl h-96 animate-pulse border border-stone-200"
+              />
+            ))}
+          </div>
+        ) : featured.length === 0 ? (
+          <div className="bg-white rounded-2xl p-10 text-center border border-stone-200">
+            <p className="text-stone-600">No featured products available yet.</p>
+            <Link
+              to="/shop"
+              className="inline-block mt-3 text-sm font-semibold text-[#8B1E3F] underline"
+            >
+              Browse Full Catalog
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {featured.map((product) => (
+              <ProductCard key={product._id} product={product} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <LookbookSection products={featured} />
+
+      <CustomerReviewsSection products={featured} />
+
+      <section className="bg-white border-y border-amber-200/70 py-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="flex items-start gap-3.5">
+            <div className="p-2.5 rounded-xl bg-amber-50 text-[#D97706]">
+              <Ruler className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="font-semibold text-stone-900">Exact Age &amp; Inch Sizing</h3>
+              <p className="text-xs sm:text-sm text-stone-600 mt-1">
+                Every outfit lists exact lehenga length in inches so parents never guess.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-start gap-3.5">
+            <div className="p-2.5 rounded-xl bg-amber-50 text-[#8B1E3F]">
+              <ShieldCheck className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="font-semibold text-stone-900">Kid-Safe Craftsmanship</h3>
+              <p className="text-xs sm:text-sm text-stone-600 mt-1">
+                Soft cotton linings &amp; securely stitched shisha mirrors with zero sharp edges.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-start gap-3.5">
+            <div className="p-2.5 rounded-xl bg-amber-50 text-emerald-700">
+              <Truck className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="font-semibold text-stone-900">Pan-India COD &amp; Dispatch</h3>
+              <p className="text-xs sm:text-sm text-stone-600 mt-1">
+                Fast dispatch from Gujarat with Cash on Delivery and live order tracking.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

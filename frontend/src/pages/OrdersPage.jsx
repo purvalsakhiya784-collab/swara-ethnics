@@ -1,0 +1,370 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Package, Check, MapPin, Trash2, Plus, Truck, Copy, ExternalLink } from 'lucide-react';
+import api, { getErrorMessage } from '../utils/api';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { formatINR, formatDateDDMMYYYY, resolveImageUrl } from '../utils/formatters';
+
+const ORDER_STEPS = ['Placed', 'Confirmed', 'Packed', 'Shipped', 'Delivered'];
+
+export default function OrdersPage() {
+  const { user, saveAddress } = useAuth();
+  const { showToast } = useToast();
+  const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showAddressForm, setShowAddressForm] = useState(false);
+  const [newAddress, setNewAddress] = useState({
+    fullName: '',
+    phone: '',
+    street: '',
+    city: '',
+    state: '',
+    pincode: '',
+  });
+
+  useEffect(() => {
+    api
+      .get('/orders/my-orders')
+      .then(({ data }) => setOrders(data.orders || []))
+      .catch((err) => showToast(getErrorMessage(err, 'Failed to load orders'), 'error'))
+      .finally(() => setLoading(false));
+  }, [showToast]);
+
+  const handleAddAddress = async (e) => {
+    e.preventDefault();
+    try {
+      await saveAddress({ address: newAddress });
+      showToast('Delivery address saved');
+      setNewAddress({
+        fullName: '',
+        phone: '',
+        street: '',
+        city: '',
+        state: '',
+        pincode: '',
+      });
+      setShowAddressForm(false);
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to save address'), 'error');
+    }
+  };
+
+  const handleDeleteAddress = async (addressId) => {
+    try {
+      await saveAddress({ action: 'delete', addressId });
+      showToast('Address removed', 'info');
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to remove address'), 'error');
+    }
+  };
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-amber-200/80 pb-5">
+        <div>
+          <h1 className="font-display text-3xl font-bold text-stone-900">
+            My Account & Orders
+          </h1>
+          <p className="text-sm text-stone-600 mt-1">
+            Welcome back, <span className="font-semibold">{user?.name}</span> ({user?.email})
+          </p>
+        </div>
+        <Link
+          to="/shop"
+          className="px-5 py-2.5 rounded-full bg-[#8B1E3F] text-white text-sm font-semibold hover:bg-[#6E1631] w-fit"
+        >
+          Shop New Arrivals
+        </Link>
+      </div>
+
+      <section className="space-y-4">
+        <h2 className="font-display text-2xl font-bold text-stone-900 flex items-center gap-2">
+          <Package className="w-5 h-5 text-[#8B1E3F]" />
+          Order History & Live Status
+        </h2>
+
+        {loading ? (
+          <div className="space-y-4">
+            {[1, 2].map((n) => (
+              <div key={n} className="h-44 bg-white rounded-2xl animate-pulse border" />
+            ))}
+          </div>
+        ) : orders.length === 0 ? (
+          <div className="bg-white rounded-2xl p-10 text-center border border-stone-200">
+            <p className="text-stone-600">You haven&apos;t placed any orders yet.</p>
+            <Link
+              to="/shop"
+              className="inline-block mt-3 text-sm font-semibold text-[#8B1E3F] underline"
+            >
+              Browse Chaniya Cholis
+            </Link>
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {orders.map((order) => {
+              const currentStepIdx = ORDER_STEPS.indexOf(order.orderStatus);
+              const isCancelled = order.orderStatus === 'Cancelled';
+
+              return (
+                <div
+                  key={order._id}
+                  className="bg-white rounded-2xl border border-stone-200/90 p-5 sm:p-6 shadow-sm space-y-5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-stone-100">
+                    <div>
+                      <span className="text-xs font-semibold uppercase tracking-wider text-stone-400">
+                        Order ID
+                      </span>
+                      <p className="text-lg font-bold text-[#8B1E3F]">{order.orderId}</p>
+                    </div>
+                    <div>
+                      <span className="text-xs text-stone-400 block">Order Date</span>
+                      <span className="text-sm font-semibold text-stone-800">
+                        {formatDateDDMMYYYY(order.createdAt)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-xs text-stone-400 block">Payment</span>
+                      <span className="text-sm font-semibold text-stone-800">
+                        {order.paymentMethod} ({order.paymentStatus})
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="text-xs text-stone-400 block">Total</span>
+                      <span className="text-lg font-bold text-stone-900 tabular-nums">
+                        {formatINR(order.totalAmount)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {isCancelled ? (
+                    <div className="px-4 py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-semibold">
+                      Order Cancelled
+                    </div>
+                  ) : (
+                    <div className="py-2 overflow-x-auto">
+                      <div className="flex items-center min-w-[480px]">
+                        {ORDER_STEPS.map((step, idx) => {
+                          const completed = idx <= currentStepIdx;
+                          return (
+                            <div key={step} className="flex items-center flex-1 last:flex-none">
+                              <div className="flex flex-col items-center">
+                                <div
+                                  className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors ${
+                                    completed
+                                      ? 'bg-[#8B1E3F] border-[#8B1E3F] text-white'
+                                      : 'bg-white border-stone-300 text-stone-400'
+                                  }`}
+                                >
+                                  {completed ? <Check className="w-3.5 h-3.5" /> : idx + 1}
+                                </div>
+                                <span
+                                  className={`text-[11px] mt-1.5 font-semibold ${
+                                    completed ? 'text-[#8B1E3F]' : 'text-stone-400'
+                                  }`}
+                                >
+                                  {step}
+                                </span>
+                              </div>
+                              {idx < ORDER_STEPS.length - 1 && (
+                                <div
+                                  className={`flex-1 h-0.5 mx-2 -mt-5 ${
+                                    idx < currentStepIdx ? 'bg-[#8B1E3F]' : 'bg-stone-200'
+                                  }`}
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {['Shipped', 'Delivered'].includes(order.orderStatus) && order.trackingId && (
+                    <div className="rounded-xl bg-[#FAF8F5] border border-amber-200/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-full bg-[#8B1E3F]/10 text-[#8B1E3F] flex items-center justify-center shrink-0">
+                          <Truck className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0 text-xs">
+                          <p className="font-bold text-stone-900">
+                            {order.courierName || 'Courier Partner'}
+                          </p>
+                          <div className="flex items-center gap-2 text-stone-600 mt-0.5">
+                            <span>
+                              Tracking ID:{' '}
+                              <span className="font-semibold text-[#8B1E3F]">
+                                {order.trackingId}
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(order.trackingId);
+                                showToast('Tracking ID copied!');
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-stone-200 hover:border-[#8B1E3F] text-[11px] font-semibold text-stone-700"
+                              title="Copy Tracking ID"
+                            >
+                              <Copy className="w-3 h-3" />
+                              Copy
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {order.trackingUrl && (
+                        <a
+                          href={order.trackingUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-xs font-semibold transition-colors"
+                        >
+                          Track Package
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-stone-100">
+                    {order.items.map((item, idx) => (
+                      <div key={idx} className="flex items-center gap-3 text-sm">
+                        {item.image && (
+                          <img
+                            src={resolveImageUrl(item.image)}
+                            alt={item.name}
+                            className="w-12 h-14 rounded-lg object-cover border border-stone-200"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <p className="font-semibold text-stone-800 truncate">{item.name}</p>
+                          <p className="text-xs text-stone-500">
+                            Age: {item.ageGroup} • Qty: {item.quantity} •{' '}
+                            {formatINR(item.price * item.quantity)}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-2xl font-bold text-stone-900 flex items-center gap-2">
+            <MapPin className="w-5 h-5 text-[#8B1E3F]" />
+            Saved Delivery Addresses
+          </h2>
+          <button
+            onClick={() => setShowAddressForm((s) => !s)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white border border-stone-300 text-xs font-semibold text-stone-700 hover:border-[#8B1E3F] hover:text-[#8B1E3F]"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Add Address
+          </button>
+        </div>
+
+        {showAddressForm && (
+          <form
+            onSubmit={handleAddAddress}
+            className="bg-white rounded-2xl p-5 border border-amber-200 grid grid-cols-1 sm:grid-cols-3 gap-3"
+          >
+            <input
+              type="text"
+              required
+              placeholder="Full Name"
+              value={newAddress.fullName}
+              onChange={(e) => setNewAddress({ ...newAddress, fullName: e.target.value })}
+              className="px-3 py-2 text-sm border rounded-xl"
+            />
+            <input
+              type="tel"
+              required
+              placeholder="Phone"
+              value={newAddress.phone}
+              onChange={(e) => setNewAddress({ ...newAddress, phone: e.target.value })}
+              className="px-3 py-2 text-sm border rounded-xl"
+            />
+            <input
+              type="text"
+              required
+              placeholder="Street / Flat"
+              value={newAddress.street}
+              onChange={(e) => setNewAddress({ ...newAddress, street: e.target.value })}
+              className="px-3 py-2 text-sm border rounded-xl"
+            />
+            <input
+              type="text"
+              required
+              placeholder="City"
+              value={newAddress.city}
+              onChange={(e) => setNewAddress({ ...newAddress, city: e.target.value })}
+              className="px-3 py-2 text-sm border rounded-xl"
+            />
+            <input
+              type="text"
+              required
+              placeholder="State"
+              value={newAddress.state}
+              onChange={(e) => setNewAddress({ ...newAddress, state: e.target.value })}
+              className="px-3 py-2 text-sm border rounded-xl"
+            />
+            <input
+              type="text"
+              required
+              placeholder="PIN Code"
+              value={newAddress.pincode}
+              onChange={(e) => setNewAddress({ ...newAddress, pincode: e.target.value })}
+              className="px-3 py-2 text-sm border rounded-xl"
+            />
+            <div className="sm:col-span-3 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAddressForm(false)}
+                className="px-4 py-2 text-xs font-semibold text-stone-600"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-full bg-[#8B1E3F] text-white text-xs font-semibold"
+              >
+                Save Address
+              </button>
+            </div>
+          </form>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {(user?.addresses || []).map((addr) => (
+            <div
+              key={addr._id}
+              className="bg-white rounded-2xl p-4 border border-stone-200 flex justify-between gap-3"
+            >
+              <div className="text-sm">
+                <p className="font-bold text-stone-900">{addr.fullName}</p>
+                <p className="text-xs text-stone-600 mt-1">
+                  {addr.street}, {addr.city}, {addr.state} - {addr.pincode}
+                </p>
+                <p className="text-xs text-stone-500 mt-1">Mobile: {addr.phone}</p>
+              </div>
+              <button
+                onClick={() => handleDeleteAddress(addr._id)}
+                className="p-1.5 text-stone-400 hover:text-red-600 h-fit"
+                aria-label="Delete address"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}

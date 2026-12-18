@@ -1,0 +1,190 @@
+import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { X, LogIn, Eye, EyeOff, Sparkles } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { getErrorMessage } from '../utils/api';
+import GoogleAuthButton from './GoogleAuthButton';
+
+const SESSION_KEY = 'swara_login_popup_seen';
+
+export default function DelayedLoginModal() {
+  const { isAuthenticated, login, loading } = useAuth();
+  const { showToast } = useToast();
+  const location = useLocation();
+
+  const [isOpen, setIsOpen] = useState(false);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  const onAuthPage = location.pathname === '/login' || location.pathname === '/register';
+
+  useEffect(() => {
+    if (isAuthenticated || onAuthPage) {
+      setIsOpen(false);
+      return undefined;
+    }
+
+    try {
+      if (sessionStorage.getItem(SESSION_KEY) === 'true') {
+        return undefined;
+      }
+    } catch {
+      return undefined;
+    }
+
+    const timer = setTimeout(() => {
+      try {
+        sessionStorage.setItem(SESSION_KEY, 'true');
+      } catch {
+        // ignore storage errors
+      }
+      setIsOpen(true);
+    }, 10000);
+
+    return () => clearTimeout(timer);
+  }, [isAuthenticated, onAuthPage]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        closeModal();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
+
+  const closeModal = () => {
+    try {
+      sessionStorage.setItem(SESSION_KEY, 'true');
+    } catch {
+      // ignore storage errors
+    }
+    setIsOpen(false);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const loggedIn = await login(email, password);
+      showToast(`Welcome back, ${loggedIn.name}!`);
+      closeModal();
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Invalid credentials'), 'error');
+    }
+  };
+
+  if (!isOpen || isAuthenticated || onAuthPage) return null;
+
+  return (
+    <div
+      onClick={closeModal}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative bg-[#FAF8F5] rounded-3xl max-w-md w-full p-6 sm:p-8 border border-amber-200 shadow-2xl space-y-5"
+      >
+        <button
+          type="button"
+          onClick={closeModal}
+          aria-label="Close login modal"
+          className="absolute top-4 right-4 p-1.5 rounded-full text-stone-500 hover:text-[#8B1E3F] hover:bg-amber-100/70 transition-colors"
+        >
+          <X className="w-5 h-5" />
+        </button>
+
+        <div className="text-center space-y-2 pt-1">
+          <div className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-gradient-to-br from-[#8B1E3F] to-[#D97706] text-white shadow-sm mx-auto">
+            <Sparkles className="w-5 h-5" />
+          </div>
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#8B1E3F]">
+            Welcome to SwaraEthnics
+          </h2>
+          <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+            Sign in to track orders, save favourites, and get early access to new festive drops.
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-stone-700 mb-1">
+              Email Address
+            </label>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="priya@example.com"
+              className="w-full px-3.5 py-2.5 text-sm bg-white border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-stone-700 mb-1">
+              Password
+            </label>
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full pl-3.5 pr-10 py-2.5 text-sm bg-white border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-[#8B1E3F] transition-colors"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full py-3 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] disabled:bg-stone-400 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors shadow-sm"
+          >
+            <LogIn className="w-4 h-4" />
+            {loading ? 'Signing in...' : 'Sign In'}
+          </button>
+        </form>
+
+        <GoogleAuthButton
+          onSuccess={(loggedIn) => {
+            showToast(`Welcome back, ${loggedIn.name}!`);
+            closeModal();
+          }}
+        />
+
+        <div className="text-center space-y-2.5 pt-1">
+          <p className="text-sm text-stone-600">
+            New to SwaraEthnics?{' '}
+            <Link
+              to="/register"
+              onClick={closeModal}
+              className="font-semibold text-[#8B1E3F] hover:underline"
+            >
+              Create an account
+            </Link>
+          </p>
+          <button
+            type="button"
+            onClick={closeModal}
+            className="text-xs font-medium text-stone-500 hover:text-[#8B1E3F] underline underline-offset-2 transition-colors"
+          >
+            Continue browsing as Guest
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
