@@ -80,8 +80,16 @@ export function CartProvider({ children }) {
     }
   }, [items, isAuthenticated, user?._id]);
 
-  const addToCart = useCallback((product, variant, quantity = 1) => {
-    if (!product || !variant) return { ok: false, reason: 'Select an age size first' };
+  const addToCart = useCallback(
+    (product, variant, quantity = 1) => {
+      if (!isAuthenticated) {
+        return {
+          ok: false,
+          requireAuth: true,
+          reason: 'Please sign in to add items to your cart',
+        };
+      }
+      if (!product || !variant) return { ok: false, reason: 'Select an age size first' };
     if (variant.stock <= 0) return { ok: false, reason: 'Selected size is out of stock' };
 
     let result = { ok: true };
@@ -139,7 +147,9 @@ export function CartProvider({ children }) {
     });
 
     return result;
-  }, []);
+  },
+  [isAuthenticated]
+  );
 
   const updateQuantity = useCallback((productId, ageGroup, nextQty) => {
     if (nextQty <= 0) {
@@ -164,7 +174,9 @@ export function CartProvider({ children }) {
       })
     );
     return result;
-  }, []);
+  },
+  [isAuthenticated]
+  );
 
   const removeFromCart = useCallback((productId, ageGroup) => {
     setItems((prev) =>

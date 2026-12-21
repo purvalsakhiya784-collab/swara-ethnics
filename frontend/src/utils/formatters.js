@@ -1,9 +1,40 @@
+export const sanitizePhoneInput = (value) =>
+  String(value || '')
+    .replace(/\D/g, '')
+    .slice(0, 10);
+
+const RAW_API_URL = (import.meta.env.VITE_API_URL || '').trim();
+const BACKEND_ORIGIN = /^https?:\/\//i.test(RAW_API_URL)
+  ? RAW_API_URL.replace(/\/api\/?$/i, '').replace(/\/+$/, '')
+  : '';
+
 export const resolveImageUrl = (url) => {
   if (!url || typeof url !== 'string') return '';
   const trimmed = url.trim();
-  const localUploadMatch = trimmed.match(/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(\/uploads\/.+)$/i);
-  if (localUploadMatch) return localUploadMatch[1];
-  return trimmed;
+  const localUploadMatch = trimmed.match(
+    /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(\/uploads\/.+)$/i
+  );
+  const normalized = localUploadMatch
+    ? localUploadMatch[1]
+    : trimmed.replace(/^\/+uploads\/uploads\//i, '/uploads/');
+
+  if (
+    /^https?:\/\//i.test(normalized) ||
+    normalized.startsWith('data:') ||
+    normalized.startsWith('blob:')
+  ) {
+    return normalized;
+  }
+
+  if (normalized.startsWith('/uploads/')) {
+    return BACKEND_ORIGIN ? `${BACKEND_ORIGIN}${normalized}` : normalized;
+  }
+
+  if (normalized.startsWith('uploads/')) {
+    return BACKEND_ORIGIN ? `${BACKEND_ORIGIN}/${normalized}` : `/${normalized}`;
+  }
+
+  return normalized;
 };
 
 export const formatINR = (amount) => {

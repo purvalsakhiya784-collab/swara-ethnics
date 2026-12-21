@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { SlidersHorizontal, X, Search } from 'lucide-react';
-import api from '../utils/api';
+import api, { getErrorMessage } from '../utils/api';
 import ProductCard from '../components/ProductCard';
 import {
   AGE_GROUPS,
@@ -16,6 +16,7 @@ export default function ShopPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const selectedCategory = searchParams.get('category') || '';
@@ -50,6 +51,7 @@ export default function ShopPage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setFetchError('');
 
     const params = {};
     if (selectedCategory) params.category = selectedCategory;
@@ -63,10 +65,14 @@ export default function ShopPage() {
     api
       .get('/products', { params })
       .then(({ data }) => {
-        if (active) setProducts(data.products || []);
+        if (!active) return;
+        const list = Array.isArray(data) ? data : data?.products || [];
+        setProducts(list);
       })
-      .catch(() => {
-        if (active) setProducts([]);
+      .catch((err) => {
+        if (!active) return;
+        setProducts([]);
+        setFetchError(getErrorMessage(err, 'Unable to load products right now.'));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -271,6 +277,10 @@ export default function ShopPage() {
                   className="bg-white rounded-2xl h-96 animate-pulse border border-stone-200"
                 />
               ))}
+            </div>
+          ) : fetchError ? (
+            <div className="bg-white rounded-2xl p-12 text-center border border-red-200">
+              <p className="text-red-600 text-sm font-medium">{fetchError}</p>
             </div>
           ) : products.length === 0 ? (
             <div className="bg-white rounded-2xl p-12 text-center border border-stone-200">

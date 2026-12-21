@@ -50,6 +50,11 @@ const createOrder = async (req, res, next) => {
       return next(new Error('Shipping address and at least one order item are required'));
     }
 
+    if (!/^\d{10}$/.test(String(shippingAddress.phone || '').trim())) {
+      res.status(400);
+      return next(new Error('Please enter a valid 10-digit mobile number'));
+    }
+
     if (paymentMethod === 'Razorpay' && !isRazorpayEnabled()) {
       res.status(400);
       return next(
@@ -300,6 +305,11 @@ const createManualOrderAdmin = async (req, res, next) => {
     if (!fullName?.trim() || !phone?.trim() || !productName?.trim()) {
       res.status(400);
       return next(new Error('Customer name, phone, and product name are required'));
+    }
+
+    if (!/^\d{10}$/.test(String(phone || '').trim())) {
+      res.status(400);
+      return next(new Error('Please enter a valid 10-digit mobile number'));
     }
 
     const numericAmount = Number(totalAmount);

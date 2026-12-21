@@ -18,7 +18,7 @@ import {
 import api, { getErrorMessage } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { formatDateDDMMYYYY, formatINR } from '../utils/formatters';
+import { formatDateDDMMYYYY, formatINR, sanitizePhoneInput } from '../utils/formatters';
 
 const getInitials = (name = '') => {
   const parts = String(name).trim().split(/\s+/).filter(Boolean);
@@ -344,8 +344,17 @@ export default function ProfilePage() {
                   <input
                     type="tel"
                     required
+                    inputMode="numeric"
+                    maxLength={10}
+                    pattern="\d{10}"
+                    title="Enter a valid 10-digit mobile number"
                     value={profileForm.phone}
-                    onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
+                    onChange={(e) =>
+                      setProfileForm({
+                        ...profileForm,
+                        phone: sanitizePhoneInput(e.target.value),
+                      })
+                    }
                     className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-xl focus:border-[#8B1E3F] focus:outline-none"
                   />
                 </div>
@@ -475,10 +484,20 @@ export default function ProfilePage() {
                       className="px-3 py-2 text-sm border border-stone-300 rounded-xl bg-white"
                     />
                     <input
+                      type="tel"
                       required
-                      placeholder="Mobile Number"
+                      inputMode="numeric"
+                      maxLength={10}
+                      pattern="\d{10}"
+                      title="Enter a valid 10-digit mobile number"
+                      placeholder="10-digit Mobile Number"
                       value={addressForm.phone}
-                      onChange={(e) => setAddressForm({ ...addressForm, phone: e.target.value })}
+                      onChange={(e) =>
+                        setAddressForm({
+                          ...addressForm,
+                          phone: sanitizePhoneInput(e.target.value),
+                        })
+                      }
                       className="px-3 py-2 text-sm border border-stone-300 rounded-xl bg-white"
                     />
                   </div>

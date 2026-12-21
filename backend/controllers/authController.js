@@ -26,6 +26,8 @@ const formatUserResponse = (user, includeToken = false) => {
   return payload;
 };
 
+const isValidPhone10 = (value) => /^\d{10}$/.test(String(value || '').trim());
+
 const registerUser = async (req, res, next) => {
   try {
     const { name, email, phone, password } = req.body;
@@ -33,6 +35,10 @@ const registerUser = async (req, res, next) => {
     if (!name || !email || !phone || !password) {
       res.status(400);
       return next(new Error('Name, email, phone, and password are required'));
+    }
+    if (!isValidPhone10(phone)) {
+      res.status(400);
+      return next(new Error('Please enter a valid 10-digit mobile number'));
     }
 
     const normalizedEmail = email.toLowerCase().trim();
@@ -179,9 +185,9 @@ const updateProfile = async (req, res, next) => {
       }
     }
     if (phone !== undefined) {
-      if (!phone.trim()) {
+      if (!isValidPhone10(phone)) {
         res.status(400);
-        return next(new Error('Mobile number is required'));
+        return next(new Error('Please enter a valid 10-digit mobile number'));
       }
       user.phone = phone.trim();
     }
@@ -240,6 +246,10 @@ const updateAddresses = async (req, res, next) => {
       if (!fullName || !phone || !street || !city || !state || !pincode) {
         res.status(400);
         return next(new Error('All address fields (fullName, phone, street, city, state, pincode) are required'));
+      }
+      if (!isValidPhone10(phone)) {
+        res.status(400);
+        return next(new Error('Please enter a valid 10-digit mobile number'));
       }
 
       if (isDefault) {

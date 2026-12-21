@@ -10,7 +10,12 @@ import {
 import AdminLayout from '../components/AdminLayout';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
-import { AGE_GROUPS, formatINR, formatDateDDMMYYYY } from '../utils/formatters';
+import {
+  AGE_GROUPS,
+  formatINR,
+  formatDateDDMMYYYY,
+  sanitizePhoneInput,
+} from '../utils/formatters';
 
 const buildWhatsAppTrackingUrl = (order, trackingForm) => {
   const digits = String(order?.shippingAddress?.phone || '').replace(/\D/g, '');
@@ -606,10 +611,17 @@ export default function AdminOrdersPage() {
                   className="px-3 py-2 text-sm border border-stone-300 rounded-xl"
                 />
                 <input
+                  type="tel"
                   required
-                  placeholder="Phone Number *"
+                  inputMode="numeric"
+                  maxLength={10}
+                  pattern="\d{10}"
+                  title="Enter a valid 10-digit mobile number"
+                  placeholder="10-digit Phone Number *"
                   value={manualForm.phone}
-                  onChange={(e) => setManualForm({ ...manualForm, phone: e.target.value })}
+                  onChange={(e) =>
+                    setManualForm({ ...manualForm, phone: sanitizePhoneInput(e.target.value) })
+                  }
                   className="px-3 py-2 text-sm border border-stone-300 rounded-xl"
                 />
               </div>

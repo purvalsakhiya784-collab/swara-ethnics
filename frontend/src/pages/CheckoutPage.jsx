@@ -17,6 +17,7 @@ import {
   formatINR,
   formatDateDDMMYYYY,
   buildWhatsAppOrderUrl,
+  sanitizePhoneInput,
 } from '../utils/formatters';
 
 export default function CheckoutPage() {
@@ -301,8 +302,14 @@ export default function CheckoutPage() {
                 <input
                   type="tel"
                   required
+                  inputMode="numeric"
+                  maxLength={10}
+                  pattern="\d{10}"
+                  title="Enter a valid 10-digit mobile number"
                   value={address.phone}
-                  onChange={(e) => setAddress({ ...address, phone: e.target.value })}
+                  onChange={(e) =>
+                    setAddress({ ...address, phone: sanitizePhoneInput(e.target.value) })
+                  }
                   placeholder="10-digit Indian mobile"
                   className="w-full px-3.5 py-2.5 text-sm border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
                 />

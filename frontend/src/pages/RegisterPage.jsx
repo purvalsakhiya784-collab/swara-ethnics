@@ -4,6 +4,7 @@ import { UserPlus, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getErrorMessage } from '../utils/api';
+import { sanitizePhoneInput } from '../utils/formatters';
 import GoogleAuthButton from '../components/GoogleAuthButton';
 
 export default function RegisterPage() {
@@ -77,8 +78,13 @@ export default function RegisterPage() {
             <input
               type="tel"
               required
+              inputMode="numeric"
+              maxLength={10}
+              pattern="\d{10}"
+              title="Enter a valid 10-digit mobile number"
+              placeholder="10-digit mobile number"
               value={form.phone}
-              onChange={(e) => setForm({ ...form, phone: e.target.value })}
+              onChange={(e) => setForm({ ...form, phone: sanitizePhoneInput(e.target.value) })}
               className="w-full px-3.5 py-2.5 text-sm border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
             />
           </div>

@@ -9,7 +9,7 @@ import {
   Truck,
   Ruler,
 } from 'lucide-react';
-import api from '../utils/api';
+import api, { getErrorMessage } from '../utils/api';
 import ProductCard from '../components/ProductCard';
 import LookbookSection from '../components/LookbookSection';
 import CustomerReviewsSection from '../components/CustomerReviewsSection';
@@ -149,6 +149,7 @@ const HERO_SLIDES = [
 export default function HomePage() {
   const [featured, setFeatured] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
   const [activeSlide, setActiveSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const touchStartX = useRef(null);
@@ -187,13 +188,19 @@ export default function HomePage() {
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
+    setFetchError('');
     api
       .get('/products')
       .then(({ data }) => {
-        if (active) setFeatured((data.products || []).slice(0, 12));
+        if (!active) return;
+        const list = Array.isArray(data) ? data : data?.products || [];
+        setFeatured(list.slice(0, 12));
       })
-      .catch(() => {
-        if (active) setFeatured([]);
+      .catch((err) => {
+        if (!active) return;
+        setFeatured([]);
+        setFetchError(getErrorMessage(err, 'Unable to load products right now.'));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -419,6 +426,10 @@ export default function HomePage() {
                 className="bg-white rounded-2xl h-96 animate-pulse border border-stone-200"
               />
             ))}
+          </div>
+        ) : fetchError ? (
+          <div className="bg-white rounded-2xl p-10 text-center border border-red-200">
+            <p className="text-red-600 text-sm font-medium">{fetchError}</p>
           </div>
         ) : featured.length === 0 ? (
           <div className="bg-white rounded-2xl p-10 text-center border border-stone-200">

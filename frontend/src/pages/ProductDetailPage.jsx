@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   ShoppingBag,
   MessageCircle,
@@ -26,6 +26,8 @@ import {
 
 export default function ProductDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
   const { addToCart } = useCart();
   const { showToast } = useToast();
 
@@ -137,6 +139,9 @@ export default function ProductDetailPage() {
       showToast(`Added ${product.name} (${selectedVariant.ageGroup}) to cart!`);
     } else {
       showToast(res.reason, 'error');
+      if (res.requireAuth) {
+        navigate('/login', { state: { from: location.pathname } });
+      }
     }
   };
 

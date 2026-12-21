@@ -533,7 +533,7 @@ export default function ProductFormModal({
                     }`}
                   >
                     <img
-                      src={img.url}
+                      src={resolveImageUrl(img.url)}
                       alt={`Product ${idx + 1}`}
                       className="w-full h-32 object-cover"
                     />

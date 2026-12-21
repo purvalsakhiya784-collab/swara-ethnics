@@ -4,7 +4,12 @@ import { Package, Check, MapPin, Trash2, Plus, Truck, Copy, ExternalLink } from 
 import api, { getErrorMessage } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { formatINR, formatDateDDMMYYYY, resolveImageUrl } from '../utils/formatters';
+import {
+  formatINR,
+  formatDateDDMMYYYY,
+  resolveImageUrl,
+  sanitizePhoneInput,
+} from '../utils/formatters';
 
 const ORDER_STEPS = ['Placed', 'Confirmed', 'Packed', 'Shipped', 'Delivered'];
 
@@ -286,9 +291,15 @@ export default function OrdersPage() {
             <input
               type="tel"
               required
-              placeholder="Phone"
+              inputMode="numeric"
+              maxLength={10}
+              pattern="\d{10}"
+              title="Enter a valid 10-digit mobile number"
+              placeholder="10-digit Mobile Number"
               value={newAddress.phone}
-              onChange={(e) => setNewAddress({ ...newAddress, phone: e.target.value })}
+              onChange={(e) =>
+                setNewAddress({ ...newAddress, phone: sanitizePhoneInput(e.target.value) })
+              }
               className="px-3 py-2 text-sm border rounded-xl"
             />
             <input
