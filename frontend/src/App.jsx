@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
+import { WishlistProvider } from './context/WishlistContext';
 import { ToastProvider } from './context/ToastContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -13,6 +14,7 @@ import CartPage from './pages/CartPage';
 import CheckoutPage from './pages/CheckoutPage';
 import OrdersPage from './pages/OrdersPage';
 import ProfilePage from './pages/ProfilePage';
+import WishlistPage from './pages/WishlistPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
@@ -26,6 +28,7 @@ export default function App() {
       <ToastProvider>
         <AuthProvider>
           <CartProvider>
+            <WishlistProvider>
             <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
               <Navbar />
               <main className="flex-1">
@@ -51,6 +54,14 @@ export default function App() {
                     element={
                       <ProtectedRoute>
                         <ProfilePage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/wishlist"
+                    element={
+                      <ProtectedRoute>
+                        <WishlistPage />
                       </ProtectedRoute>
                     }
                   />
@@ -92,6 +103,7 @@ export default function App() {
               <Footer />
               <DelayedLoginModal />
             </div>
+            </WishlistProvider>
           </CartProvider>
         </AuthProvider>
       </ToastProvider>

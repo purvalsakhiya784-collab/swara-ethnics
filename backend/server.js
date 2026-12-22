@@ -9,6 +9,7 @@ const authRoutes = require('./routes/authRoutes');
 const productRoutes = require('./routes/productRoutes');
 const orderRoutes = require('./routes/orderRoutes');
 const reviewRoutes = require('./routes/reviewRoutes');
+const wishlistRoutes = require('./routes/wishlistRoutes');
 const { notFound, errorHandler } = require('./middleware/errorMiddleware');
 
 const createApp = () => {
@@ -48,6 +49,7 @@ const createApp = () => {
   app.use('/api/products', productRoutes);
   app.use('/api/orders', orderRoutes);
   app.use('/api/reviews', reviewRoutes);
+  app.use('/api/wishlist', wishlistRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

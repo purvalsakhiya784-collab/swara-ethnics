@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Heart } from 'lucide-react';
+import { useWishlist } from '../context/WishlistContext';
 import {
   formatINR,
   getDiscountPercent,
@@ -9,8 +11,11 @@ import {
 } from '../utils/formatters';
 
 export default function ProductCard({ product }) {
+  const { isWishlisted, isPending, toggleWishlist } = useWishlist();
   const [activeImgIdx, setActiveImgIdx] = useState(0);
   const [hovered, setHovered] = useState(false);
+  const wishlisted = isWishlisted(product._id);
+  const wishlistBusy = isPending(product._id);
   const { min, max } = getMinMaxPrice(product.variants);
   const totalStock = getTotalStock(product.variants);
   const firstVariant = product.variants?.[0];
@@ -75,6 +80,29 @@ export default function ProductCard({ product }) {
             ))}
           </div>
         )}
+
+        <button
+          type="button"
+          disabled={wishlistBusy}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleWishlist(product._id);
+          }}
+          aria-label={wishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
+          title={wishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
+          className={`absolute top-3 left-3 z-20 w-8 h-8 rounded-full flex items-center justify-center shadow-sm backdrop-blur-xs transition-all duration-200 ${
+            wishlisted
+              ? 'bg-white text-[#8B1E3F] scale-105'
+              : 'bg-white/85 text-stone-600 hover:text-[#8B1E3F] hover:scale-105'
+          } ${wishlistBusy ? 'opacity-60 animate-pulse' : ''}`}
+        >
+          <Heart
+            className={`w-4 h-4 transition-transform ${
+              wishlisted ? 'fill-[#8B1E3F] text-[#8B1E3F]' : ''
+            }`}
+          />
+        </button>
 
         {discount > 0 && (
           <span className="absolute top-3 right-3 z-10 px-2 py-0.5 rounded-md text-[11px] font-bold bg-[#8B1E3F] text-amber-100">

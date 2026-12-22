@@ -12,9 +12,11 @@ import {
   ZoomIn,
   Minus,
   Plus,
+  Heart,
 } from 'lucide-react';
 import api, { getErrorMessage } from '../utils/api';
 import { useCart } from '../context/CartContext';
+import { useWishlist } from '../context/WishlistContext';
 import { useToast } from '../context/ToastContext';
 import SizeChartModal from '../components/SizeChartModal';
 import {
@@ -29,6 +31,7 @@ export default function ProductDetailPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { addToCart } = useCart();
+  const { isWishlisted, isPending, toggleWishlist } = useWishlist();
   const { showToast } = useToast();
 
   const [product, setProduct] = useState(null);
@@ -448,6 +451,28 @@ export default function ProductDetailPage() {
               Order / Inquire on WhatsApp
             </a>
           </div>
+
+          <button
+            type="button"
+            disabled={isPending(product._id)}
+            onClick={() => toggleWishlist(product._id)}
+            className={`w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full border-2 font-semibold text-sm transition-colors ${
+              isWishlisted(product._id)
+                ? 'border-[#8B1E3F] bg-rose-50 text-[#8B1E3F] hover:bg-rose-100'
+                : 'border-stone-300 bg-white text-stone-700 hover:border-[#8B1E3F] hover:text-[#8B1E3F]'
+            } disabled:opacity-60`}
+          >
+            <Heart
+              className={`w-4 h-4 ${
+                isWishlisted(product._id) ? 'fill-[#8B1E3F] text-[#8B1E3F]' : ''
+              }`}
+            />
+            {isPending(product._id)
+              ? 'Updating Wishlist...'
+              : isWishlisted(product._id)
+              ? 'Saved in Wishlist (Remove)'
+              : 'Add to Wishlist'}
+          </button>
 
           <div className="bg-white rounded-2xl border border-stone-200 p-5">
             <h3 className="font-display text-base font-bold text-stone-900 mb-3">

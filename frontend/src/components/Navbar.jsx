@@ -12,9 +12,11 @@ import {
   Sparkles,
   ChevronDown,
   MapPin,
+  Heart,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { useWishlist } from '../context/WishlistContext';
 
 const getInitials = (name = '') => {
   const parts = String(name).trim().split(/\s+/).filter(Boolean);
@@ -26,6 +28,7 @@ const getInitials = (name = '') => {
 export default function Navbar() {
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const { cartCount } = useCart();
+  const { wishlistCount } = useWishlist();
   const [searchTerm, setSearchTerm] = useState('');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -125,7 +128,20 @@ export default function Navbar() {
             )}
           </nav>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Link
+              to="/wishlist"
+              className="relative p-2 rounded-full hover:bg-amber-50 text-stone-700 hover:text-[#8B1E3F] transition-colors"
+              aria-label="My Wishlist"
+            >
+              <Heart className="w-5 h-5" />
+              {wishlistCount > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#D97706] text-white text-[11px] font-bold flex items-center justify-center">
+                  {wishlistCount}
+                </span>
+              )}
+            </Link>
+
             <Link
               to="/cart"
               className="relative p-2 rounded-full hover:bg-amber-50 text-stone-700 hover:text-[#8B1E3F] transition-colors"
@@ -194,6 +210,19 @@ export default function Navbar() {
                       >
                         <Package className="w-4 h-4 text-[#8B1E3F]" />
                         My Orders
+                      </Link>
+                      <Link
+                        to="/wishlist"
+                        onClick={() => setProfileOpen(false)}
+                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-stone-700 hover:bg-amber-50 hover:text-[#8B1E3F] font-medium transition-colors"
+                      >
+                        <Heart className="w-4 h-4 text-[#8B1E3F]" />
+                        My Wishlist
+                        {wishlistCount > 0 && (
+                          <span className="ml-auto px-2 py-0.5 rounded-full bg-amber-100 text-[#8B1E3F] text-[11px] font-bold">
+                            {wishlistCount}
+                          </span>
+                        )}
                       </Link>
                       <Link
                         to="/profile?tab=addresses"
@@ -305,6 +334,14 @@ export default function Navbar() {
                 >
                   <Package className="w-4 h-4 text-[#8B1E3F]" />
                   My Orders
+                </Link>
+                <Link
+                  to="/wishlist"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-stone-700 hover:bg-amber-50"
+                >
+                  <Heart className="w-4 h-4 text-[#8B1E3F]" />
+                  My Wishlist ({wishlistCount})
                 </Link>
                 {isAdmin && (
                   <Link
