@@ -19,6 +19,7 @@ import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { useToast } from '../context/ToastContext';
 import SizeChartModal from '../components/SizeChartModal';
+import ShoppableReelCard from '../components/ShoppableReelCard';
 import {
   formatINR,
   getDiscountPercent,
@@ -44,6 +45,7 @@ export default function ProductDetailPage() {
   const [selectedVariant, setSelectedVariant] = useState(null);
   const [quantity, setQuantity] = useState(1);
   const [sizeChartOpen, setSizeChartOpen] = useState(false);
+  const [productReels, setProductReels] = useState([]);
   const [whatsappNumber, setWhatsappNumber] = useState('919876543210');
 
   useEffect(() => {
@@ -51,8 +53,12 @@ export default function ProductDetailPage() {
     setLoading(true);
     setError('');
 
-    Promise.all([api.get(`/products/${id}`), api.get('/orders/config').catch(() => null)])
-      .then(([prodRes, cfgRes]) => {
+    Promise.all([
+      api.get(`/products/${id}`),
+      api.get('/orders/config').catch(() => null),
+      api.get('/reels', { params: { productId: id } }).catch(() => null),
+    ])
+      .then(([prodRes, cfgRes, reelsRes]) => {
         if (!active) return;
         const p = prodRes?.data;
         if (!p || typeof p !== 'object' || !p._id) {
@@ -69,6 +75,9 @@ export default function ProductDetailPage() {
         if (cfgRes?.data?.storeWhatsappNumber) {
           setWhatsappNumber(cfgRes.data.storeWhatsappNumber);
         }
+        setProductReels(
+          Array.isArray(reelsRes?.data?.reels) ? reelsRes.data.reels : []
+        );
       })
       .catch((err) => {
         if (active) setError(getErrorMessage(err, 'Product not found'));
@@ -512,6 +521,32 @@ export default function ProductDetailPage() {
         onClose={() => setSizeChartOpen(false)}
         variants={product.variants}
       />
+
+      {productReels.length > 0 && (
+        <section className="mt-14 pt-10 border-t border-amber-200/80">
+          <div className="flex items-center justify-between mb-6">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-widest text-[#D97706]">
+                SHOPPABLE VIDEOS
+              </p>
+              <h2 className="font-display text-2xl font-bold text-[#8B1E3F] mt-1">
+                See It in Motion
+              </h2>
+            </div>
+            <Link
+              to="/reels"
+              className="text-sm font-semibold text-[#8B1E3F] hover:underline"
+            >
+              View All Reels
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            {productReels.map((reel) => (
+              <ShoppableReelCard key={reel._id} reel={reel} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

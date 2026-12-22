@@ -9,6 +9,7 @@ const InventoryLog = require('../models/InventoryLog');
 const Category = require('../models/Category');
 const Reel = require('../models/Reel');
 const StoreSetting = require('../models/StoreSetting');
+const { uploadReelFile } = require('../middleware/uploadMiddleware');
 
 const EXCLUDED_REVENUE_STATUSES = ['Cancelled', 'Returned', 'Refunded'];
 
@@ -719,8 +720,66 @@ const getReelsAdmin = async (req, res, next) => {
 
 const createReelAdmin = async (req, res, next) => {
   try {
-    const reel = await Reel.create(req.body);
-    res.status(201).json(reel);
+    const {
+      title,
+      description,
+      videoUrl,
+      thumbnailUrl,
+      productId,
+      sortOrder,
+      isFeatured,
+      isPublished,
+      isActive,
+    } = req.body;
+
+    if (!title || !String(title).trim()) {
+      res.status(400);
+      return next(new Error('Reel title is required'));
+    }
+
+    let finalVideoUrl = (videoUrl || '').trim();
+    let videoPublicId = '';
+    let finalThumbUrl = (thumbnailUrl || '').trim();
+    let thumbnailPublicId = '';
+
+    const videoFile = req.files?.video?.[0];
+    const thumbFile = req.files?.thumbnail?.[0];
+
+    if (videoFile) {
+      const uploaded = await uploadReelFile(videoFile, 'video');
+      finalVideoUrl = uploaded.url;
+      videoPublicId = uploaded.public_id || '';
+    }
+    if (thumbFile) {
+      const uploaded = await uploadReelFile(thumbFile, 'image');
+      finalThumbUrl = uploaded.url;
+      thumbnailPublicId = uploaded.public_id || '';
+    }
+
+    if (!finalVideoUrl) {
+      res.status(400);
+      return next(new Error('Please upload a video file or provide a video URL'));
+    }
+
+    const reel = await Reel.create({
+      title: String(title).trim(),
+      description: String(description || '').trim(),
+      videoUrl: finalVideoUrl,
+      videoPublicId,
+      thumbnailUrl: finalThumbUrl,
+      thumbnailPublicId,
+      productId: productId && mongoose.Types.ObjectId.isValid(productId) ? productId : null,
+      sortOrder: Number(sortOrder) || 0,
+      isFeatured: isFeatured === true || isFeatured === 'true',
+      isPublished: isPublished === undefined ? true : isPublished === true || isPublished === 'true',
+      isActive: isActive === undefined ? true : isActive === true || isActive === 'true',
+    });
+
+    const populated = await Reel.findById(reel._id)
+      .populate('productId', 'name images price discountPrice variants')
+      .lean();
+
+    res.status(201).json(populated);
   } catch (err) {
     next(err);
   }
@@ -728,7 +787,12 @@ const createReelAdmin = async (req, res, next) => {
 
 const updateReelAdmin = async (req, res, next) => {
   try {
-    const reel = await Reel.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const updates = { ...req.body };
+    if (updates.productId === '') updates.productId = null;
+    if (updates.sortOrder !== undefined) updates.sortOrder = Number(updates.sortOrder) || 0;
+
+    const reel = await Reel.findByIdAndUpdate(req.params.id, updates, { new: true })
+      .populate('productId', 'name images price discountPrice variants');
     if (!reel) {
       res.status(404);
       return next(new Error('Reel not found'));

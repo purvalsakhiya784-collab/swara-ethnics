@@ -13,6 +13,7 @@ import api, { getErrorMessage } from '../utils/api';
 import ProductCard from '../components/ProductCard';
 import LookbookSection from '../components/LookbookSection';
 import CustomerReviewsSection from '../components/CustomerReviewsSection';
+import ShoppableReelCard from '../components/ShoppableReelCard';
 
 const QUICK_AGE_GROUPS = [
   { label: '1-2 Yrs', sub: 'Toddler Twirls', badge: '18" Length' },
@@ -148,6 +149,8 @@ const HERO_SLIDES = [
 
 export default function HomePage() {
   const [featured, setFeatured] = useState([]);
+  const [reels, setReels] = useState([]);
+  const [reelsLoading, setReelsLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
   const [activeSlide, setActiveSlide] = useState(0);
@@ -211,6 +214,26 @@ export default function HomePage() {
       active = false;
     };
   }, [retryCount]);
+
+  useEffect(() => {
+    let active = true;
+    setReelsLoading(true);
+    api
+      .get('/reels', { params: { limit: 8 } })
+      .then(({ data }) => {
+        if (!active) return;
+        setReels(Array.isArray(data?.reels) ? data.reels : []);
+      })
+      .catch(() => {
+        if (active) setReels([]);
+      })
+      .finally(() => {
+        if (active) setReelsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <div>
@@ -460,6 +483,49 @@ export default function HomePage() {
       </section>
 
       <LookbookSection products={featured} />
+
+      {(reelsLoading || reels.length > 0) && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+          <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-widest text-[#D97706]">
+                WATCH &amp; SHOP
+              </p>
+              <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#8B1E3F] mt-1">
+                Swara Ethnics Reels
+              </h2>
+            </div>
+            <Link
+              to="/reels"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#8B1E3F] hover:text-[#D97706] transition-colors"
+            >
+              View All Reels <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+
+          {reelsLoading ? (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              {[1, 2, 3, 4].map((n) => (
+                <div
+                  key={n}
+                  className="aspect-[9/16] rounded-2xl bg-white border border-stone-200 animate-pulse"
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="flex gap-4 overflow-x-auto pb-3 snap-x snap-mandatory">
+              {reels.map((reel) => (
+                <div
+                  key={reel._id}
+                  className="w-[220px] sm:w-[250px] shrink-0 snap-start"
+                >
+                  <ShoppableReelCard reel={reel} />
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       <CustomerReviewsSection products={featured} />
 

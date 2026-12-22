@@ -35,6 +35,51 @@ const upload = multer({
   limits: { fileSize: 5 * 1024 * 1024, files: 10 },
 });
 
+const ALLOWED_REEL_MIMES = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+]);
+
+const uploadReel = multer({
+  storage,
+  fileFilter: (req, file, cb) => {
+    if (ALLOWED_REEL_MIMES.has(file.mimetype)) {
+      cb(null, true);
+    } else {
+      const err = new Error('Only MP4, WEBM, MOV videos and JPG, PNG, WEBP thumbnails are allowed');
+      err.statusCode = 400;
+      cb(err, false);
+    }
+  },
+  limits: { fileSize: 50 * 1024 * 1024, files: 2 },
+});
+
+const uploadReelFile = async (file, resourceType = 'auto') => {
+  if (!file) return null;
+  if (ensureCloudinaryConfig()) {
+    return new Promise((resolve, reject) => {
+      const stream = cloudinary.uploader.upload_stream(
+        { folder: 'swara-ethnics/reels', resource_type: resourceType },
+        (error, result) => {
+          if (error) return reject(error);
+          resolve({
+            url: result.secure_url,
+            public_id: result.public_id,
+          });
+        }
+      );
+      stream.end(file.buffer);
+    });
+  }
+  const saved = await saveBufferLocally(file);
+  return { url: saved.url, public_id: saved.public_id };
+};
+
 const uploadBufferToCloudinary = (buffer) =>
   new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
@@ -88,4 +133,4 @@ const deleteProductImage = async (publicId) => {
   return { result: 'skipped' };
 };
 
-module.exports = { upload, uploadProductImages, deleteProductImage };
+module.exports = { upload, uploadReel, uploadReelFile, uploadProductImages, deleteProductImage };

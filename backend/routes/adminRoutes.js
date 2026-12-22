@@ -27,6 +27,7 @@ const {
   updateSettingsAdmin,
 } = require('../controllers/adminController');
 const { protect, adminOnly } = require('../middleware/authMiddleware');
+const { uploadReel } = require('../middleware/uploadMiddleware');
 
 const router = express.Router();
 
@@ -59,7 +60,14 @@ router.get('/wishlist', getWishlistInsightsAdmin);
 router.get('/notifications', getNotificationsAdmin);
 
 router.get('/reels', getReelsAdmin);
-router.post('/reels', createReelAdmin);
+router.post(
+  '/reels',
+  uploadReel.fields([
+    { name: 'video', maxCount: 1 },
+    { name: 'thumbnail', maxCount: 1 },
+  ]),
+  createReelAdmin
+);
 router.put('/reels/:id', updateReelAdmin);
 router.delete('/reels/:id', deleteReelAdmin);
 

@@ -16,6 +16,7 @@ import CheckoutPage from './pages/CheckoutPage';
 import OrdersPage from './pages/OrdersPage';
 import ProfilePage from './pages/ProfilePage';
 import WishlistPage from './pages/WishlistPage';
+import ReelsPage from './pages/ReelsPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
@@ -26,12 +27,12 @@ import AdminCustomersPage from './pages/AdminCustomersPage';
 import AdminCouponsPage from './pages/AdminCouponsPage';
 import AdminInventoryPage from './pages/AdminInventoryPage';
 import AdminAnalyticsPage from './pages/AdminAnalyticsPage';
+import AdminReelsPage from './pages/AdminReelsPage';
 import {
   AdminCategoriesPage,
   AdminReviewsPage,
   AdminWishlistInsightsPage,
   AdminNotificationsPage,
-  AdminReelsPage,
   AdminSettingsPage,
 } from './pages/AdminWorkspacePages';
 
@@ -49,6 +50,7 @@ function AppShell() {
           <Route path="/shop" element={<ShopPage />} />
           <Route path="/product/:id" element={<ProductDetailPage />} />
           <Route path="/cart" element={<CartPage />} />
+          <Route path="/reels" element={<ReelsPage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
