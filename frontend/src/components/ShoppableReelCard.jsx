@@ -15,13 +15,36 @@ import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import { formatINR, getMinMaxPrice, resolveImageUrl } from '../utils/formatters';
 
+// Module-level coordinator so only one reel plays at a time across the page
+let currentActiveReel = null;
+
+const claimActiveReel = (videoEl, onPauseCallback) => {
+  if (currentActiveReel && currentActiveReel.videoEl !== videoEl) {
+    try {
+      currentActiveReel.videoEl.pause();
+    } catch {
+      // ignore
+    }
+    currentActiveReel.onPause();
+  }
+  currentActiveReel = { videoEl, onPause: onPauseCallback };
+};
+
+const releaseActiveReel = (videoEl) => {
+  if (currentActiveReel && currentActiveReel.videoEl === videoEl) {
+    currentActiveReel = null;
+  }
+};
+
 export default function ShoppableReelCard({ reel, autoPlayInView = true }) {
   const { addToCart } = useCart();
   const { showToast } = useToast();
   const videoRef = useRef(null);
   const cardRef = useRef(null);
 
+  const [shouldLoadVideo, setShouldLoadVideo] = useState(false);
   const [playing, setPlaying] = useState(false);
+  const [hasStarted, setHasStarted] = useState(false);
   const [muted, setMuted] = useState(true);
   const [likesCount, setLikesCount] = useState(reel.likesCount || 0);
   const [liked, setLiked] = useState(false);
@@ -36,45 +59,86 @@ export default function ShoppableReelCard({ reel, autoPlayInView = true }) {
       : Number(product.discountPrice || product.price) || 0
     : 0;
 
+  // Lazy-load video source only when near viewport
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el) return undefined;
+
+    const preloadObserver = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setShouldLoadVideo(true);
+          preloadObserver.disconnect();
+        }
+      },
+      { rootMargin: '250px' }
+    );
+
+    preloadObserver.observe(el);
+    return () => preloadObserver.disconnect();
+  }, []);
+
+  // Auto-play muted when >= 60% visible, pause when leaving viewport
   useEffect(() => {
     const el = cardRef.current;
     const vid = videoRef.current;
-    if (!el || !vid) return undefined;
+    if (!el || !vid || !shouldLoadVideo) return undefined;
+
+    vid.defaultMuted = true;
+    vid.muted = true;
 
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
         if (!entry) return;
-        if (entry.isIntersecting && autoPlayInView) {
+
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.6 && autoPlayInView) {
           vid.muted = true;
           setMuted(true);
-          vid
-            .play()
-            .then(() => setPlaying(true))
-            .catch(() => setPlaying(false));
+          claimActiveReel(vid, () => setPlaying(false));
+          const playPromise = vid.play();
+          if (playPromise && typeof playPromise.then === 'function') {
+            playPromise
+              .then(() => setPlaying(true))
+              .catch(() => {
+                setPlaying(false);
+                releaseActiveReel(vid);
+              });
+          }
         } else {
-          vid.pause();
+          if (!vid.paused) {
+            vid.pause();
+          }
           setPlaying(false);
+          releaseActiveReel(vid);
         }
       },
-      { threshold: 0.55 }
+      { threshold: [0, 0.6] }
     );
 
     observer.observe(el);
-    return () => observer.disconnect();
-  }, [autoPlayInView]);
+    return () => {
+      observer.disconnect();
+      releaseActiveReel(vid);
+    };
+  }, [autoPlayInView, shouldLoadVideo]);
 
   const togglePlay = () => {
     const vid = videoRef.current;
     if (!vid) return;
     if (vid.paused) {
+      claimActiveReel(vid, () => setPlaying(false));
       vid
         .play()
         .then(() => setPlaying(true))
-        .catch(() => {});
+        .catch(() => {
+          setPlaying(false);
+          releaseActiveReel(vid);
+        });
     } else {
       vid.pause();
       setPlaying(false);
+      releaseActiveReel(vid);
     }
   };
 
@@ -149,20 +213,37 @@ export default function ShoppableReelCard({ reel, autoPlayInView = true }) {
       ref={cardRef}
       className="relative aspect-[9/16] rounded-2xl overflow-hidden bg-stone-950 border border-amber-200/70 shadow-md group select-none"
     >
+      {/* Thumbnail shown until video starts playing */}
+      {poster && (
+        <img
+          src={poster}
+          alt={reel.title}
+          loading="lazy"
+          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 pointer-events-none ${
+            hasStarted && playing ? 'opacity-0' : 'opacity-100'
+          }`}
+        />
+      )}
+
       <video
         ref={videoRef}
-        src={videoSrc}
+        src={shouldLoadVideo ? videoSrc : undefined}
         poster={poster || undefined}
         playsInline
         loop
         muted={muted}
         preload="metadata"
+        onPlaying={() => {
+          setHasStarted(true);
+          setPlaying(true);
+        }}
+        onPause={() => setPlaying(false)}
         onClick={togglePlay}
         className="w-full h-full object-cover cursor-pointer"
       />
 
       {/* Top Controls */}
-      <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none">
+      <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none z-10">
         <button
           type="button"
           onClick={togglePlay}
@@ -207,7 +288,7 @@ export default function ShoppableReelCard({ reel, autoPlayInView = true }) {
       </div>
 
       {/* Bottom Gradient & Shoppable Product Card */}
-      <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/90 via-black/60 to-transparent text-white space-y-2">
+      <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/90 via-black/60 to-transparent text-white space-y-2 z-10">
         <p className="text-xs font-bold line-clamp-1 text-amber-100">{reel.title}</p>
 
         {product ? (
@@ -217,6 +298,7 @@ export default function ShoppableReelCard({ reel, autoPlayInView = true }) {
                 <img
                   src={resolveImageUrl(product.images[0].url)}
                   alt={product.name}
+                  loading="lazy"
                   className="w-9 h-11 rounded-lg object-cover border border-stone-200 shrink-0"
                 />
               )}
