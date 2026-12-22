@@ -306,29 +306,42 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                <div className="lg:col-span-5 grid grid-cols-2 gap-3 sm:gap-4">
-                  {slide.cards.map((card) => (
-                    <div
-                      key={card.eyebrow}
-                      className="bg-white/10 backdrop-blur-sm border border-amber-200/25 rounded-2xl p-4 space-y-2"
-                    >
-                      <p className="text-xs uppercase tracking-wider text-amber-300 font-semibold">
-                        {card.eyebrow}
-                      </p>
-                      <p className="font-display text-lg sm:text-xl font-bold">{card.title}</p>
-                      <p className="text-xs text-amber-100/80">{card.body}</p>
-                    </div>
-                  ))}
-                  <div className="col-span-2 bg-gradient-to-r from-[#D97706]/30 to-amber-500/20 border border-amber-300/35 rounded-2xl p-4 flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-xs uppercase tracking-wider text-amber-200 font-semibold">
+                <div className="lg:col-span-5 grid grid-cols-12 gap-3 sm:gap-4 items-stretch">
+                  <div className="col-span-7 relative rounded-2xl overflow-hidden border-2 border-amber-300/50 shadow-2xl aspect-[4/5] bg-[#4A0E20]">
+                    <img
+                      src={resolveImageUrl(
+                        featured?.[idx]?.images?.[0]?.url ||
+                          '/uploads/samples/coord-magenta-1.jpg'
+                      )}
+                      alt={slide.titleHighlight}
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/80 to-transparent">
+                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#D97706] text-white text-[10px] font-bold uppercase tracking-wider">
                         {slide.promise.eyebrow}
-                      </p>
-                      <p className="font-display text-base sm:text-lg font-bold mt-0.5">
+                      </span>
+                      <p className="font-display text-xs sm:text-sm font-bold text-amber-50 mt-1 line-clamp-1">
                         {slide.promise.title}
                       </p>
                     </div>
-                    <Sparkles className="w-8 h-8 text-amber-300 shrink-0" />
+                  </div>
+                  <div className="col-span-5 flex flex-col gap-3">
+                    {slide.cards.map((card) => (
+                      <div
+                        key={card.eyebrow}
+                        className="flex-1 bg-white/10 backdrop-blur-sm border border-amber-200/25 rounded-2xl p-3.5 flex flex-col justify-center space-y-1"
+                      >
+                        <p className="text-[10px] uppercase tracking-wider text-amber-300 font-semibold">
+                          {card.eyebrow}
+                        </p>
+                        <p className="font-display text-base sm:text-lg font-bold leading-snug">
+                          {card.title}
+                        </p>
+                        <p className="text-[11px] text-amber-100/80 line-clamp-3">
+                          {card.body}
+                        </p>
+                      </div>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -439,20 +452,30 @@ export default function HomePage() {
 
       {/* NEW — Trending Festive Looks (Immediately BEFORE Featured Festive Collection) */}
       {sectionsConfig.trendingLooks?.enabled !== false && (
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-          <div className="text-center max-w-2xl mx-auto mb-7">
-            <p className="text-xs font-bold uppercase tracking-widest text-[#D97706]">
-              FESTIVE SPOTLIGHT
-            </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#8B1E3F] mt-1">
-              {sectionsConfig.trendingLooks.title}
-            </h2>
-            <p className="text-sm text-stone-600 mt-1">
-              {sectionsConfig.trendingLooks.subtitle}
-            </p>
-          </div>
+        <section className="bg-gradient-to-br from-[#FAF8F5] via-rose-50/40 to-amber-50/40 border-y border-amber-200/70 py-12 mt-6">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-7">
+              <div>
+                <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#D97706]">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  FESTIVE SPOTLIGHT
+                </p>
+                <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#8B1E3F] mt-1">
+                  {sectionsConfig.trendingLooks.title}
+                </h2>
+                <p className="text-sm text-stone-600 mt-1">
+                  {sectionsConfig.trendingLooks.subtitle}
+                </p>
+              </div>
+              <Link
+                to="/shop"
+                className="text-sm font-semibold text-[#8B1E3F] hover:underline inline-flex items-center gap-1 self-start sm:self-auto"
+              >
+                Explore All Looks <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {(sectionsConfig.trendingLooks.cards || []).map((card, idx) => {
               const matchedProd = card.matchKeyword
                 ? featured.find((p) =>
@@ -489,6 +512,7 @@ export default function HomePage() {
                 </Link>
               );
             })}
+            </div>
           </div>
         </section>
       )}

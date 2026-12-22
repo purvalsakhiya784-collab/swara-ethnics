@@ -108,6 +108,9 @@ export default function Navbar() {
             <NavLink to="/shop" className={navLinkClass}>
               Shop All
             </NavLink>
+            <NavLink to="/reels" className={navLinkClass}>
+              Reels
+            </NavLink>
             <NavLink
               to="/shop?category=Navratri+Special"
               className="text-sm font-medium text-stone-700 hover:text-[#8B1E3F]"
@@ -312,6 +315,13 @@ export default function Navbar() {
               className="px-3 py-2 rounded-lg text-sm font-medium text-stone-700 hover:bg-amber-50"
             >
               Shop All
+            </Link>
+            <Link
+              to="/reels"
+              onClick={() => setMobileOpen(false)}
+              className="px-3 py-2 rounded-lg text-sm font-medium text-stone-700 hover:bg-amber-50"
+            >
+              Reels
             </Link>
             <Link
               to="/shop?category=Navratri+Special"
