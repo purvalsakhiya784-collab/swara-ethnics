@@ -9,7 +9,7 @@ const InventoryLog = require('../models/InventoryLog');
 const Category = require('../models/Category');
 const Reel = require('../models/Reel');
 const StoreSetting = require('../models/StoreSetting');
-const { uploadReelFile, deleteProductImage } = require('../middleware/uploadMiddleware');
+const { uploadReelFile, deleteProductImage, uploadProductImages } = require('../middleware/uploadMiddleware');
 
 const EXCLUDED_REVENUE_STATUSES = ['Cancelled', 'Returned', 'Refunded'];
 
@@ -545,19 +545,45 @@ const getCategoriesAdmin = async (req, res, next) => {
     const count = await Category.countDocuments();
     if (count === 0) {
       const defaults = [
-        'Navratri Special',
-        'Wedding & Festive',
-        'Cotton Daily',
-        'Mirror Work',
-        'Designer Silk',
+        { name: 'Navratri Special', description: 'Vibrant Garba flares with traditional Kutchi motifs', sortOrder: 1 },
+        { name: 'Wedding & Festive', description: 'Rich zari borders & festive celebratory drapes', sortOrder: 2 },
+        { name: 'Mirror Work', description: 'Authentic shisha sparkle handcrafted for dance nights', sortOrder: 3 },
+        { name: 'Cotton Daily', description: 'Breathable mulmul & handblock prints for comfort', sortOrder: 4 },
+        { name: 'Designer Silk', description: 'Heirloom Banarasi & art silk boutique ensembles', sortOrder: 5 },
       ];
       await Category.insertMany(
-        defaults.map((name, idx) => ({ name, sortOrder: idx + 1, isActive: true })),
+        defaults.map((d) => ({ ...d, isActive: true })),
         { ordered: false }
       ).catch(() => {});
     }
-    const categories = await Category.find().sort({ sortOrder: 1, name: 1 }).lean();
-    res.json({ categories });
+
+    const { search, status } = req.query;
+    const filter = {};
+    if (status === 'active') filter.isActive = true;
+    if (status === 'inactive') filter.isActive = false;
+    if (search && search.trim()) {
+      const regex = new RegExp(search.trim(), 'i');
+      filter.$or = [{ name: regex }, { slug: regex }, { description: regex }];
+    }
+
+    const [categories, products] = await Promise.all([
+      Category.find(filter)
+        .populate('parentCategory', 'name slug')
+        .sort({ sortOrder: 1, name: 1 })
+        .lean(),
+      Product.find().select('category categoryId').lean(),
+    ]);
+
+    const enriched = categories.map((cat) => {
+      const productCount = products.filter(
+        (p) =>
+          (p.categoryId && String(p.categoryId) === String(cat._id)) ||
+          (p.category && p.category.toLowerCase() === cat.name.toLowerCase())
+      ).length;
+      return { ...cat, productCount };
+    });
+
+    res.json({ categories: enriched });
   } catch (err) {
     next(err);
   }
@@ -565,7 +591,50 @@ const getCategoriesAdmin = async (req, res, next) => {
 
 const createCategoryAdmin = async (req, res, next) => {
   try {
-    const cat = await Category.create(req.body);
+    const { name, slug, description, image, parentCategory, sortOrder, isActive } = req.body;
+    if (!name || !String(name).trim()) {
+      res.status(400);
+      return next(new Error('Category name is required'));
+    }
+
+    const normalizedName = String(name).trim();
+    const normalizedSlug = Category.normalizeSlug(slug || normalizedName);
+
+    const existing = await Category.findOne({
+      $or: [
+        { name: new RegExp(`^${normalizedName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+        { slug: normalizedSlug },
+      ],
+    }).lean();
+    if (existing) {
+      res.status(400);
+      return next(new Error('A category with this name or slug already exists'));
+    }
+
+    let finalImage = String(image || '').trim();
+    let imagePublicId = '';
+    if (req.file) {
+      const [uploaded] = await uploadProductImages([req.file], req);
+      if (uploaded) {
+        finalImage = uploaded.url;
+        imagePublicId = uploaded.public_id || '';
+      }
+    }
+
+    const cat = await Category.create({
+      name: normalizedName,
+      slug: normalizedSlug,
+      description: String(description || '').trim(),
+      image: finalImage,
+      imagePublicId,
+      parentCategory:
+        parentCategory && mongoose.Types.ObjectId.isValid(parentCategory)
+          ? parentCategory
+          : null,
+      sortOrder: Number(sortOrder) || 0,
+      isActive: isActive === undefined ? true : isActive === true || isActive === 'true',
+    });
+
     res.status(201).json(cat);
   } catch (err) {
     next(err);
@@ -574,14 +643,82 @@ const createCategoryAdmin = async (req, res, next) => {
 
 const updateCategoryAdmin = async (req, res, next) => {
   try {
-    const cat = await Category.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-      runValidators: true,
-    });
+    const cat = await Category.findById(req.params.id);
     if (!cat) {
       res.status(404);
       return next(new Error('Category not found'));
     }
+
+    const oldName = cat.name;
+    const oldImagePublicId = cat.imagePublicId || '';
+    const { name, slug, description, image, parentCategory, sortOrder, isActive, removeImage } =
+      req.body;
+
+    const nextName = name !== undefined ? String(name).trim() : cat.name;
+    if (!nextName) {
+      res.status(400);
+      return next(new Error('Category name is required'));
+    }
+    const nextSlug =
+      slug !== undefined ? Category.normalizeSlug(slug) : cat.slug || Category.normalizeSlug(nextName);
+
+    const duplicate = await Category.findOne({
+      _id: { $ne: cat._id },
+      $or: [
+        { name: new RegExp(`^${nextName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+        { slug: nextSlug },
+      ],
+    }).lean();
+    if (duplicate) {
+      res.status(400);
+      return next(new Error('Another category with this name or slug already exists'));
+    }
+
+    cat.name = nextName;
+    cat.slug = nextSlug;
+    if (description !== undefined) cat.description = String(description).trim();
+    if (sortOrder !== undefined) cat.sortOrder = Number(sortOrder) || 0;
+    if (isActive !== undefined) {
+      cat.isActive = isActive === true || isActive === 'true';
+    }
+    if (parentCategory !== undefined) {
+      cat.parentCategory =
+        parentCategory &&
+        mongoose.Types.ObjectId.isValid(parentCategory) &&
+        String(parentCategory) !== String(cat._id)
+          ? parentCategory
+          : null;
+    }
+
+    let shouldDeleteOldImage = false;
+    if (req.file) {
+      const [uploaded] = await uploadProductImages([req.file], req);
+      if (uploaded) {
+        cat.image = uploaded.url;
+        cat.imagePublicId = uploaded.public_id || '';
+        shouldDeleteOldImage = Boolean(oldImagePublicId && oldImagePublicId !== cat.imagePublicId);
+      }
+    } else if (removeImage === true || removeImage === 'true') {
+      cat.image = '';
+      cat.imagePublicId = '';
+      shouldDeleteOldImage = Boolean(oldImagePublicId);
+    } else if (image !== undefined) {
+      cat.image = String(image).trim();
+    }
+
+    await cat.save();
+
+    if (shouldDeleteOldImage && oldImagePublicId) {
+      await deleteProductImage(oldImagePublicId).catch(() => {});
+    }
+
+    if (oldName !== cat.name) {
+      await Product.updateMany(
+        { $or: [{ categoryId: cat._id }, { category: oldName }] },
+        { $set: { category: cat.name, categoryId: cat._id } }
+      ).catch(() => {});
+    }
+
     res.json(cat);
   } catch (err) {
     next(err);
@@ -590,8 +727,39 @@ const updateCategoryAdmin = async (req, res, next) => {
 
 const deleteCategoryAdmin = async (req, res, next) => {
   try {
-    await Category.findByIdAndDelete(req.params.id);
-    res.json({ message: 'Category deleted' });
+    const cat = await Category.findById(req.params.id);
+    if (!cat) {
+      res.status(404);
+      return next(new Error('Category not found'));
+    }
+
+    const assignedProducts = await Product.countDocuments({
+      $or: [{ categoryId: cat._id }, { category: cat.name }],
+    });
+    if (assignedProducts > 0) {
+      res.status(400);
+      return next(
+        new Error(
+          `Cannot delete "${cat.name}" because ${assignedProducts} product(s) are assigned to it. Reassign those products to another category first.`
+        )
+      );
+    }
+
+    const childCategories = await Category.countDocuments({ parentCategory: cat._id });
+    if (childCategories > 0) {
+      res.status(400);
+      return next(
+        new Error(
+          `Cannot delete "${cat.name}" because ${childCategories} sub-category(ies) link to it.`
+        )
+      );
+    }
+
+    if (cat.imagePublicId) {
+      await deleteProductImage(cat.imagePublicId).catch(() => {});
+    }
+    await cat.deleteOne();
+    res.json({ message: 'Category deleted successfully' });
   } catch (err) {
     next(err);
   }

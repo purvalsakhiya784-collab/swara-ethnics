@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const Product = require('../models/Product');
+const Category = require('../models/Category');
 const { uploadProductImages, deleteProductImage } = require('../middleware/uploadMiddleware');
 
 const AGE_GROUP_ALIASES = {
@@ -123,7 +124,28 @@ const getProducts = async (req, res, next) => {
 
     if (category) {
       const cats = category.split(',').map((c) => c.trim()).filter(Boolean);
-      if (cats.length > 0) filter.category = { $in: cats };
+      if (cats.length > 0) {
+        const matchedCategories = await Category.find({
+          $or: [{ name: { $in: cats } }, { slug: { $in: cats.map((c) => c.toLowerCase()) } }],
+        })
+          .select('_id name')
+          .lean();
+        const catIds = matchedCategories.map((c) => c._id);
+        const catNames = Array.from(
+          new Set([...cats, ...matchedCategories.map((c) => c.name)])
+        );
+        const catCondition = {
+          $or: [
+            { category: { $in: catNames } },
+            ...(catIds.length > 0 ? [{ categoryId: { $in: catIds } }] : []),
+          ],
+        };
+        if (filter.$and) {
+          filter.$and.push(catCondition);
+        } else {
+          filter.$and = [catCondition];
+        }
+      }
     }
 
     if (color) {
@@ -260,6 +282,34 @@ const getProducts = async (req, res, next) => {
   }
 };
 
+const getPublicCategories = async (req, res, next) => {
+  try {
+    const count = await Category.countDocuments();
+    if (count === 0) {
+      const defaults = [
+        { name: 'Navratri Special', description: 'Vibrant Garba flares with traditional Kutchi motifs', sortOrder: 1 },
+        { name: 'Wedding & Festive', description: 'Rich zari borders & festive celebratory drapes', sortOrder: 2 },
+        { name: 'Mirror Work', description: 'Authentic shisha sparkle handcrafted for dance nights', sortOrder: 3 },
+        { name: 'Cotton Daily', description: 'Breathable mulmul & handblock prints for comfort', sortOrder: 4 },
+        { name: 'Designer Silk', description: 'Heirloom Banarasi & art silk boutique ensembles', sortOrder: 5 },
+      ];
+      await Category.insertMany(
+        defaults.map((d) => ({ ...d, isActive: true })),
+        { ordered: false }
+      ).catch(() => {});
+    }
+
+    const categories = await Category.find({ isActive: true })
+      .populate('parentCategory', 'name slug')
+      .sort({ sortOrder: 1, name: 1 })
+      .lean();
+
+    res.json({ categories });
+  } catch (err) {
+    next(err);
+  }
+};
+
 const getProductById = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -311,6 +361,7 @@ const createProduct = async (req, res, next) => {
       title,
       description,
       category,
+      categoryId,
       subcategory,
       productType,
       fabric,
@@ -368,11 +419,28 @@ const createProduct = async (req, res, next) => {
       return next(new Error('Only active products can be displayed on the homepage'));
     }
 
+    let resolvedCategoryName = category;
+    let resolvedCategoryId = null;
+    if (categoryId && mongoose.Types.ObjectId.isValid(categoryId)) {
+      const catDoc = await Category.findById(categoryId).lean();
+      if (catDoc) {
+        resolvedCategoryId = catDoc._id;
+        resolvedCategoryName = catDoc.name;
+      }
+    } else if (category) {
+      const catDoc = await Category.findOne({ name: category.trim() }).lean();
+      if (catDoc) {
+        resolvedCategoryId = catDoc._id;
+        resolvedCategoryName = catDoc.name;
+      }
+    }
+
     const product = await Product.create({
       name,
       title: title || name,
       description,
-      category,
+      category: resolvedCategoryName,
+      categoryId: resolvedCategoryId,
       subcategory: subcategory || '',
       productType: productType || '',
       fabric: fabric || '',
@@ -431,6 +499,7 @@ const updateProduct = async (req, res, next) => {
       title,
       description,
       category,
+      categoryId,
       subcategory,
       productType,
       fabric,
@@ -459,7 +528,17 @@ const updateProduct = async (req, res, next) => {
     if (name !== undefined) product.name = name;
     if (title !== undefined) product.title = title;
     if (description !== undefined) product.description = description;
-    if (category !== undefined) product.category = category;
+    if (categoryId !== undefined && mongoose.Types.ObjectId.isValid(categoryId)) {
+      const catDoc = await Category.findById(categoryId).lean();
+      if (catDoc) {
+        product.categoryId = catDoc._id;
+        product.category = catDoc.name;
+      }
+    } else if (category !== undefined) {
+      product.category = category;
+      const catDoc = await Category.findOne({ name: category.trim() }).lean();
+      if (catDoc) product.categoryId = catDoc._id;
+    }
     if (subcategory !== undefined) product.subcategory = subcategory;
     if (productType !== undefined) product.productType = productType;
     if (fabric !== undefined) product.fabric = fabric;
@@ -648,6 +727,7 @@ const deleteProduct = async (req, res, next) => {
 
 module.exports = {
   getProducts,
+  getPublicCategories,
   getProductById,
   uploadImages,
   deleteUploadedImage,

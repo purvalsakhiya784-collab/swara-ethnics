@@ -27,7 +27,7 @@ const {
   updateSettingsAdmin,
 } = require('../controllers/adminController');
 const { protect, adminOnly } = require('../middleware/authMiddleware');
-const { uploadReel } = require('../middleware/uploadMiddleware');
+const { uploadReel, upload } = require('../middleware/uploadMiddleware');
 
 const router = express.Router();
 
@@ -48,8 +48,8 @@ router.get('/inventory', getInventoryAdmin);
 router.post('/inventory/adjust', adjustInventoryAdmin);
 
 router.get('/categories', getCategoriesAdmin);
-router.post('/categories', createCategoryAdmin);
-router.put('/categories/:id', updateCategoryAdmin);
+router.post('/categories', upload.single('image'), createCategoryAdmin);
+router.put('/categories/:id', upload.single('image'), updateCategoryAdmin);
 router.delete('/categories/:id', deleteCategoryAdmin);
 
 router.get('/reviews', getReviewsAdmin);

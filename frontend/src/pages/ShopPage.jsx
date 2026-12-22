@@ -34,6 +34,18 @@ export default function ShopPage() {
 
   const [localSearch, setLocalSearch] = useState(searchQuery);
   const [retryCount, setRetryCount] = useState(0);
+  const [categoryOptions, setCategoryOptions] = useState(CATEGORIES);
+
+  useEffect(() => {
+    api
+      .get('/products/categories')
+      .then(({ data }) => {
+        if (Array.isArray(data?.categories) && data.categories.length > 0) {
+          setCategoryOptions(data.categories.map((c) => c.name));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     setLocalSearch(searchQuery);
@@ -154,7 +166,7 @@ export default function ShopPage() {
           Occasion / Category
         </h3>
         <div className="space-y-1.5">
-          {CATEGORIES.map((cat) => {
+          {categoryOptions.map((cat) => {
             const active = selectedCategory === cat;
             return (
               <button

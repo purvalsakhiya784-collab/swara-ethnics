@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, Sparkles, ArrowRight } from 'lucide-react';
+import api from '../utils/api';
 
 export const GIRLS_MENU_COLUMNS = [
   {
@@ -53,8 +54,40 @@ export const GIRLS_FEATURED_COLLECTIONS = [
 
 export function GirlsDesktopMegaMenu() {
   const [open, setOpen] = useState(false);
+  const [dynamicCategories, setDynamicCategories] = useState([]);
   const closeTimerRef = useRef(null);
   const containerRef = useRef(null);
+
+  useEffect(() => {
+    api
+      .get('/products/categories')
+      .then(({ data }) => {
+        if (Array.isArray(data?.categories)) {
+          setDynamicCategories(data.categories);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const columns = useMemo(() => {
+    if (dynamicCategories.length === 0) return GIRLS_MENU_COLUMNS;
+    const baseOccasions = GIRLS_MENU_COLUMNS[2].items;
+    const existingLabels = new Set(baseOccasions.map((i) => i.label.toLowerCase()));
+    const extraCats = dynamicCategories
+      .filter((c) => !existingLabels.has(c.name.toLowerCase()))
+      .map((c) => ({
+        label: c.name,
+        to: `/shop?category=${encodeURIComponent(c.name)}`,
+      }));
+    return [
+      GIRLS_MENU_COLUMNS[0],
+      GIRLS_MENU_COLUMNS[1],
+      {
+        ...GIRLS_MENU_COLUMNS[2],
+        items: [...baseOccasions, ...extraCats],
+      },
+    ];
+  }, [dynamicCategories]);
 
   const openMenu = () => {
     if (closeTimerRef.current) {
@@ -116,7 +149,7 @@ export function GirlsDesktopMegaMenu() {
         <div className="absolute left-1/2 -translate-x-1/2 top-full pt-2 z-50 w-[760px] xl:w-[820px]">
           <div className="bg-white rounded-2xl shadow-2xl border border-amber-200/80 border-t-2 border-t-[#D97706] overflow-hidden">
             <div className="grid grid-cols-3 gap-6 p-6">
-              {GIRLS_MENU_COLUMNS.map((col) => (
+              {columns.map((col) => (
                 <div key={col.title}>
                   <h3 className="text-xs font-bold uppercase tracking-wider text-[#8B1E3F] pb-2 mb-2.5 border-b border-amber-200/80">
                     {col.title}

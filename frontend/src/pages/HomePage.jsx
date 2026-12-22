@@ -155,6 +155,7 @@ export default function HomePage() {
   const [featured, setFeatured] = useState([]);
   const [reels, setReels] = useState([]);
   const [reelsLoading, setReelsLoading] = useState(true);
+  const [dynamicCategories, setDynamicCategories] = useState([]);
   const [sectionsConfig, setSectionsConfig] = useState(DEFAULT_HOMEPAGE_SECTIONS);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
   const [fabricCareOpen, setFabricCareOpen] = useState(false);
@@ -228,8 +229,9 @@ export default function HomePage() {
     Promise.all([
       api.get('/reels', { params: { limit: 8 } }).catch(() => null),
       api.get('/orders/config').catch(() => null),
+      api.get('/products/categories').catch(() => null),
     ])
-      .then(([reelsRes, cfgRes]) => {
+      .then(([reelsRes, cfgRes, catsRes]) => {
         if (!active) return;
         setReels(Array.isArray(reelsRes?.data?.reels) ? reelsRes.data.reels : []);
         if (cfgRes?.data?.homepageSections) {
@@ -237,6 +239,9 @@ export default function HomePage() {
             ...DEFAULT_HOMEPAGE_SECTIONS,
             ...cfgRes.data.homepageSections,
           });
+        }
+        if (Array.isArray(catsRes?.data?.categories) && catsRes.data.categories.length > 0) {
+          setDynamicCategories(catsRes.data.categories);
         }
       })
       .finally(() => {
@@ -432,17 +437,33 @@ export default function HomePage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          {OCCASION_CARDS.map((cat) => (
+          {(dynamicCategories.length > 0
+            ? dynamicCategories.map((cat, idx) => ({
+                name: cat.name,
+                tagline: cat.description || 'Handcrafted girls festive ethnic wear',
+                image: cat.image || '',
+                bg: OCCASION_CARDS[idx % OCCASION_CARDS.length].bg,
+              }))
+            : OCCASION_CARDS
+          ).map((cat) => (
             <Link
               key={cat.name}
               to={`/shop?category=${encodeURIComponent(cat.name)}`}
-              className={`rounded-2xl p-5 bg-gradient-to-br ${cat.bg} text-white shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col justify-between min-h-[140px]`}
+              className={`relative overflow-hidden rounded-2xl p-5 bg-gradient-to-br ${cat.bg} text-white shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col justify-between min-h-[140px]`}
             >
-              <div>
+              {cat.image && (
+                <img
+                  src={resolveImageUrl(cat.image)}
+                  alt={cat.name}
+                  loading="lazy"
+                  className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
+                />
+              )}
+              <div className="relative z-10">
                 <h3 className="font-display text-lg font-bold text-amber-100">{cat.name}</h3>
                 <p className="text-xs text-white/85 mt-1.5 leading-relaxed">{cat.tagline}</p>
               </div>
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 mt-4">
+              <span className="relative z-10 inline-flex items-center gap-1 text-xs font-semibold text-amber-300 mt-4">
                 Explore <ArrowRight className="w-3.5 h-3.5" />
               </span>
             </Link>

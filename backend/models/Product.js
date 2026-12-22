@@ -28,6 +28,12 @@ const productSchema = new mongoose.Schema(
     slug: { type: String, unique: true, lowercase: true, trim: true },
     description: { type: String, required: true, trim: true },
     category: { type: String, required: true, trim: true },
+    categoryId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Category',
+      default: null,
+      index: true,
+    },
     subcategory: { type: String, trim: true, default: '' },
     productType: { type: String, trim: true, default: '' },
     fabric: { type: String, trim: true, default: '' },

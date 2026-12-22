@@ -121,6 +121,19 @@ export default function ProductFormModal({
   const [draggedIdx, setDraggedIdx] = useState(null);
   const [uploadingImages, setUploadingImages] = useState(false);
   const [savingMode, setSavingMode] = useState(null);
+  const [dynamicCategories, setDynamicCategories] = useState([]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    api
+      .get('/products/categories')
+      .then(({ data }) => {
+        if (Array.isArray(data?.categories)) {
+          setDynamicCategories(data.categories);
+        }
+      })
+      .catch(() => {});
+  }, [isOpen]);
 
   const fileInputRef = useRef(null);
   const replaceInputRef = useRef(null);
@@ -340,6 +353,12 @@ export default function ProductFormModal({
       fd.append('title', (form.title || form.name).trim());
       fd.append('description', form.description.trim());
       fd.append('category', form.category.trim() || 'Kids Ethnic Wear');
+      const matchedCat = dynamicCategories.find(
+        (c) => c.name.toLowerCase() === form.category.trim().toLowerCase()
+      );
+      if (matchedCat?._id) {
+        fd.append('categoryId', matchedCat._id);
+      }
       fd.append('subcategory', form.subcategory.trim());
       fd.append('productType', form.productType.trim());
       fd.append('fabric', form.fabric.trim());
@@ -656,7 +675,12 @@ export default function ProductFormModal({
                   className="w-full px-3 py-2 text-sm border border-stone-300 rounded-xl bg-white focus:border-[#8B1E3F] focus:outline-none"
                 />
                 <datalist id="swara-categories">
-                  {SUGGESTED_CATEGORIES.map((c) => (
+                  {Array.from(
+                    new Set([
+                      ...dynamicCategories.map((c) => c.name),
+                      ...SUGGESTED_CATEGORIES,
+                    ])
+                  ).map((c) => (
                     <option key={c} value={c} />
                   ))}
                 </datalist>

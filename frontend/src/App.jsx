@@ -28,8 +28,8 @@ import AdminCouponsPage from './pages/AdminCouponsPage';
 import AdminInventoryPage from './pages/AdminInventoryPage';
 import AdminAnalyticsPage from './pages/AdminAnalyticsPage';
 import AdminReelsPage from './pages/AdminReelsPage';
+import AdminCategoriesPage from './pages/AdminCategoriesPage';
 import {
-  AdminCategoriesPage,
   AdminReviewsPage,
   AdminWishlistInsightsPage,
   AdminNotificationsPage,
