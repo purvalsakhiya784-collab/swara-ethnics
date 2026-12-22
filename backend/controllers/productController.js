@@ -4,6 +4,23 @@ const { uploadProductImages, deleteProductImage } = require('../middleware/uploa
 
 const AGE_GROUP_ALIASES = {
   '9-12 Yrs': ['9-10 Yrs', '11-12 Yrs', '9-12 Yrs'],
+  '13+ Yrs': ['13+ Yrs', '13-14 Yrs', '13-15 Yrs'],
+};
+
+const buildTextTermRegex = (term) => {
+  const escaped = String(term || '')
+    .trim()
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(escaped, 'i');
+};
+
+const STYLE_KEYWORDS = {
+  'girls co-ord sets': ['co-ord', 'coord'],
+  'dresses & frocks': ['dress', 'frock'],
+  'salwar suit sets': ['salwar', 'suit'],
+  'indo western sets': ['indo western', 'indo-western'],
+  'tops & bottoms': ['top', 'bottom', 'palazzo'],
+  'girls jhabla': ['jhabla'],
 };
 
 const parseJsonField = (value, fallback) => {
@@ -80,6 +97,10 @@ const getProducts = async (req, res, next) => {
       maxPrice,
       inStock,
       featured,
+      newArrival,
+      onSale,
+      style,
+      occasion,
       homepage,
       search,
       sort = 'newest',
@@ -112,6 +133,50 @@ const getProducts = async (req, res, next) => {
 
     if (featured === 'true') {
       filter.isFeatured = true;
+    }
+
+    if (newArrival === 'true') {
+      filter.isNewArrival = true;
+    }
+
+    if (style && style.trim()) {
+      const normalizedStyle = style.trim().toLowerCase();
+      const terms = STYLE_KEYWORDS[normalizedStyle] || [style.trim()];
+      const regexes = terms.map(buildTextTermRegex);
+      const styleCondition = {
+        $or: [
+          { category: { $in: regexes } },
+          { subcategory: { $in: regexes } },
+          { productType: { $in: regexes } },
+          { style: { $in: regexes } },
+          { name: { $in: regexes } },
+          { tags: { $in: regexes } },
+          { searchKeywords: { $in: regexes } },
+        ],
+      };
+      if (filter.$and) {
+        filter.$and.push(styleCondition);
+      } else {
+        filter.$and = [styleCondition];
+      }
+    }
+
+    if (occasion && occasion.trim()) {
+      const occRegex = buildTextTermRegex(occasion.trim());
+      const occCondition = {
+        $or: [
+          { category: occRegex },
+          { occasion: occRegex },
+          { tags: occRegex },
+          { searchKeywords: occRegex },
+          { name: occRegex },
+        ],
+      };
+      if (filter.$and) {
+        filter.$and.push(occCondition);
+      } else {
+        filter.$and = [occCondition];
+      }
     }
 
     if (search && search.trim()) {
@@ -171,6 +236,17 @@ const getProducts = async (req, res, next) => {
     const sortOption =
       homepage === 'true' ? { homepageOrder: 1, createdAt: -1 } : { createdAt: -1 };
     let products = await Product.find(filter).sort(sortOption).lean();
+
+    if (onSale === 'true') {
+      products = products.filter((p) => {
+        const hasBaseDiscount =
+          Number(p.discountPrice) > 0 && Number(p.price) > Number(p.discountPrice);
+        const hasVariantDiscount = (p.variants || []).some(
+          (v) => Number(v.mrp) > Number(v.price)
+        );
+        return hasBaseDiscount || hasVariantDiscount;
+      });
+    }
 
     if (sort === 'price_asc') {
       products.sort((a, b) => getMinPrice(a) - getMinPrice(b));

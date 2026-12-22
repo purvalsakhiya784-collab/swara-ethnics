@@ -22,6 +22,11 @@ export default function ShopPage() {
   const selectedCategory = searchParams.get('category') || '';
   const selectedAge = searchParams.get('ageGroup') || '';
   const selectedColor = searchParams.get('color') || '';
+  const selectedStyle = searchParams.get('style') || '';
+  const selectedOccasion = searchParams.get('occasion') || '';
+  const featuredOnly = searchParams.get('featured') === 'true';
+  const newArrivalOnly = searchParams.get('newArrival') === 'true';
+  const onSaleOnly = searchParams.get('onSale') === 'true';
   const maxPrice = searchParams.get('maxPrice') || '5000';
   const inStockOnly = searchParams.get('inStock') === 'true';
   const sort = searchParams.get('sort') || 'newest';
@@ -57,6 +62,11 @@ export default function ShopPage() {
     if (selectedCategory) params.category = selectedCategory;
     if (selectedAge) params.ageGroup = selectedAge;
     if (selectedColor) params.color = selectedColor;
+    if (selectedStyle) params.style = selectedStyle;
+    if (selectedOccasion) params.occasion = selectedOccasion;
+    if (featuredOnly) params.featured = 'true';
+    if (newArrivalOnly) params.newArrival = 'true';
+    if (onSaleOnly) params.onSale = 'true';
     if (maxPrice && Number(maxPrice) < 5000) params.maxPrice = maxPrice;
     if (inStockOnly) params.inStock = 'true';
     if (sort) params.sort = sort;
@@ -81,7 +91,20 @@ export default function ShopPage() {
     return () => {
       active = false;
     };
-  }, [selectedCategory, selectedAge, selectedColor, maxPrice, inStockOnly, sort, searchQuery]);
+  }, [
+    selectedCategory,
+    selectedAge,
+    selectedColor,
+    selectedStyle,
+    selectedOccasion,
+    featuredOnly,
+    newArrivalOnly,
+    onSaleOnly,
+    maxPrice,
+    inStockOnly,
+    sort,
+    searchQuery,
+  ]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();

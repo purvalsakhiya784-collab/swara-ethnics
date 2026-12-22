@@ -17,6 +17,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
+import { GirlsDesktopMegaMenu, GirlsMobileAccordion } from './GirlsMegaMenu';
 
 const getInitials = (name = '') => {
   const parts = String(name).trim().split(/\s+/).filter(Boolean);
@@ -103,6 +104,7 @@ export default function Navbar() {
             <NavLink to="/" className={navLinkClass} end>
               Home
             </NavLink>
+            <GirlsDesktopMegaMenu />
             <NavLink to="/shop" className={navLinkClass}>
               Shop All
             </NavLink>
@@ -303,6 +305,7 @@ export default function Navbar() {
             >
               Home
             </Link>
+            <GirlsMobileAccordion onNavigate={() => setMobileOpen(false)} />
             <Link
               to="/shop"
               onClick={() => setMobileOpen(false)}
