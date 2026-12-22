@@ -7,6 +7,8 @@ import {
   EyeOff,
   Star,
   Upload,
+  Image as ImageIcon,
+  X,
 } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
 import api, { getErrorMessage } from '../utils/api';
@@ -30,6 +32,11 @@ export default function AdminReelsPage() {
   const [sortOrder, setSortOrder] = useState(0);
   const [isFeatured, setIsFeatured] = useState(false);
   const [isPublished, setIsPublished] = useState(true);
+
+  const [thumbModalReel, setThumbModalReel] = useState(null);
+  const [newThumbFile, setNewThumbFile] = useState(null);
+  const [newThumbPreview, setNewThumbPreview] = useState('');
+  const [savingThumb, setSavingThumb] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -119,6 +126,80 @@ export default function AdminReelsPage() {
       showToast('Reel deleted', 'info');
     } catch (err) {
       showToast(getErrorMessage(err, 'Delete failed'), 'error');
+    }
+  };
+
+  const openThumbModal = (reel) => {
+    if (newThumbPreview) URL.revokeObjectURL(newThumbPreview);
+    setThumbModalReel(reel);
+    setNewThumbFile(null);
+    setNewThumbPreview('');
+  };
+
+  const closeThumbModal = () => {
+    if (newThumbPreview) URL.revokeObjectURL(newThumbPreview);
+    setThumbModalReel(null);
+    setNewThumbFile(null);
+    setNewThumbPreview('');
+  };
+
+  const handleThumbFileSelect = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    const extOk = /\.(jpg|jpeg|png|webp)$/i.test(file.name || '');
+    if (!allowed.includes(file.type) && !extOk) {
+      showToast('Only JPG, PNG, or WEBP thumbnail images are allowed', 'error');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Thumbnail image must be 5MB or smaller', 'error');
+      return;
+    }
+
+    if (newThumbPreview) URL.revokeObjectURL(newThumbPreview);
+    setNewThumbFile(file);
+    setNewThumbPreview(URL.createObjectURL(file));
+  };
+
+  const handleSaveThumbnail = async () => {
+    if (!thumbModalReel || !newThumbFile) {
+      showToast('Please select a thumbnail image first', 'error');
+      return;
+    }
+    setSavingThumb(true);
+    try {
+      const fd = new FormData();
+      fd.append('thumbnail', newThumbFile);
+      const { data } = await api.put(`/admin/reels/${thumbModalReel._id}`, fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setReels((prev) => prev.map((r) => (r._id === thumbModalReel._id ? data : r)));
+      showToast('Reel thumbnail updated successfully!');
+      closeThumbModal();
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to update thumbnail'), 'error');
+    } finally {
+      setSavingThumb(false);
+    }
+  };
+
+  const handleRemoveThumbnail = async () => {
+    if (!thumbModalReel) return;
+    setSavingThumb(true);
+    try {
+      const { data } = await api.put(`/admin/reels/${thumbModalReel._id}`, {
+        removeThumbnail: true,
+      });
+      setReels((prev) => prev.map((r) => (r._id === thumbModalReel._id ? data : r)));
+      showToast('Custom thumbnail removed (using video frame fallback)', 'info');
+      closeThumbModal();
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to remove thumbnail'), 'error');
+    } finally {
+      setSavingThumb(false);
     }
   };
 
@@ -333,6 +414,15 @@ export default function AdminReelsPage() {
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
+                      onClick={() => openThumbModal(r)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold border border-amber-300 bg-amber-50/70 text-[#8B1E3F] hover:bg-amber-100 transition-colors"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      Edit Thumbnail
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => toggleField(r, 'isPublished', !published)}
                       className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold border ${
                         published
@@ -372,6 +462,98 @@ export default function AdminReelsPage() {
           )}
         </div>
       </div>
+
+      {thumbModalReel && (
+        <div
+          onClick={closeThumbModal}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#FAF8F5] rounded-3xl max-w-md w-full p-6 border border-amber-200 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-amber-200/80 pb-3">
+              <div>
+                <h3 className="font-display text-lg font-bold text-[#8B1E3F]">
+                  Edit Reel Thumbnail
+                </h3>
+                <p className="text-xs text-stone-500 truncate max-w-[260px]">
+                  {thumbModalReel.title}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeThumbModal}
+                className="p-1.5 rounded-full text-stone-500 hover:bg-amber-100"
+                aria-label="Close modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex justify-center">
+              <div className="w-40 aspect-[9/16] rounded-2xl overflow-hidden bg-stone-900 border-2 border-[#D97706]/60 shadow-inner">
+                {newThumbPreview ? (
+                  <img
+                    src={newThumbPreview}
+                    alt="New thumbnail preview"
+                    className="w-full h-full object-cover"
+                  />
+                ) : thumbModalReel.thumbnailUrl ? (
+                  <img
+                    src={resolveImageUrl(thumbModalReel.thumbnailUrl)}
+                    alt={thumbModalReel.title}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <video
+                    src={resolveImageUrl(thumbModalReel.videoUrl)}
+                    muted
+                    preload="metadata"
+                    className="w-full h-full object-cover"
+                  />
+                )}
+              </div>
+            </div>
+
+            <label className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white border-2 border-dashed border-[#8B1E3F]/40 hover:border-[#8B1E3F] text-xs font-semibold text-[#8B1E3F] cursor-pointer transition-colors">
+              <Upload className="w-4 h-4" />
+              <span className="truncate">
+                {newThumbFile
+                  ? newThumbFile.name
+                  : 'Choose JPG, PNG, or WEBP Thumbnail (Max 5MB)'}
+              </span>
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={handleThumbFileSelect}
+              />
+            </label>
+
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              {thumbModalReel.thumbnailUrl && (
+                <button
+                  type="button"
+                  disabled={savingThumb}
+                  onClick={handleRemoveThumbnail}
+                  className="flex-1 py-2.5 px-4 rounded-full border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold transition-colors disabled:opacity-50"
+                >
+                  Remove Custom Thumbnail
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={savingThumb || !newThumbFile}
+                onClick={handleSaveThumbnail}
+                className="flex-1 py-2.5 px-4 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] disabled:bg-stone-300 text-white text-xs font-semibold transition-colors"
+              >
+                {savingThumb ? 'Saving...' : 'Save Thumbnail'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </AdminLayout>
   );
 }

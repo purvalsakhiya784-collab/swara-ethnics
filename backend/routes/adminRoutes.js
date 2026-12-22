@@ -68,7 +68,11 @@ router.post(
   ]),
   createReelAdmin
 );
-router.put('/reels/:id', updateReelAdmin);
+router.put(
+  '/reels/:id',
+  uploadReel.fields([{ name: 'thumbnail', maxCount: 1 }]),
+  updateReelAdmin
+);
 router.delete('/reels/:id', deleteReelAdmin);
 
 router.get('/settings', getSettingsAdmin);

@@ -9,7 +9,7 @@ const InventoryLog = require('../models/InventoryLog');
 const Category = require('../models/Category');
 const Reel = require('../models/Reel');
 const StoreSetting = require('../models/StoreSetting');
-const { uploadReelFile } = require('../middleware/uploadMiddleware');
+const { uploadReelFile, deleteProductImage } = require('../middleware/uploadMiddleware');
 
 const EXCLUDED_REVENUE_STATUSES = ['Cancelled', 'Returned', 'Refunded'];
 
@@ -785,19 +785,87 @@ const createReelAdmin = async (req, res, next) => {
   }
 };
 
+const ALLOWED_THUMB_MIMES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+]);
+const MAX_THUMB_BYTES = 5 * 1024 * 1024;
+
 const updateReelAdmin = async (req, res, next) => {
   try {
-    const updates = { ...req.body };
-    if (updates.productId === '') updates.productId = null;
-    if (updates.sortOrder !== undefined) updates.sortOrder = Number(updates.sortOrder) || 0;
-
-    const reel = await Reel.findByIdAndUpdate(req.params.id, updates, { new: true })
-      .populate('productId', 'name images price discountPrice variants');
+    const reel = await Reel.findById(req.params.id);
     if (!reel) {
       res.status(404);
       return next(new Error('Reel not found'));
     }
-    res.json(reel);
+
+    const oldThumbnailPublicId = reel.thumbnailPublicId || '';
+    let shouldDeleteOldThumb = false;
+
+    const thumbFile = req.files?.thumbnail?.[0] || req.file;
+    if (thumbFile) {
+      if (!ALLOWED_THUMB_MIMES.has(thumbFile.mimetype)) {
+        res.status(400);
+        return next(new Error('Thumbnail must be a JPG, PNG, or WEBP image'));
+      }
+      if (thumbFile.size > MAX_THUMB_BYTES) {
+        res.status(400);
+        return next(new Error('Thumbnail image must be 5MB or smaller'));
+      }
+      const uploaded = await uploadReelFile(thumbFile, 'image');
+      reel.thumbnailUrl = uploaded.url;
+      reel.thumbnailPublicId = uploaded.public_id || '';
+      shouldDeleteOldThumb = Boolean(
+        oldThumbnailPublicId && oldThumbnailPublicId !== reel.thumbnailPublicId
+      );
+    } else if (
+      req.body?.removeThumbnail === true ||
+      req.body?.removeThumbnail === 'true'
+    ) {
+      reel.thumbnailUrl = '';
+      reel.thumbnailPublicId = '';
+      shouldDeleteOldThumb = Boolean(oldThumbnailPublicId);
+    }
+
+    const allowedFields = [
+      'title',
+      'description',
+      'videoUrl',
+      'thumbnailUrl',
+      'productId',
+      'sortOrder',
+      'isFeatured',
+      'isPublished',
+      'isActive',
+    ];
+    for (const field of allowedFields) {
+      if (req.body?.[field] === undefined) continue;
+      if (field === 'productId') {
+        reel.productId =
+          req.body.productId && mongoose.Types.ObjectId.isValid(req.body.productId)
+            ? req.body.productId
+            : null;
+      } else if (field === 'sortOrder') {
+        reel.sortOrder = Number(req.body.sortOrder) || 0;
+      } else if (['isFeatured', 'isPublished', 'isActive'].includes(field)) {
+        reel[field] = req.body[field] === true || req.body[field] === 'true';
+      } else {
+        reel[field] = req.body[field];
+      }
+    }
+
+    await reel.save();
+
+    if (shouldDeleteOldThumb && oldThumbnailPublicId) {
+      await deleteProductImage(oldThumbnailPublicId).catch(() => {});
+    }
+
+    const populated = await Reel.findById(reel._id)
+      .populate('productId', 'name images price discountPrice variants')
+      .lean();
+    res.json(populated);
   } catch (err) {
     next(err);
   }
