@@ -371,62 +371,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* NEW — Trending Festive Looks (Immediately BEFORE Featured Festive Collection) */}
-      {sectionsConfig.trendingLooks?.enabled !== false && (
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-          <div className="text-center max-w-2xl mx-auto mb-7">
-            <p className="text-xs font-bold uppercase tracking-widest text-[#D97706]">
-              FESTIVE SPOTLIGHT
-            </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#8B1E3F] mt-1">
-              {sectionsConfig.trendingLooks.title}
-            </h2>
-            <p className="text-sm text-stone-600 mt-1">
-              {sectionsConfig.trendingLooks.subtitle}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {(sectionsConfig.trendingLooks.cards || []).map((card, idx) => {
-              const matchedProd = card.matchKeyword
-                ? featured.find((p) =>
-                    `${p.name} ${p.category} ${p.occasion}`.toLowerCase().includes(card.matchKeyword)
-                  )
-                : null;
-              const imgSrc = resolveImageUrl(
-                matchedProd?.images?.[0]?.url || card.image
-              );
-              return (
-                <Link
-                  key={card.id || idx}
-                  to={card.link || '/shop'}
-                  className="group relative aspect-[4/5] rounded-3xl overflow-hidden bg-stone-100 border border-amber-200/80 shadow-sm hover:shadow-xl transition-all"
-                >
-                  <img
-                    src={imgSrc}
-                    alt={card.title}
-                    loading="lazy"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#4A0E20]/90 via-black/25 to-transparent flex flex-col justify-end p-6 text-white">
-                    <h3 className="font-display text-xl sm:text-2xl font-bold text-amber-50">
-                      {card.title}
-                    </h3>
-                    <p className="text-xs sm:text-sm text-amber-100/90 mt-1">
-                      {card.description}
-                    </p>
-                    <span className="mt-4 inline-flex items-center gap-1.5 self-start px-4 py-2 rounded-full bg-[#D97706] group-hover:bg-amber-500 text-white text-xs font-semibold shadow transition-colors">
-                      {card.buttonText || 'Shop Now'}
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </span>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="flex items-end justify-between mb-6">
           <div>

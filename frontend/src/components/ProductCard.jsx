@@ -48,6 +48,13 @@ export default function ProductCard({ product }) {
               src={resolveImageUrl(img.url)}
               alt={idx === 0 ? product.name : `${product.name} view ${idx + 1}`}
               loading={idx < 2 ? 'eager' : 'lazy'}
+              onError={(e) => {
+                const fallback = resolveImageUrl('/uploads/samples/coord-magenta-1.jpg');
+                if (e.currentTarget.src !== fallback && !e.currentTarget.dataset.fallbackApplied) {
+                  e.currentTarget.dataset.fallbackApplied = '1';
+                  e.currentTarget.src = fallback;
+                }
+              }}
               style={{
                 transition:
                   'opacity 700ms cubic-bezier(0.4, 0, 0.2, 1), transform 700ms ease-out',
@@ -141,6 +148,13 @@ export default function ProductCard({ product }) {
                 <img
                   src={resolveImageUrl(img.url)}
                   alt=""
+                  onError={(e) => {
+                    const fallback = resolveImageUrl('/uploads/samples/coord-magenta-1.jpg');
+                    if (e.currentTarget.src !== fallback && !e.currentTarget.dataset.fallbackApplied) {
+                      e.currentTarget.dataset.fallbackApplied = '1';
+                      e.currentTarget.src = fallback;
+                    }
+                  }}
                   className="w-full h-full object-cover"
                 />
               </button>
