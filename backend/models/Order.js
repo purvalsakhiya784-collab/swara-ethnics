@@ -3,14 +3,19 @@ const mongoose = require('mongoose');
 const ORDER_STATUSES = [
   'Placed',
   'Confirmed',
+  'Processing',
   'Packed',
   'Shipped',
+  'Out for Delivery',
   'Delivered',
   'Cancelled',
+  'Return Requested',
+  'Returned',
+  'Refunded',
 ];
 
 const PAYMENT_METHODS = ['COD', 'Razorpay', 'WhatsApp'];
-const PAYMENT_STATUSES = ['Pending', 'Paid', 'Failed'];
+const PAYMENT_STATUSES = ['Pending', 'Paid', 'Failed', 'Refunded'];
 
 const ORDER_SOURCES = ['Website', 'WhatsApp'];
 
@@ -51,6 +56,8 @@ const orderSchema = new mongoose.Schema(
       },
     },
     totalAmount: { type: Number, required: true, min: 0 },
+    couponCode: { type: String, trim: true, uppercase: true, default: '' },
+    discountAmount: { type: Number, min: 0, default: 0 },
     paymentMethod: { type: String, enum: PAYMENT_METHODS, default: 'COD' },
     paymentStatus: { type: String, enum: PAYMENT_STATUSES, default: 'Pending' },
     razorpayOrderId: { type: String, default: '' },

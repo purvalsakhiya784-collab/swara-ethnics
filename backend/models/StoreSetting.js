@@ -1,0 +1,22 @@
+const mongoose = require('mongoose');
+
+const storeSettingSchema = new mongoose.Schema(
+  {
+    key: { type: String, unique: true, default: 'default' },
+    storeName: { type: String, trim: true, default: 'Swara Ethnics' },
+    tagline: { type: String, trim: true, default: 'Girls Kids Ethnic Wear (1–12 Years)' },
+    whatsappNumber: { type: String, trim: true, default: '919876543210' },
+    supportEmail: { type: String, trim: true, default: 'support@swaraethnics.in' },
+    freeShippingThreshold: { type: Number, min: 0, default: 1499 },
+    lowStockThreshold: { type: Number, min: 0, default: 2 },
+    announcementBar: {
+      type: String,
+      trim: true,
+      default: 'Handcrafted Kids Chaniya Choli • Free Pan-India Shipping above ₹1,499 • COD & WhatsApp Orders',
+    },
+    codEnabled: { type: Boolean, default: true },
+  },
+  { timestamps: true }
+);
+
+module.exports = mongoose.model('StoreSetting', storeSettingSchema);

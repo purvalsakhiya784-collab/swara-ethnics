@@ -1,6 +1,7 @@
 const express = require('express');
 const {
   getStoreConfig,
+  validateCouponPublic,
   createOrder,
   verifyRazorpayPayment,
   getMyOrders,
@@ -14,6 +15,7 @@ const { protect, optionalAuth, adminOnly } = require('../middleware/authMiddlewa
 const router = express.Router();
 
 router.get('/config', getStoreConfig);
+router.post('/validate-coupon', optionalAuth, validateCouponPublic);
 router.post('/', optionalAuth, createOrder);
 router.post('/razorpay/verify', optionalAuth, verifyRazorpayPayment);
 router.get('/my-orders', protect, getMyOrders);

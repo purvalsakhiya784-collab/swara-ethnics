@@ -35,13 +35,18 @@ const buildWhatsAppTrackingUrl = (order, trackingForm) => {
 const ORDER_STATUSES = [
   'Placed',
   'Confirmed',
+  'Processing',
   'Packed',
   'Shipped',
+  'Out for Delivery',
   'Delivered',
   'Cancelled',
+  'Return Requested',
+  'Returned',
+  'Refunded',
 ];
 
-const PAYMENT_STATUSES = ['Pending', 'Paid', 'Failed'];
+const PAYMENT_STATUSES = ['Pending', 'Paid', 'Failed', 'Refunded'];
 
 export default function AdminOrdersPage() {
   const { showToast } = useToast();

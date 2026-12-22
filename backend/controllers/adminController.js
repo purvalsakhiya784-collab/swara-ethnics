@@ -1,0 +1,803 @@
+const mongoose = require('mongoose');
+const Order = require('../models/Order');
+const Product = require('../models/Product');
+const User = require('../models/User');
+const Wishlist = require('../models/Wishlist');
+const Review = require('../models/Review');
+const Coupon = require('../models/Coupon');
+const InventoryLog = require('../models/InventoryLog');
+const Category = require('../models/Category');
+const Reel = require('../models/Reel');
+const StoreSetting = require('../models/StoreSetting');
+
+const EXCLUDED_REVENUE_STATUSES = ['Cancelled', 'Returned', 'Refunded'];
+
+const isVerifiedPaidOrder = (order) =>
+  order.paymentStatus === 'Paid' &&
+  !EXCLUDED_REVENUE_STATUSES.includes(order.orderStatus);
+
+const getRangeBounds = (range = '30d', customStart, customEnd) => {
+  const now = new Date();
+  const end = customEnd ? new Date(customEnd) : new Date(now);
+  end.setHours(23, 59, 59, 999);
+
+  let start = new Date(now);
+  if (range === 'today') {
+    start.setHours(0, 0, 0, 0);
+  } else if (range === '7d') {
+    start.setDate(start.getDate() - 6);
+    start.setHours(0, 0, 0, 0);
+  } else if (range === '90d') {
+    start.setDate(start.getDate() - 89);
+    start.setHours(0, 0, 0, 0);
+  } else if (range === 'year') {
+    start = new Date(now.getFullYear(), 0, 1, 0, 0, 0, 0);
+  } else if (range === 'custom' && customStart) {
+    start = new Date(customStart);
+    start.setHours(0, 0, 0, 0);
+  } else {
+    start.setDate(start.getDate() - 29);
+    start.setHours(0, 0, 0, 0);
+  }
+
+  const durationMs = Math.max(1, end.getTime() - start.getTime());
+  const prevEnd = new Date(start.getTime() - 1);
+  const prevStart = new Date(prevEnd.getTime() - durationMs);
+
+  return { start, end, prevStart, prevEnd };
+};
+
+const calcPctChange = (current, previous) => {
+  if (!previous) return current > 0 ? 100 : 0;
+  return Math.round(((current - previous) / previous) * 100);
+};
+
+const getAdminDashboard = async (req, res, next) => {
+  try {
+    const { range = '30d', startDate, endDate } = req.query;
+    const { start, end, prevStart, prevEnd } = getRangeBounds(range, startDate, endDate);
+
+    const [
+      allOrders,
+      allProducts,
+      totalCustomers,
+      prevCustomers,
+      totalWishlistItems,
+      prevWishlistItems,
+      recentUsers,
+      recentWishlists,
+      recentReviews,
+    ] = await Promise.all([
+      Order.find().sort({ createdAt: -1 }).lean(),
+      Product.find().lean(),
+      User.countDocuments({ role: 'customer' }),
+      User.countDocuments({ role: 'customer', createdAt: { $lte: prevEnd } }),
+      Wishlist.countDocuments(),
+      Wishlist.countDocuments({ createdAt: { $lte: prevEnd } }),
+      User.find({ role: 'customer' })
+        .select('name email createdAt')
+        .sort({ createdAt: -1 })
+        .limit(8)
+        .lean(),
+      Wishlist.find()
+        .populate('userId', 'name')
+        .populate('productId', 'name')
+        .sort({ createdAt: -1 })
+        .limit(8)
+        .lean(),
+      Review.find().sort({ createdAt: -1 }).limit(8).lean(),
+    ]);
+
+    const currentOrders = allOrders.filter((o) => {
+      const t = new Date(o.createdAt);
+      return t >= start && t <= end;
+    });
+    const previousOrders = allOrders.filter((o) => {
+      const t = new Date(o.createdAt);
+      return t >= prevStart && t <= prevEnd;
+    });
+
+    const sumVerifiedRevenue = (list) =>
+      list
+        .filter(isVerifiedPaidOrder)
+        .reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
+
+    const totalRevenue = sumVerifiedRevenue(allOrders);
+    const currentRevenue = sumVerifiedRevenue(currentOrders);
+    const prevRevenue = sumVerifiedRevenue(previousOrders);
+
+    const totalOrders = allOrders.length;
+    const pendingOrders = allOrders.filter((o) =>
+      ['Placed', 'Confirmed', 'Processing', 'Packed', 'Shipped', 'Out for Delivery'].includes(
+        o.orderStatus
+      )
+    ).length;
+    const deliveredOrders = allOrders.filter((o) => o.orderStatus === 'Delivered').length;
+
+    const activeProducts = allProducts.filter(
+      (p) => p.isActive !== false && (p.status === 'Active' || !p.status)
+    );
+
+    const lowStockAlerts = [];
+    const lowStockProductIds = new Set();
+    for (const p of activeProducts) {
+      for (const v of p.variants || []) {
+        if (Number(v.stock) <= 2) {
+          lowStockProductIds.add(String(p._id));
+          lowStockAlerts.push({
+            productId: p._id,
+            productName: p.name,
+            category: p.category,
+            image: p.images?.[0]?.url || '',
+            ageGroup: v.ageGroup,
+            stock: Number(v.stock) || 0,
+            price: Number(v.price) || 0,
+          });
+        }
+      }
+    }
+    lowStockAlerts.sort((a, b) => a.stock - b.stock);
+
+    // Time-series builders for Recharts
+    const dailyMap = new Map();
+    const weeklyMap = new Map();
+    const monthlyMap = new Map();
+    const yearlyMap = new Map();
+
+    for (const o of currentOrders) {
+      const d = new Date(o.createdAt);
+      const rev = isVerifiedPaidOrder(o) ? Number(o.totalAmount) || 0 : 0;
+
+      const dayKey = d.toISOString().slice(0, 10);
+      if (!dailyMap.has(dayKey)) dailyMap.set(dayKey, { label: dayKey, revenue: 0, orders: 0 });
+      const dayEntry = dailyMap.get(dayKey);
+      dayEntry.orders += 1;
+      dayEntry.revenue += rev;
+
+      const weekStart = new Date(d);
+      weekStart.setDate(d.getDate() - d.getDay());
+      const weekKey = weekStart.toISOString().slice(0, 10);
+      if (!weeklyMap.has(weekKey)) weeklyMap.set(weekKey, { label: `Wk ${weekKey}`, revenue: 0, orders: 0 });
+      const wkEntry = weeklyMap.get(weekKey);
+      wkEntry.orders += 1;
+      wkEntry.revenue += rev;
+    }
+
+    for (const o of allOrders) {
+      const d = new Date(o.createdAt);
+      const rev = isVerifiedPaidOrder(o) ? Number(o.totalAmount) || 0 : 0;
+      const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      if (!monthlyMap.has(monthKey)) monthlyMap.set(monthKey, { label: monthKey, revenue: 0, orders: 0 });
+      const mEntry = monthlyMap.get(monthKey);
+      mEntry.orders += 1;
+      mEntry.revenue += rev;
+
+      const yearKey = String(d.getFullYear());
+      if (!yearlyMap.has(yearKey)) yearlyMap.set(yearKey, { label: yearKey, revenue: 0, orders: 0 });
+      const yEntry = yearlyMap.get(yearKey);
+      yEntry.orders += 1;
+      yEntry.revenue += rev;
+    }
+
+    // Order status distribution
+    const statusMap = new Map();
+    for (const o of currentOrders) {
+      const st = o.orderStatus || 'Placed';
+      statusMap.set(st, (statusMap.get(st) || 0) + 1);
+    }
+    const orderStatistics = Array.from(statusMap.entries()).map(([status, count]) => ({
+      status,
+      count,
+    }));
+
+    // Top Selling Products & Category-wise Sales from real orders
+    const productMap = new Map(allProducts.map((p) => [String(p._id), p]));
+    const soldMap = new Map();
+    const categorySalesMap = new Map();
+
+    for (const o of allOrders) {
+      if (EXCLUDED_REVENUE_STATUSES.includes(o.orderStatus)) continue;
+      for (const item of o.items || []) {
+        const pid = item.product ? String(item.product) : item.name;
+        const prod = item.product ? productMap.get(String(item.product)) : null;
+        const qty = Number(item.quantity) || 0;
+        const lineTotal = (Number(item.price) || 0) * qty;
+
+        if (!soldMap.has(pid)) {
+          soldMap.set(pid, {
+            productId: prod?._id || item.product || null,
+            name: prod?.name || item.name,
+            image: prod?.images?.[0]?.url || item.image || '',
+            price: Number(item.price) || prod?.price || 0,
+            soldQty: 0,
+            revenue: 0,
+            totalStock: prod
+              ? (prod.variants || []).reduce((s, v) => s + (Number(v.stock) || 0), 0)
+              : null,
+          });
+        }
+        const entry = soldMap.get(pid);
+        entry.soldQty += qty;
+        if (isVerifiedPaidOrder(o)) {
+          entry.revenue += lineTotal;
+        }
+
+        const cat = prod?.category || 'Ethnic Wear';
+        if (!categorySalesMap.has(cat)) {
+          categorySalesMap.set(cat, { category: cat, revenue: 0, units: 0 });
+        }
+        const catEntry = categorySalesMap.get(cat);
+        catEntry.units += qty;
+        if (isVerifiedPaidOrder(o)) {
+          catEntry.revenue += lineTotal;
+        }
+      }
+    }
+
+    const topSellingProducts = Array.from(soldMap.values())
+      .sort((a, b) => b.soldQty - a.soldQty)
+      .slice(0, 6);
+
+    const categorySales = Array.from(categorySalesMap.values()).sort(
+      (a, b) => b.revenue - a.revenue
+    );
+
+    // Recent Activity Feed from real DB records
+    const activities = [];
+    for (const u of recentUsers) {
+      activities.push({
+        type: 'register',
+        title: `New customer registered: ${u.name}`,
+        meta: u.email,
+        timestamp: u.createdAt,
+      });
+    }
+    for (const o of allOrders.slice(0, 12)) {
+      activities.push({
+        type: o.orderStatus === 'Delivered' ? 'delivered' : 'order',
+        title:
+          o.orderStatus === 'Delivered'
+            ? `Order ${o.orderId} delivered`
+            : `New order ${o.orderId} (${o.shippingAddress?.fullName || 'Customer'})`,
+        meta: `₹${o.totalAmount}`,
+        timestamp: o.updatedAt || o.createdAt,
+      });
+      if (o.couponCode) {
+        activities.push({
+          type: 'coupon',
+          title: `Coupon ${o.couponCode} used on ${o.orderId}`,
+          meta: `Saved ₹${o.discountAmount || 0}`,
+          timestamp: o.createdAt,
+        });
+      }
+    }
+    for (const w of recentWishlists) {
+      if (!w.productId) continue;
+      activities.push({
+        type: 'wishlist',
+        title: `${w.userId?.name || 'Customer'} wishlisted ${w.productId?.name}`,
+        meta: 'Wishlist',
+        timestamp: w.createdAt,
+      });
+    }
+    for (const r of recentReviews) {
+      activities.push({
+        type: 'review',
+        title: `${r.name} reviewed ${r.productName} (${r.rating}★)`,
+        meta: r.city,
+        timestamp: r.createdAt,
+      });
+    }
+    activities.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+
+    res.json({
+      kpis: {
+        totalOrders,
+        ordersChangePct: calcPctChange(currentOrders.length, previousOrders.length),
+        totalCustomers,
+        customersChangePct: calcPctChange(totalCustomers, prevCustomers),
+        totalRevenue,
+        periodRevenue: currentRevenue,
+        revenueChangePct: calcPctChange(currentRevenue, prevRevenue),
+        totalWishlistItems,
+        wishlistChangePct: calcPctChange(totalWishlistItems, prevWishlistItems),
+        pendingOrders,
+        deliveredOrders,
+        lowStockProducts: lowStockProductIds.size,
+        totalActiveProducts: activeProducts.length,
+      },
+      charts: {
+        dailySales: Array.from(dailyMap.values()).sort((a, b) => a.label.localeCompare(b.label)),
+        weeklySales: Array.from(weeklyMap.values()).sort((a, b) => a.label.localeCompare(b.label)),
+        monthlySales: Array.from(monthlyMap.values()).sort((a, b) => a.label.localeCompare(b.label)),
+        yearlySales: Array.from(yearlyMap.values()).sort((a, b) => a.label.localeCompare(b.label)),
+        orderStatistics,
+        categorySales,
+      },
+      topSellingProducts,
+      lowStockAlerts,
+      recentOrders: allOrders.slice(0, 25),
+      recentActivity: activities.slice(0, 15),
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Customers Management (privacy-safe: never return password or tokens)
+const getCustomersAdmin = async (req, res, next) => {
+  try {
+    const { search } = req.query;
+    const filter = { role: 'customer' };
+    if (search && search.trim()) {
+      const regex = new RegExp(search.trim(), 'i');
+      filter.$or = [{ name: regex }, { email: regex }, { phone: regex }];
+    }
+
+    const [customers, orders] = await Promise.all([
+      User.find(filter).select('-password').sort({ createdAt: -1 }).lean(),
+      Order.find().select('user totalAmount orderStatus paymentStatus').lean(),
+    ]);
+
+    const statsMap = new Map();
+    for (const o of orders) {
+      if (!o.user) continue;
+      const uid = String(o.user);
+      if (!statsMap.has(uid)) statsMap.set(uid, { totalOrders: 0, totalSpent: 0 });
+      const s = statsMap.get(uid);
+      s.totalOrders += 1;
+      if (isVerifiedPaidOrder(o)) {
+        s.totalSpent += Number(o.totalAmount) || 0;
+      }
+    }
+
+    const enriched = customers.map((c) => {
+      const st = statsMap.get(String(c._id)) || { totalOrders: 0, totalSpent: 0 };
+      return {
+        _id: c._id,
+        name: c.name,
+        email: c.email,
+        phone: c.phone || '',
+        isActive: c.isActive !== false,
+        createdAt: c.createdAt,
+        totalOrders: st.totalOrders,
+        totalSpent: st.totalSpent,
+      };
+    });
+
+    res.json({ customers: enriched });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getCustomerDetailsAdmin = async (req, res, next) => {
+  try {
+    const customer = await User.findById(req.params.id).select('-password').lean();
+    if (!customer) {
+      res.status(404);
+      return next(new Error('Customer not found'));
+    }
+    const orders = await Order.find({ user: customer._id }).sort({ createdAt: -1 }).lean();
+    res.json({ customer, orders });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const toggleCustomerStatusAdmin = async (req, res, next) => {
+  try {
+    const customer = await User.findById(req.params.id).select('-password');
+    if (!customer) {
+      res.status(404);
+      return next(new Error('Customer not found'));
+    }
+    customer.isActive = req.body.isActive !== undefined ? Boolean(req.body.isActive) : !customer.isActive;
+    await customer.save();
+    res.json({ _id: customer._id, isActive: customer.isActive });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Coupons & Offers
+const getCouponsAdmin = async (req, res, next) => {
+  try {
+    const coupons = await Coupon.find().sort({ createdAt: -1 }).lean();
+    res.json({ coupons });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const createCouponAdmin = async (req, res, next) => {
+  try {
+    const {
+      code,
+      title,
+      discountType,
+      discountValue,
+      minPurchaseAmount,
+      maxDiscountAmount,
+      startDate,
+      expiryDate,
+      usageLimit,
+      perCustomerLimit,
+      isOfferBanner,
+      isActive,
+    } = req.body;
+
+    if (!code || !String(code).trim()) {
+      res.status(400);
+      return next(new Error('Coupon code is required'));
+    }
+
+    const coupon = await Coupon.create({
+      code: String(code).trim().toUpperCase(),
+      title: title || '',
+      discountType: discountType === 'fixed' ? 'fixed' : 'percentage',
+      discountValue: Number(discountValue) || 0,
+      minPurchaseAmount: Number(minPurchaseAmount) || 0,
+      maxDiscountAmount: Number(maxDiscountAmount) || 0,
+      startDate: startDate || null,
+      expiryDate: expiryDate || null,
+      usageLimit: Number(usageLimit) || 0,
+      perCustomerLimit: perCustomerLimit !== undefined ? Number(perCustomerLimit) : 1,
+      isOfferBanner: Boolean(isOfferBanner),
+      isActive: isActive !== undefined ? Boolean(isActive) : true,
+    });
+    res.status(201).json(coupon);
+  } catch (err) {
+    next(err);
+  }
+};
+
+const updateCouponAdmin = async (req, res, next) => {
+  try {
+    const coupon = await Coupon.findByIdAndUpdate(req.params.id, req.body, {
+      new: true,
+      runValidators: true,
+    });
+    if (!coupon) {
+      res.status(404);
+      return next(new Error('Coupon not found'));
+    }
+    res.json(coupon);
+  } catch (err) {
+    next(err);
+  }
+};
+
+const deleteCouponAdmin = async (req, res, next) => {
+  try {
+    await Coupon.findByIdAndDelete(req.params.id);
+    res.json({ message: 'Coupon deleted' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Inventory Management
+const getInventoryAdmin = async (req, res, next) => {
+  try {
+    const [products, logs] = await Promise.all([
+      Product.find().sort({ createdAt: -1 }).lean(),
+      InventoryLog.find().sort({ createdAt: -1 }).limit(100).lean(),
+    ]);
+    res.json({ products, logs });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const adjustInventoryAdmin = async (req, res, next) => {
+  try {
+    const { productId, ageGroup, adjustment, reason } = req.body;
+    const delta = Number(adjustment);
+    if (!mongoose.Types.ObjectId.isValid(productId) || !ageGroup || Number.isNaN(delta) || delta === 0) {
+      res.status(400);
+      return next(new Error('Valid productId, ageGroup, and non-zero adjustment are required'));
+    }
+
+    const product = await Product.findById(productId);
+    if (!product) {
+      res.status(404);
+      return next(new Error('Product not found'));
+    }
+
+    const variant = (product.variants || []).find((v) => v.ageGroup === ageGroup);
+    if (!variant) {
+      res.status(404);
+      return next(new Error(`Size ${ageGroup} not found`));
+    }
+
+    const prevStock = Number(variant.stock) || 0;
+    const nextStock = prevStock + delta;
+    if (nextStock < 0) {
+      res.status(400);
+      return next(new Error(`Cannot reduce stock below 0 (current stock: ${prevStock})`));
+    }
+
+    variant.stock = nextStock;
+    await product.save();
+
+    const log = await InventoryLog.create({
+      productId: product._id,
+      productName: product.name,
+      ageGroup,
+      change: delta,
+      previousStock: prevStock,
+      newStock: nextStock,
+      reason: reason?.trim() || 'Manual Stock Adjustment',
+      updatedBy: req.user._id,
+    });
+
+    res.json({ product, log });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Categories
+const getCategoriesAdmin = async (req, res, next) => {
+  try {
+    const count = await Category.countDocuments();
+    if (count === 0) {
+      const defaults = [
+        'Navratri Special',
+        'Wedding & Festive',
+        'Cotton Daily',
+        'Mirror Work',
+        'Designer Silk',
+      ];
+      await Category.insertMany(
+        defaults.map((name, idx) => ({ name, sortOrder: idx + 1, isActive: true })),
+        { ordered: false }
+      ).catch(() => {});
+    }
+    const categories = await Category.find().sort({ sortOrder: 1, name: 1 }).lean();
+    res.json({ categories });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const createCategoryAdmin = async (req, res, next) => {
+  try {
+    const cat = await Category.create(req.body);
+    res.status(201).json(cat);
+  } catch (err) {
+    next(err);
+  }
+};
+
+const updateCategoryAdmin = async (req, res, next) => {
+  try {
+    const cat = await Category.findByIdAndUpdate(req.params.id, req.body, {
+      new: true,
+      runValidators: true,
+    });
+    if (!cat) {
+      res.status(404);
+      return next(new Error('Category not found'));
+    }
+    res.json(cat);
+  } catch (err) {
+    next(err);
+  }
+};
+
+const deleteCategoryAdmin = async (req, res, next) => {
+  try {
+    await Category.findByIdAndDelete(req.params.id);
+    res.json({ message: 'Category deleted' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Reviews
+const getReviewsAdmin = async (req, res, next) => {
+  try {
+    const reviews = await Review.find().sort({ createdAt: -1 }).lean();
+    res.json({ reviews });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const updateReviewAdmin = async (req, res, next) => {
+  try {
+    const review = await Review.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    if (!review) {
+      res.status(404);
+      return next(new Error('Review not found'));
+    }
+    res.json(review);
+  } catch (err) {
+    next(err);
+  }
+};
+
+const deleteReviewAdmin = async (req, res, next) => {
+  try {
+    await Review.findByIdAndDelete(req.params.id);
+    res.json({ message: 'Review deleted' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Wishlist Insights
+const getWishlistInsightsAdmin = async (req, res, next) => {
+  try {
+    const entries = await Wishlist.find()
+      .populate('productId', 'name images category price discountPrice variants status')
+      .populate('userId', 'name email')
+      .sort({ createdAt: -1 })
+      .lean();
+    res.json({ entries });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Notifications
+const getNotificationsAdmin = async (req, res, next) => {
+  try {
+    const [orders, products, reviews] = await Promise.all([
+      Order.find().sort({ createdAt: -1 }).limit(15).lean(),
+      Product.find({ isActive: true }).lean(),
+      Review.find().sort({ createdAt: -1 }).limit(5).lean(),
+    ]);
+
+    const notifications = [];
+    for (const o of orders) {
+      if (o.orderStatus === 'Placed') {
+        notifications.push({
+          id: `ord-${o._id}`,
+          type: 'order',
+          title: `New Order ${o.orderId}`,
+          description: `${o.shippingAddress?.fullName || 'Customer'} • ₹${o.totalAmount}`,
+          timestamp: o.createdAt,
+          link: '/admin/orders',
+        });
+      } else if (o.orderStatus === 'Return Requested') {
+        notifications.push({
+          id: `ret-${o._id}`,
+          type: 'return',
+          title: `Return Requested: ${o.orderId}`,
+          description: `${o.shippingAddress?.fullName || 'Customer'} requested a return`,
+          timestamp: o.updatedAt || o.createdAt,
+          link: '/admin/orders',
+        });
+      }
+    }
+    for (const p of products) {
+      for (const v of p.variants || []) {
+        if (Number(v.stock) <= 2) {
+          notifications.push({
+            id: `stk-${p._id}-${v.ageGroup}`,
+            type: 'stock',
+            title: `Low Stock: ${p.name} (${v.ageGroup})`,
+            description: v.stock === 0 ? 'Out of stock' : `Only ${v.stock} left`,
+            timestamp: p.updatedAt || p.createdAt,
+            link: '/admin/inventory',
+          });
+        }
+      }
+    }
+    for (const r of reviews) {
+      notifications.push({
+        id: `rev-${r._id}`,
+        type: 'review',
+        title: `New ${r.rating}★ Review on ${r.productName}`,
+        description: `By ${r.name} (${r.city})`,
+        timestamp: r.createdAt,
+        link: '/admin/reviews',
+      });
+    }
+    notifications.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+    res.json({ notifications: notifications.slice(0, 30) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Reels
+const getReelsAdmin = async (req, res, next) => {
+  try {
+    const reels = await Reel.find()
+      .populate('productId', 'name images price')
+      .sort({ sortOrder: 1, createdAt: -1 })
+      .lean();
+    res.json({ reels });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const createReelAdmin = async (req, res, next) => {
+  try {
+    const reel = await Reel.create(req.body);
+    res.status(201).json(reel);
+  } catch (err) {
+    next(err);
+  }
+};
+
+const updateReelAdmin = async (req, res, next) => {
+  try {
+    const reel = await Reel.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    if (!reel) {
+      res.status(404);
+      return next(new Error('Reel not found'));
+    }
+    res.json(reel);
+  } catch (err) {
+    next(err);
+  }
+};
+
+const deleteReelAdmin = async (req, res, next) => {
+  try {
+    await Reel.findByIdAndDelete(req.params.id);
+    res.json({ message: 'Reel deleted' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Settings
+const getSettingsAdmin = async (req, res, next) => {
+  try {
+    let settings = await StoreSetting.findOne({ key: 'default' }).lean();
+    if (!settings) {
+      settings = await StoreSetting.create({ key: 'default' });
+    }
+    res.json({ settings });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const updateSettingsAdmin = async (req, res, next) => {
+  try {
+    const settings = await StoreSetting.findOneAndUpdate(
+      { key: 'default' },
+      { $set: req.body },
+      { new: true, upsert: true }
+    );
+    res.json({ settings });
+  } catch (err) {
+    next(err);
+  }
+};
+
+module.exports = {
+  getAdminDashboard,
+  getCustomersAdmin,
+  getCustomerDetailsAdmin,
+  toggleCustomerStatusAdmin,
+  getCouponsAdmin,
+  createCouponAdmin,
+  updateCouponAdmin,
+  deleteCouponAdmin,
+  getInventoryAdmin,
+  adjustInventoryAdmin,
+  getCategoriesAdmin,
+  createCategoryAdmin,
+  updateCategoryAdmin,
+  deleteCategoryAdmin,
+  getReviewsAdmin,
+  updateReviewAdmin,
+  deleteReviewAdmin,
+  getWishlistInsightsAdmin,
+  getNotificationsAdmin,
+  getReelsAdmin,
+  createReelAdmin,
+  updateReelAdmin,
+  deleteReelAdmin,
+  getSettingsAdmin,
+  updateSettingsAdmin,
+};

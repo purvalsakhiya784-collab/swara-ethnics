@@ -328,6 +328,7 @@ const createProduct = async (req, res, next) => {
       status,
       isFeatured,
       isNewArrival,
+      isBestSeller,
       showOnHomepage,
       homepageOrder,
       isActive,
@@ -401,6 +402,7 @@ const createProduct = async (req, res, next) => {
       images,
       isFeatured: toBoolean(isFeatured, false),
       isNewArrival: toBoolean(isNewArrival, false),
+      isBestSeller: toBoolean(isBestSeller, false),
       showOnHomepage: resolvedShowOnHomepage,
       homepageOrder:
         homepageOrder !== undefined && homepageOrder !== '' ? Number(homepageOrder) || 0 : 0,
@@ -446,6 +448,7 @@ const updateProduct = async (req, res, next) => {
       status,
       isFeatured,
       isNewArrival,
+      isBestSeller,
       showOnHomepage,
       homepageOrder,
       isActive,
@@ -482,6 +485,7 @@ const updateProduct = async (req, res, next) => {
     }
     if (isFeatured !== undefined) product.isFeatured = toBoolean(isFeatured, false);
     if (isNewArrival !== undefined) product.isNewArrival = toBoolean(isNewArrival, false);
+    if (isBestSeller !== undefined) product.isBestSeller = toBoolean(isBestSeller, false);
     if (isActive !== undefined) {
       product.isActive = toBoolean(isActive, true);
       if (status === undefined) {

@@ -1,0 +1,69 @@
+const express = require('express');
+const {
+  getAdminDashboard,
+  getCustomersAdmin,
+  getCustomerDetailsAdmin,
+  toggleCustomerStatusAdmin,
+  getCouponsAdmin,
+  createCouponAdmin,
+  updateCouponAdmin,
+  deleteCouponAdmin,
+  getInventoryAdmin,
+  adjustInventoryAdmin,
+  getCategoriesAdmin,
+  createCategoryAdmin,
+  updateCategoryAdmin,
+  deleteCategoryAdmin,
+  getReviewsAdmin,
+  updateReviewAdmin,
+  deleteReviewAdmin,
+  getWishlistInsightsAdmin,
+  getNotificationsAdmin,
+  getReelsAdmin,
+  createReelAdmin,
+  updateReelAdmin,
+  deleteReelAdmin,
+  getSettingsAdmin,
+  updateSettingsAdmin,
+} = require('../controllers/adminController');
+const { protect, adminOnly } = require('../middleware/authMiddleware');
+
+const router = express.Router();
+
+router.use(protect, adminOnly);
+
+router.get('/dashboard', getAdminDashboard);
+
+router.get('/customers', getCustomersAdmin);
+router.get('/customers/:id', getCustomerDetailsAdmin);
+router.put('/customers/:id/status', toggleCustomerStatusAdmin);
+
+router.get('/coupons', getCouponsAdmin);
+router.post('/coupons', createCouponAdmin);
+router.put('/coupons/:id', updateCouponAdmin);
+router.delete('/coupons/:id', deleteCouponAdmin);
+
+router.get('/inventory', getInventoryAdmin);
+router.post('/inventory/adjust', adjustInventoryAdmin);
+
+router.get('/categories', getCategoriesAdmin);
+router.post('/categories', createCategoryAdmin);
+router.put('/categories/:id', updateCategoryAdmin);
+router.delete('/categories/:id', deleteCategoryAdmin);
+
+router.get('/reviews', getReviewsAdmin);
+router.put('/reviews/:id', updateReviewAdmin);
+router.delete('/reviews/:id', deleteReviewAdmin);
+
+router.get('/wishlist', getWishlistInsightsAdmin);
+router.get('/notifications', getNotificationsAdmin);
+
+router.get('/reels', getReelsAdmin);
+router.post('/reels', createReelAdmin);
+router.put('/reels/:id', updateReelAdmin);
+router.delete('/reels/:id', deleteReelAdmin);
+
+router.get('/settings', getSettingsAdmin);
+router.put('/settings', updateSettingsAdmin);
+
+module.exports = router;

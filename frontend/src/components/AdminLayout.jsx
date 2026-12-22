@@ -1,52 +1,253 @@
-import { NavLink, Link } from 'react-router-dom';
-import { LayoutDashboard, Shirt, ClipboardList, ArrowLeft, Home } from 'lucide-react';
+import { useState } from 'react';
+import { NavLink, Link, useNavigate } from 'react-router-dom';
+import {
+  LayoutDashboard,
+  Shirt,
+  FolderTree,
+  ClipboardList,
+  Users,
+  Ticket,
+  Percent,
+  Star,
+  Heart,
+  Bell,
+  BarChart3,
+  Boxes,
+  Home,
+  Video,
+  Settings,
+  LogOut,
+  Menu,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Sparkles,
+  ExternalLink,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
-export default function AdminLayout({ title, subtitle, children }) {
-  const linkClass = ({ isActive }) =>
-    `inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-colors ${
-      isActive
-        ? 'bg-[#8B1E3F] text-white shadow-sm'
-        : 'bg-white text-stone-700 border border-stone-200 hover:border-[#8B1E3F] hover:text-[#8B1E3F]'
-    }`;
+const SIDEBAR_ITEMS = [
+  { label: 'Dashboard', to: '/admin', icon: LayoutDashboard, end: true },
+  { label: 'Products', to: '/admin/products', icon: Shirt },
+  { label: 'Categories', to: '/admin/categories', icon: FolderTree },
+  { label: 'Orders', to: '/admin/orders', icon: ClipboardList },
+  { label: 'Customers', to: '/admin/customers', icon: Users },
+  { label: 'Coupons', to: '/admin/coupons', icon: Ticket },
+  { label: 'Offers & Discounts', to: '/admin/offers', icon: Percent },
+  { label: 'Reviews', to: '/admin/reviews', icon: Star },
+  { label: 'Wishlist', to: '/admin/wishlist', icon: Heart },
+  { label: 'Notifications', to: '/admin/notifications', icon: Bell },
+  { label: 'Analytics & Reports', to: '/admin/analytics', icon: BarChart3 },
+  { label: 'Inventory Management', to: '/admin/inventory', icon: Boxes },
+  { label: 'Homepage Manager', to: '/admin/homepage-products', icon: Home },
+  { label: 'Reels / Videos Manager', to: '/admin/reels', icon: Video },
+  { label: 'Settings', to: '/admin/settings', icon: Settings },
+];
+
+export default function AdminLayout({ title, subtitle, actions, children }) {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
+
+  const renderNavItems = (isMobile = false) => (
+    <div className="flex-1 overflow-y-auto py-3 px-2.5 space-y-1">
+      {SIDEBAR_ITEMS.map((item) => {
+        const Icon = item.icon;
+        return (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.end}
+            onClick={() => isMobile && setMobileOpen(false)}
+            title={collapsed && !isMobile ? item.label : undefined}
+            className={({ isActive }) =>
+              `flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-all ${
+                isActive
+                  ? 'bg-gradient-to-r from-[#D97706] to-[#B45309] text-white shadow-md font-semibold'
+                  : 'text-amber-100/85 hover:bg-white/10 hover:text-white'
+              } ${collapsed && !isMobile ? 'justify-center px-2' : ''}`
+            }
+          >
+            <Icon className="w-4 h-4 shrink-0" />
+            {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
+          </NavLink>
+        );
+      })}
+    </div>
+  );
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-6 border-b border-amber-200/80 no-print">
-        <div>
-          <Link
-            to="/"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#8B1E3F] hover:underline mb-1"
+    <div className="min-h-screen flex bg-[#FAF8F5]">
+      {/* Desktop / Tablet Collapsible Sidebar */}
+      <aside
+        className={`hidden md:flex flex-col shrink-0 bg-gradient-to-b from-[#5E1128] via-[#7A1836] to-[#4A0E20] text-white border-r border-amber-900/30 transition-all duration-300 no-print ${
+          collapsed ? 'w-20' : 'w-64'
+        }`}
+      >
+        <div className="h-16 px-4 flex items-center justify-between border-b border-white/10 shrink-0">
+          {!collapsed && (
+            <Link to="/admin" className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#D97706] to-amber-400 flex items-center justify-center text-white shadow shrink-0">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <span className="font-display text-base font-bold text-amber-50 block leading-none truncate">
+                  Swara Ethnics
+                </span>
+                <span className="text-[10px] uppercase tracking-widest text-amber-300 font-semibold">
+                  Admin Studio
+                </span>
+              </div>
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={() => setCollapsed((c) => !c)}
+            className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-amber-100 transition-colors mx-auto"
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Back to Storefront
-          </Link>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-stone-900">
-            {title}
-          </h1>
-          {subtitle && <p className="text-sm text-stone-600 mt-0.5">{subtitle}</p>}
+            {collapsed ? (
+              <ChevronRight className="w-4 h-4" />
+            ) : (
+              <ChevronLeft className="w-4 h-4" />
+            )}
+          </button>
         </div>
 
-        <nav className="flex flex-wrap gap-2">
-          <NavLink to="/admin" end className={linkClass}>
-            <LayoutDashboard className="w-4 h-4" />
-            Dashboard
-          </NavLink>
-          <NavLink to="/admin/products" className={linkClass}>
-            <Shirt className="w-4 h-4" />
-            Products
-          </NavLink>
-          <NavLink to="/admin/homepage-products" className={linkClass}>
-            <Home className="w-4 h-4" />
-            Homepage Products
-          </NavLink>
-          <NavLink to="/admin/orders" className={linkClass}>
-            <ClipboardList className="w-4 h-4" />
-            Orders
-          </NavLink>
-        </nav>
-      </div>
+        {renderNavItems(false)}
 
-      <div className="mt-6">{children}</div>
+        <div className="p-3 border-t border-white/10 space-y-1.5 shrink-0">
+          <Link
+            to="/"
+            className={`flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium text-amber-100/90 hover:bg-white/10 transition-colors ${
+              collapsed ? 'justify-center px-2' : ''
+            }`}
+            title="View Storefront"
+          >
+            <ExternalLink className="w-4 h-4 shrink-0" />
+            {!collapsed && <span>View Storefront</span>}
+          </Link>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-rose-200 hover:bg-red-500/20 hover:text-white transition-colors ${
+              collapsed ? 'justify-center px-2' : ''
+            }`}
+            title="Logout"
+          >
+            <LogOut className="w-4 h-4 shrink-0" />
+            {!collapsed && <span>Logout</span>}
+          </button>
+        </div>
+      </aside>
+
+      {/* Mobile Off-canvas Sidebar */}
+      {mobileOpen && (
+        <div
+          onClick={() => setMobileOpen(false)}
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs md:hidden flex"
+        >
+          <aside
+            onClick={(e) => e.stopPropagation()}
+            className="w-72 max-w-[85vw] h-full flex flex-col bg-gradient-to-b from-[#5E1128] via-[#7A1836] to-[#4A0E20] text-white shadow-2xl"
+          >
+            <div className="h-16 px-4 flex items-center justify-between border-b border-white/10">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-full bg-[#D97706] flex items-center justify-center text-white">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <span className="font-display text-base font-bold text-amber-50">
+                  Swara Ethnics
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileOpen(false)}
+                className="p-1.5 rounded-lg bg-white/10 text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {renderNavItems(true)}
+            <div className="p-3 border-t border-white/10 space-y-1.5">
+              <Link
+                to="/"
+                onClick={() => setMobileOpen(false)}
+                className="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium text-amber-100 hover:bg-white/10"
+              >
+                <ExternalLink className="w-4 h-4" />
+                View Storefront
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-semibold text-rose-200 hover:bg-red-500/20"
+              >
+                <LogOut className="w-4 h-4" />
+                Logout
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-amber-200/70 px-4 sm:px-6 lg:px-8 py-3.5 no-print">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileOpen(true)}
+                className="md:hidden p-2 rounded-xl border border-stone-200 text-[#8B1E3F] hover:bg-amber-50"
+                aria-label="Open admin menu"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <div className="min-w-0">
+                <h1 className="font-display text-xl sm:text-2xl font-bold text-[#8B1E3F] truncate">
+                  {title}
+                </h1>
+                {subtitle && (
+                  <p className="text-xs sm:text-sm text-stone-500 truncate">{subtitle}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              {actions}
+              <Link
+                to="/admin/notifications"
+                className="p-2 rounded-full border border-stone-200 text-stone-600 hover:text-[#8B1E3F] hover:border-[#D97706] transition-colors"
+                title="Notifications"
+              >
+                <Bell className="w-4 h-4" />
+              </Link>
+              <div className="hidden sm:flex items-center gap-2 pl-2 pr-3 py-1 rounded-full bg-[#FAF8F5] border border-amber-200">
+                <span className="w-7 h-7 rounded-full bg-[#8B1E3F] text-white text-xs font-bold flex items-center justify-center">
+                  {(user?.name || 'A')[0].toUpperCase()}
+                </span>
+                <div className="text-left leading-tight">
+                  <p className="text-xs font-bold text-stone-800 max-w-[110px] truncate">
+                    {user?.name || 'Admin'}
+                  </p>
+                  <p className="text-[10px] text-[#D97706] font-semibold">Owner</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full mx-auto">
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

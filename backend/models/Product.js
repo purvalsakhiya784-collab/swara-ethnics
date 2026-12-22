@@ -61,6 +61,7 @@ const productSchema = new mongoose.Schema(
     },
     isFeatured: { type: Boolean, default: false },
     isNewArrival: { type: Boolean, default: false },
+    isBestSeller: { type: Boolean, default: false },
     showOnHomepage: { type: Boolean, default: false },
     homepageOrder: { type: Number, default: 0 },
     isActive: { type: Boolean, default: true },

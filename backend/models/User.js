@@ -55,6 +55,7 @@ const userSchema = new mongoose.Schema(
     googleId: { type: String, trim: true, default: '' },
     avatar: { type: String, trim: true, default: '' },
     role: { type: String, enum: ['customer', 'admin'], default: 'customer' },
+    isActive: { type: Boolean, default: true },
     addresses: [addressSchema],
     cart: [cartItemSchema],
   },

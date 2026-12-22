@@ -64,6 +64,7 @@ const buildInitialForm = (product) => {
       status: 'Active',
       isFeatured: false,
       isNewArrival: true,
+      isBestSeller: false,
       showOnHomepage: false,
       variants: [EMPTY_VARIANT(1299, 1699)],
       imageUrlsText: '',
@@ -96,6 +97,7 @@ const buildInitialForm = (product) => {
     status: product.status || (product.isActive === false ? 'Draft' : 'Active'),
     isFeatured: Boolean(product.isFeatured),
     isNewArrival: Boolean(product.isNewArrival),
+    isBestSeller: Boolean(product.isBestSeller),
     showOnHomepage: Boolean(product.showOnHomepage),
     variants:
       product.variants?.length > 0
@@ -360,6 +362,7 @@ export default function ProductFormModal({
       fd.append('isActive', String(finalStatus !== 'Draft'));
       fd.append('isFeatured', String(form.isFeatured));
       fd.append('isNewArrival', String(form.isNewArrival));
+      fd.append('isBestSeller', String(form.isBestSeller));
       fd.append(
         'showOnHomepage',
         String(finalStatus === 'Active' ? form.showOnHomepage : false)
@@ -939,6 +942,15 @@ export default function ProductFormModal({
                   className="rounded text-[#8B1E3F]"
                 />
                 New Arrival
+              </label>
+              <label className="inline-flex items-center gap-2 text-sm font-medium text-stone-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.isBestSeller}
+                  onChange={(e) => setForm({ ...form, isBestSeller: e.target.checked })}
+                  className="rounded text-[#8B1E3F]"
+                />
+                Best Seller
               </label>
               <div className="flex items-center gap-2.5">
                 <span className="text-sm font-medium text-stone-700">Show on Homepage:</span>

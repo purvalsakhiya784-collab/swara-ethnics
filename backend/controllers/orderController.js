@@ -1,7 +1,67 @@
 const crypto = require('crypto');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
+const Coupon = require('../models/Coupon');
+const InventoryLog = require('../models/InventoryLog');
 const { isRazorpayEnabled, getRazorpayInstance } = require('../config/razorpay');
+
+const computeCouponDiscount = async ({ code, subtotal, userId }) => {
+  if (!code || !String(code).trim()) return { discountAmount: 0, coupon: null };
+  const normalized = String(code).trim().toUpperCase();
+  const coupon = await Coupon.findOne({ code: normalized });
+  if (!coupon || !coupon.isActive) {
+    throw new Error('Invalid or inactive coupon code');
+  }
+  const now = new Date();
+  if (coupon.startDate && now < new Date(coupon.startDate)) {
+    throw new Error('This coupon is not active yet');
+  }
+  if (coupon.expiryDate && now > new Date(coupon.expiryDate)) {
+    throw new Error('This coupon has expired');
+  }
+  if (coupon.usageLimit > 0 && coupon.usedCount >= coupon.usageLimit) {
+    throw new Error('Coupon usage limit reached');
+  }
+  if (coupon.minPurchaseAmount > 0 && subtotal < coupon.minPurchaseAmount) {
+    throw new Error(`Minimum purchase of ₹${coupon.minPurchaseAmount} required`);
+  }
+  if (userId && coupon.perCustomerLimit > 0) {
+    const entry = (coupon.usedBy || []).find(
+      (u) => String(u.userId) === String(userId)
+    );
+    if (entry && entry.count >= coupon.perCustomerLimit) {
+      throw new Error('You have already reached the usage limit for this coupon');
+    }
+  }
+  let discount =
+    coupon.discountType === 'percentage'
+      ? Math.round((subtotal * coupon.discountValue) / 100)
+      : Number(coupon.discountValue) || 0;
+  if (coupon.maxDiscountAmount > 0) {
+    discount = Math.min(discount, coupon.maxDiscountAmount);
+  }
+  discount = Math.max(0, Math.min(discount, subtotal));
+  return { discountAmount: discount, coupon };
+};
+
+const validateCouponPublic = async (req, res, next) => {
+  try {
+    const { code, subtotal } = req.body;
+    const result = await computeCouponDiscount({
+      code,
+      subtotal: Number(subtotal) || 0,
+      userId: req.user?._id,
+    });
+    res.json({
+      valid: true,
+      code: result.coupon?.code || '',
+      discountAmount: result.discountAmount,
+    });
+  } catch (err) {
+    res.status(400);
+    next(err);
+  }
+};
 
 const generateReadableOrderId = async () => {
   const year = new Date().getFullYear();
@@ -43,7 +103,7 @@ const createOrder = async (req, res, next) => {
   const decremented = [];
 
   try {
-    const { shippingAddress, items, paymentMethod = 'COD' } = req.body;
+    const { shippingAddress, items, paymentMethod = 'COD', couponCode } = req.body;
 
     if (!shippingAddress || !Array.isArray(items) || items.length === 0) {
       res.status(400);
@@ -126,13 +186,32 @@ const createOrder = async (req, res, next) => {
       });
     }
 
+    let discountAmount = 0;
+    let appliedCoupon = null;
+    if (couponCode && String(couponCode).trim()) {
+      try {
+        const couponRes = await computeCouponDiscount({
+          code: couponCode,
+          subtotal: totalAmount,
+          userId: req.user?._id,
+        });
+        discountAmount = couponRes.discountAmount;
+        appliedCoupon = couponRes.coupon;
+      } catch (couponErr) {
+        await rollbackStock(decremented);
+        res.status(400);
+        return next(couponErr);
+      }
+    }
+
+    const finalAmount = Math.max(0, totalAmount - discountAmount);
     const orderId = await generateReadableOrderId();
     let razorpayOrder = null;
 
     if (paymentMethod === 'Razorpay') {
       const rzp = getRazorpayInstance();
       razorpayOrder = await rzp.orders.create({
-        amount: Math.round(totalAmount * 100),
+        amount: Math.round(finalAmount * 100),
         currency: 'INR',
         receipt: orderId,
       });
@@ -143,12 +222,29 @@ const createOrder = async (req, res, next) => {
       user: req.user ? req.user._id : null,
       shippingAddress,
       items: orderItems,
-      totalAmount,
+      totalAmount: finalAmount,
+      couponCode: appliedCoupon ? appliedCoupon.code : '',
+      discountAmount,
       paymentMethod,
       paymentStatus: 'Pending',
       razorpayOrderId: razorpayOrder ? razorpayOrder.id : '',
       orderStatus: 'Placed',
     });
+
+    if (appliedCoupon) {
+      appliedCoupon.usedCount += 1;
+      if (req.user?._id) {
+        const idx = (appliedCoupon.usedBy || []).findIndex(
+          (u) => String(u.userId) === String(req.user._id)
+        );
+        if (idx >= 0) {
+          appliedCoupon.usedBy[idx].count += 1;
+        } else {
+          appliedCoupon.usedBy.push({ userId: req.user._id, count: 1 });
+        }
+      }
+      await appliedCoupon.save().catch(() => {});
+    }
 
     res.status(201).json({
       order,
@@ -372,6 +468,16 @@ const updateOrderStatusAdmin = async (req, res, next) => {
       }
     }
     if (paymentStatus) {
+      if (
+        paymentStatus === 'Paid' &&
+        order.paymentMethod === 'Razorpay' &&
+        !order.razorpayPaymentId
+      ) {
+        res.status(400);
+        return next(
+          new Error('Cannot manually mark an unverified Razorpay payment as Paid')
+        );
+      }
       order.paymentStatus = paymentStatus;
     }
     if (courierName !== undefined) {
@@ -384,7 +490,10 @@ const updateOrderStatusAdmin = async (req, res, next) => {
       order.trackingUrl = String(trackingUrl).trim();
     }
 
-    if (orderStatus === 'Cancelled' && previousStatus !== 'Cancelled') {
+    if (
+      ['Cancelled', 'Returned'].includes(orderStatus) &&
+      !['Cancelled', 'Returned'].includes(previousStatus)
+    ) {
       await rollbackStock(
         order.items
           .filter((item) => item.product)
@@ -394,6 +503,19 @@ const updateOrderStatusAdmin = async (req, res, next) => {
             quantity: item.quantity,
           }))
       );
+      for (const item of order.items) {
+        if (!item.product) continue;
+        await InventoryLog.create({
+          productId: item.product,
+          productName: item.name,
+          ageGroup: item.ageGroup,
+          change: item.quantity,
+          previousStock: 0,
+          newStock: item.quantity,
+          reason: `Order ${order.orderId} ${orderStatus}`,
+          updatedBy: req.user?._id || null,
+        }).catch(() => {});
+      }
     }
 
     const updated = await order.save();
@@ -405,6 +527,7 @@ const updateOrderStatusAdmin = async (req, res, next) => {
 
 module.exports = {
   getStoreConfig,
+  validateCouponPublic,
   createOrder,
   verifyRazorpayPayment,
   getMyOrders,
