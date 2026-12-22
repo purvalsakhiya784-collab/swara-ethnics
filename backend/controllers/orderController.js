@@ -3,6 +3,7 @@ const Order = require('../models/Order');
 const Product = require('../models/Product');
 const Coupon = require('../models/Coupon');
 const InventoryLog = require('../models/InventoryLog');
+const StoreSetting = require('../models/StoreSetting');
 const { isRazorpayEnabled, getRazorpayInstance } = require('../config/razorpay');
 
 const computeCouponDiscount = async ({ code, subtotal, userId }) => {
@@ -90,12 +91,22 @@ const rollbackStock = async (decremented) => {
   }
 };
 
-const getStoreConfig = (req, res) => {
+const getStoreConfig = async (req, res) => {
+  let homepageSections = null;
+  try {
+    const setting = await StoreSetting.findOne({ key: 'default' })
+      .select('homepageSections')
+      .lean();
+    homepageSections = setting?.homepageSections || null;
+  } catch {
+    homepageSections = null;
+  }
   res.json({
     razorpayEnabled: isRazorpayEnabled(),
     razorpayKeyId: isRazorpayEnabled() ? process.env.RAZORPAY_KEY_ID : '',
     storeWhatsappNumber: process.env.STORE_WHATSAPP_NUMBER || '919876543210',
     storeName: process.env.STORE_NAME || 'SwaraEthnics',
+    homepageSections,
   });
 };
 

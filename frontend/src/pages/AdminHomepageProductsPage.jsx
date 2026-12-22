@@ -14,6 +14,7 @@ import ProductCard from '../components/ProductCard';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
 import { formatINR, getMinMaxPrice, resolveImageUrl } from '../utils/formatters';
+import { DEFAULT_HOMEPAGE_SECTIONS } from '../utils/homepageSections';
 
 export default function AdminHomepageProductsPage() {
   const { showToast } = useToast();
@@ -23,11 +24,18 @@ export default function AdminHomepageProductsPage() {
   const [search, setSearch] = useState('');
   const [filterMode, setFilterMode] = useState('all'); // all | selected | unselected
   const [showPreview, setShowPreview] = useState(false);
+  const [activeTab, setActiveTab] = useState('products'); // products | sections
+  const [sectionsConfig, setSectionsConfig] = useState(DEFAULT_HOMEPAGE_SECTIONS);
+  const [savingSections, setSavingSections] = useState(false);
 
   const loadProducts = async () => {
     setLoading(true);
     try {
-      const { data } = await api.get('/products?includeInactive=true');
+      const [prodsRes, settingsRes] = await Promise.all([
+        api.get('/products?includeInactive=true'),
+        api.get('/admin/settings').catch(() => null),
+      ]);
+      const data = prodsRes.data;
       const list = Array.isArray(data) ? data : data?.products || [];
       setProducts(
         list.map((p) => ({
@@ -36,6 +44,12 @@ export default function AdminHomepageProductsPage() {
           homepageOrder: Number(p.homepageOrder) || 0,
         }))
       );
+      if (settingsRes?.data?.settings?.homepageSections) {
+        setSectionsConfig({
+          ...DEFAULT_HOMEPAGE_SECTIONS,
+          ...settingsRes.data.settings.homepageSections,
+        });
+      }
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to load products'), 'error');
     } finally {
@@ -131,11 +145,207 @@ export default function AdminHomepageProductsPage() {
     }
   };
 
+  const updateSectionField = (sectionKey, field, value) => {
+    setSectionsConfig((prev) => ({
+      ...prev,
+      [sectionKey]: {
+        ...prev[sectionKey],
+        [field]: value,
+      },
+    }));
+  };
+
+  const updateSectionCard = (sectionKey, idx, field, value) => {
+    setSectionsConfig((prev) => {
+      const nextCards = [...(prev[sectionKey]?.cards || [])];
+      nextCards[idx] = { ...nextCards[idx], [field]: value };
+      return {
+        ...prev,
+        [sectionKey]: {
+          ...prev[sectionKey],
+          cards: nextCards,
+        },
+      };
+    });
+  };
+
+  const handleSaveSections = async () => {
+    setSavingSections(true);
+    try {
+      await api.put('/admin/settings', { homepageSections: sectionsConfig });
+      showToast('Homepage editorial sections saved!');
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to save sections'), 'error');
+    } finally {
+      setSavingSections(false);
+    }
+  };
+
   return (
     <AdminLayout
       title="Homepage Products Manager"
-      subtitle="Select active products to feature on the Home Page and set their display order"
+      subtitle="Select active products, manage display order, and customize homepage sections"
     >
+      <div className="flex flex-wrap gap-2 mb-5">
+        <button
+          type="button"
+          onClick={() => setActiveTab('products')}
+          className={`px-4 py-2 rounded-full text-xs font-semibold border ${
+            activeTab === 'products'
+              ? 'bg-[#8B1E3F] text-white border-[#8B1E3F]'
+              : 'bg-white text-stone-700 border-stone-200'
+          }`}
+        >
+          Homepage Products
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('sections')}
+          className={`px-4 py-2 rounded-full text-xs font-semibold border ${
+            activeTab === 'sections'
+              ? 'bg-[#8B1E3F] text-white border-[#8B1E3F]'
+              : 'bg-white text-stone-700 border-stone-200'
+          }`}
+        >
+          Trending &amp; Care Sections
+        </button>
+      </div>
+
+      {activeTab === 'sections' ? (
+        <div className="space-y-6">
+          {['trendingLooks', 'littleLooks'].map((secKey) => {
+            const sec = sectionsConfig[secKey] || {};
+            return (
+              <div key={secKey} className="bg-white rounded-2xl border border-amber-200/80 p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3">
+                  <div>
+                    <h2 className="font-display text-lg font-bold text-[#8B1E3F]">
+                      {sec.title || secKey}
+                    </h2>
+                    <p className="text-xs text-stone-500">
+                      Customize heading, images, button text, links, and visibility
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-4">
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-stone-700">
+                      Order:
+                      <input
+                        type="number"
+                        value={sec.sortOrder ?? 1}
+                        onChange={(e) =>
+                          updateSectionField(secKey, 'sortOrder', Number(e.target.value))
+                        }
+                        className="w-16 px-2 py-1 border rounded-lg text-xs"
+                      />
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={sec.enabled !== false}
+                        onChange={(e) =>
+                          updateSectionField(secKey, 'enabled', e.target.checked)
+                        }
+                        className="rounded accent-[#8B1E3F]"
+                      />
+                      Enabled
+                    </label>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-600 mb-1">
+                      Section Heading
+                    </label>
+                    <input
+                      type="text"
+                      value={sec.title || ''}
+                      onChange={(e) => updateSectionField(secKey, 'title', e.target.value)}
+                      className="w-full px-3 py-2 text-sm border rounded-xl"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-600 mb-1">
+                      Subtitle
+                    </label>
+                    <input
+                      type="text"
+                      value={sec.subtitle || ''}
+                      onChange={(e) => updateSectionField(secKey, 'subtitle', e.target.value)}
+                      className="w-full px-3 py-2 text-sm border rounded-xl"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {(sec.cards || []).map((card, idx) => (
+                    <div
+                      key={card.id || idx}
+                      className="p-3.5 rounded-xl border border-stone-200 bg-[#FAF8F5] space-y-2"
+                    >
+                      <p className="text-xs font-bold text-[#8B1E3F]">Card {idx + 1}</p>
+                      <input
+                        type="text"
+                        value={card.title || ''}
+                        onChange={(e) => updateSectionCard(secKey, idx, 'title', e.target.value)}
+                        placeholder="Card Title"
+                        className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
+                      />
+                      <input
+                        type="text"
+                        value={card.description || ''}
+                        onChange={(e) =>
+                          updateSectionCard(secKey, idx, 'description', e.target.value)
+                        }
+                        placeholder="Description"
+                        className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
+                      />
+                      <input
+                        type="text"
+                        value={card.image || ''}
+                        onChange={(e) => updateSectionCard(secKey, idx, 'image', e.target.value)}
+                        placeholder="Image URL (/uploads/...)"
+                        className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
+                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={card.buttonText || ''}
+                          onChange={(e) =>
+                            updateSectionCard(secKey, idx, 'buttonText', e.target.value)
+                          }
+                          placeholder="Button Text"
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
+                        />
+                        <input
+                          type="text"
+                          value={card.link || ''}
+                          onChange={(e) => updateSectionCard(secKey, idx, 'link', e.target.value)}
+                          placeholder="Destination Link"
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              disabled={savingSections}
+              onClick={handleSaveSections}
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-sm font-semibold disabled:opacity-50"
+            >
+              <Save className="w-4 h-4" />
+              {savingSections ? 'Saving Sections...' : 'Save Homepage Sections'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-1 sm:w-72">
@@ -413,6 +623,8 @@ export default function AdminHomepageProductsPage() {
             </table>
           </div>
         </div>
+      )}
+        </>
       )}
     </AdminLayout>
   );

@@ -15,6 +15,10 @@ const storeSettingSchema = new mongoose.Schema(
       default: 'Handcrafted Kids Chaniya Choli • Free Pan-India Shipping above ₹1,499 • COD & WhatsApp Orders',
     },
     codEnabled: { type: Boolean, default: true },
+    homepageSections: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
   },
   { timestamps: true }
 );
