@@ -191,11 +191,11 @@ export default function HomePage() {
     setLoading(true);
     setFetchError('');
     api
-      .get('/products')
+      .get('/products', { params: { homepage: 'true' } })
       .then(({ data }) => {
         if (!active) return;
         const list = Array.isArray(data) ? data : data?.products || [];
-        setFeatured(list.slice(0, 12));
+        setFeatured(list);
       })
       .catch((err) => {
         if (!active) return;

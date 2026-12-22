@@ -6,6 +6,7 @@ const {
   deleteUploadedImage,
   createProduct,
   updateProduct,
+  updateHomepageProducts,
   deleteProduct,
 } = require('../controllers/productController');
 const { protect, adminOnly } = require('../middleware/authMiddleware');
@@ -14,6 +15,7 @@ const { upload } = require('../middleware/uploadMiddleware');
 const router = express.Router();
 
 router.get('/', getProducts);
+router.put('/homepage', protect, adminOnly, updateHomepageProducts);
 router.post('/upload', protect, adminOnly, upload.array('images', 10), uploadImages);
 router.delete('/upload', protect, adminOnly, deleteUploadedImage);
 router.get('/:id', getProductById);

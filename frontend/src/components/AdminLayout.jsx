@@ -1,5 +1,5 @@
 import { NavLink, Link } from 'react-router-dom';
-import { LayoutDashboard, Shirt, ClipboardList, ArrowLeft } from 'lucide-react';
+import { LayoutDashboard, Shirt, ClipboardList, ArrowLeft, Home } from 'lucide-react';
 
 export default function AdminLayout({ title, subtitle, children }) {
   const linkClass = ({ isActive }) =>
@@ -34,6 +34,10 @@ export default function AdminLayout({ title, subtitle, children }) {
           <NavLink to="/admin/products" className={linkClass}>
             <Shirt className="w-4 h-4" />
             Products
+          </NavLink>
+          <NavLink to="/admin/homepage-products" className={linkClass}>
+            <Home className="w-4 h-4" />
+            Homepage Products
           </NavLink>
           <NavLink to="/admin/orders" className={linkClass}>
             <ClipboardList className="w-4 h-4" />

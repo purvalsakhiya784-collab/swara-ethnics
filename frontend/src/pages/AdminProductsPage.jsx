@@ -123,6 +123,11 @@ export default function AdminProductsPage() {
                           <div>
                             <div className="flex flex-wrap items-center gap-1.5">
                               <p className="font-semibold text-stone-900">{prod.name}</p>
+                              {prod.showOnHomepage && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                  Homepage
+                                </span>
+                              )}
                               {prod.isNewArrival && (
                                 <span className="px-1.5 py-0.5 rounded bg-rose-100 text-[#8B1E3F] text-[10px] font-bold">
                                   New

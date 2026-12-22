@@ -80,6 +80,7 @@ const getProducts = async (req, res, next) => {
       maxPrice,
       inStock,
       featured,
+      homepage,
       search,
       sort = 'newest',
       includeInactive,
@@ -88,6 +89,15 @@ const getProducts = async (req, res, next) => {
     const filter = {};
     if (includeInactive !== 'true') {
       filter.isActive = true;
+      filter.$and = [
+        {
+          $or: [{ status: 'Active' }, { status: { $exists: false } }],
+        },
+      ];
+    }
+
+    if (homepage === 'true') {
+      filter.showOnHomepage = true;
     }
 
     if (category) {
@@ -106,22 +116,29 @@ const getProducts = async (req, res, next) => {
 
     if (search && search.trim()) {
       const regex = new RegExp(search.trim(), 'i');
-      filter.$or = [
-        { name: regex },
-        { title: regex },
-        { description: regex },
-        { category: regex },
-        { subcategory: regex },
-        { productType: regex },
-        { color: regex },
-        { fabric: regex },
-        { pattern: regex },
-        { workType: regex },
-        { occasion: regex },
-        { sku: regex },
-        { tags: regex },
-        { searchKeywords: regex },
-      ];
+      const searchCondition = {
+        $or: [
+          { name: regex },
+          { title: regex },
+          { description: regex },
+          { category: regex },
+          { subcategory: regex },
+          { productType: regex },
+          { color: regex },
+          { fabric: regex },
+          { pattern: regex },
+          { workType: regex },
+          { occasion: regex },
+          { sku: regex },
+          { tags: regex },
+          { searchKeywords: regex },
+        ],
+      };
+      if (filter.$and) {
+        filter.$and.push(searchCondition);
+      } else {
+        filter.$or = searchCondition.$or;
+      }
     }
 
     const ageList = ageGroup
@@ -151,7 +168,9 @@ const getProducts = async (req, res, next) => {
       filter.variants = { $elemMatch: elemMatch };
     }
 
-    let products = await Product.find(filter).sort({ createdAt: -1 }).lean();
+    const sortOption =
+      homepage === 'true' ? { homepageOrder: 1, createdAt: -1 } : { createdAt: -1 };
+    let products = await Product.find(filter).sort(sortOption).lean();
 
     if (sort === 'price_asc') {
       products.sort((a, b) => getMinPrice(a) - getMinPrice(b));
@@ -233,6 +252,8 @@ const createProduct = async (req, res, next) => {
       status,
       isFeatured,
       isNewArrival,
+      showOnHomepage,
+      homepageOrder,
       isActive,
       aiGenerated,
       aiApproved,
@@ -260,6 +281,15 @@ const createProduct = async (req, res, next) => {
       : isActive === false || isActive === 'false'
       ? 'Draft'
       : 'Active';
+
+    const resolvedIsActive =
+      isActive === undefined ? resolvedStatus !== 'Draft' : toBoolean(isActive, true);
+    const resolvedShowOnHomepage = toBoolean(showOnHomepage, false);
+
+    if (resolvedShowOnHomepage && (resolvedStatus !== 'Active' || !resolvedIsActive)) {
+      res.status(400);
+      return next(new Error('Only active products can be displayed on the homepage'));
+    }
 
     const product = await Product.create({
       name,
@@ -295,8 +325,10 @@ const createProduct = async (req, res, next) => {
       images,
       isFeatured: toBoolean(isFeatured, false),
       isNewArrival: toBoolean(isNewArrival, false),
-      isActive:
-        isActive === undefined ? resolvedStatus !== 'Draft' : toBoolean(isActive, true),
+      showOnHomepage: resolvedShowOnHomepage,
+      homepageOrder:
+        homepageOrder !== undefined && homepageOrder !== '' ? Number(homepageOrder) || 0 : 0,
+      isActive: resolvedIsActive,
       aiGenerated: toBoolean(aiGenerated, false),
       aiNeedsReview: parseStringList(req.body.aiNeedsReview),
       aiApproved: toBoolean(aiApproved, false),
@@ -338,6 +370,8 @@ const updateProduct = async (req, res, next) => {
       status,
       isFeatured,
       isNewArrival,
+      showOnHomepage,
+      homepageOrder,
       isActive,
       aiGenerated,
       aiApproved,
@@ -377,6 +411,21 @@ const updateProduct = async (req, res, next) => {
       if (status === undefined) {
         product.status = product.isActive ? 'Active' : 'Draft';
       }
+    } else if (status !== undefined) {
+      product.isActive = product.status !== 'Draft';
+    }
+    if (homepageOrder !== undefined && homepageOrder !== '') {
+      product.homepageOrder = Number(homepageOrder) || 0;
+    }
+    if (showOnHomepage !== undefined) {
+      const nextShow = toBoolean(showOnHomepage, false);
+      if (nextShow && (product.status !== 'Active' || !product.isActive)) {
+        res.status(400);
+        return next(new Error('Only active products can be displayed on the homepage'));
+      }
+      product.showOnHomepage = nextShow;
+    } else if (product.status !== 'Active' || !product.isActive) {
+      product.showOnHomepage = false;
     }
     if (aiGenerated !== undefined) product.aiGenerated = toBoolean(aiGenerated, false);
     if (req.body.aiNeedsReview !== undefined) {
@@ -441,6 +490,61 @@ const updateProduct = async (req, res, next) => {
   }
 };
 
+const updateHomepageProducts = async (req, res, next) => {
+  try {
+    const items = Array.isArray(req.body?.items) ? req.body.items : null;
+    if (!items || items.length === 0) {
+      res.status(400);
+      return next(new Error('items array is required'));
+    }
+
+    const ids = items
+      .map((item) => item?.productId)
+      .filter((id) => mongoose.Types.ObjectId.isValid(id));
+
+    const products = await Product.find({ _id: { $in: ids } });
+    const productMap = new Map(products.map((p) => [String(p._id), p]));
+
+    for (const item of items) {
+      const prod = productMap.get(String(item.productId));
+      if (!prod) continue;
+      const wantShow = Boolean(item.showOnHomepage);
+      if (wantShow && (prod.status !== 'Active' || !prod.isActive)) {
+        res.status(400);
+        return next(
+          new Error(`"${prod.name}" is not Active and cannot be displayed on the homepage`)
+        );
+      }
+    }
+
+    const ops = [];
+    for (const item of items) {
+      const prod = productMap.get(String(item.productId));
+      if (!prod) continue;
+      ops.push({
+        updateOne: {
+          filter: { _id: prod._id },
+          update: {
+            $set: {
+              showOnHomepage: Boolean(item.showOnHomepage),
+              homepageOrder: Number(item.homepageOrder) || 0,
+            },
+          },
+        },
+      });
+    }
+
+    if (ops.length > 0) {
+      await Product.bulkWrite(ops);
+    }
+
+    const updated = await Product.find({}).sort({ homepageOrder: 1, createdAt: -1 }).lean();
+    res.json({ products: updated });
+  } catch (err) {
+    next(err);
+  }
+};
+
 const deleteProduct = async (req, res, next) => {
   try {
     const product = await Product.findById(req.params.id);
@@ -469,5 +573,6 @@ module.exports = {
   deleteUploadedImage,
   createProduct,
   updateProduct,
+  updateHomepageProducts,
   deleteProduct,
 };

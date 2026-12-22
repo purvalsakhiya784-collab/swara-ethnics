@@ -17,6 +17,7 @@ import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 import AdminProductsPage from './pages/AdminProductsPage';
+import AdminHomepageProductsPage from './pages/AdminHomepageProductsPage';
 import AdminOrdersPage from './pages/AdminOrdersPage';
 
 export default function App() {
@@ -67,6 +68,14 @@ export default function App() {
                     element={
                       <ProtectedRoute adminOnly>
                         <AdminProductsPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/admin/homepage-products"
+                    element={
+                      <ProtectedRoute adminOnly>
+                        <AdminHomepageProductsPage />
                       </ProtectedRoute>
                     }
                   />

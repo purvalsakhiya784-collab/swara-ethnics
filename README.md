@@ -38,5 +38,5 @@ npm run dev
 ```
 
 ## Demo Accounts (after running `npm run seed`)
-- **Admin:** `admin@rangolikids.in` / `VIRAL@123`
+- **Admin:** `admin@rangolikids.in` / `admin123`
 - **Customer:** `priya@example.com` / `customer123`

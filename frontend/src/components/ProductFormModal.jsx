@@ -64,6 +64,7 @@ const buildInitialForm = (product) => {
       status: 'Active',
       isFeatured: false,
       isNewArrival: true,
+      showOnHomepage: false,
       variants: [EMPTY_VARIANT(1299, 1699)],
       imageUrlsText: '',
     };
@@ -95,6 +96,7 @@ const buildInitialForm = (product) => {
     status: product.status || (product.isActive === false ? 'Draft' : 'Active'),
     isFeatured: Boolean(product.isFeatured),
     isNewArrival: Boolean(product.isNewArrival),
+    showOnHomepage: Boolean(product.showOnHomepage),
     variants:
       product.variants?.length > 0
         ? product.variants.map((v) => ({ ...v }))
@@ -358,6 +360,10 @@ export default function ProductFormModal({
       fd.append('isActive', String(finalStatus !== 'Draft'));
       fd.append('isFeatured', String(form.isFeatured));
       fd.append('isNewArrival', String(form.isNewArrival));
+      fd.append(
+        'showOnHomepage',
+        String(finalStatus === 'Active' ? form.showOnHomepage : false)
+      );
       fd.append('variants', JSON.stringify(form.variants));
 
       const existingList = [];
@@ -898,7 +904,14 @@ export default function ProductFormModal({
                 </label>
                 <select
                   value={form.status}
-                  onChange={(e) => setForm({ ...form, status: e.target.value })}
+                  onChange={(e) => {
+                    const nextStatus = e.target.value;
+                    setForm((prev) => ({
+                      ...prev,
+                      status: nextStatus,
+                      showOnHomepage: nextStatus === 'Active' ? prev.showOnHomepage : false,
+                    }));
+                  }}
                   className="w-full px-3 py-2 text-sm border border-stone-300 rounded-xl bg-white"
                 >
                   <option value="Active">Active</option>
@@ -908,7 +921,7 @@ export default function ProductFormModal({
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-6 pt-1">
+            <div className="flex flex-wrap items-center gap-6 pt-1">
               <label className="inline-flex items-center gap-2 text-sm font-medium text-stone-700 cursor-pointer">
                 <input
                   type="checkbox"
@@ -927,6 +940,39 @@ export default function ProductFormModal({
                 />
                 New Arrival
               </label>
+              <div className="flex items-center gap-2.5">
+                <span className="text-sm font-medium text-stone-700">Show on Homepage:</span>
+                <div className="inline-flex rounded-lg border border-stone-300 overflow-hidden bg-white">
+                  <button
+                    type="button"
+                    disabled={form.status !== 'Active'}
+                    onClick={() => setForm({ ...form, showOnHomepage: true })}
+                    className={`px-3 py-1 text-xs font-semibold transition-colors ${
+                      form.showOnHomepage && form.status === 'Active'
+                        ? 'bg-[#8B1E3F] text-white'
+                        : 'text-stone-600 hover:bg-stone-50'
+                    } disabled:opacity-40 disabled:cursor-not-allowed`}
+                  >
+                    Yes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, showOnHomepage: false })}
+                    className={`px-3 py-1 text-xs font-semibold border-l border-stone-300 transition-colors ${
+                      !form.showOnHomepage || form.status !== 'Active'
+                        ? 'bg-stone-800 text-white'
+                        : 'text-stone-600 hover:bg-stone-50'
+                    }`}
+                  >
+                    No
+                  </button>
+                </div>
+                {form.status !== 'Active' && (
+                  <span className="text-[11px] text-amber-700">
+                    (Active status required)
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="space-y-2.5 pt-2 border-t border-stone-200">
