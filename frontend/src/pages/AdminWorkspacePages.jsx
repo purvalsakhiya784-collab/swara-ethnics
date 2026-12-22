@@ -99,37 +99,141 @@ export function AdminCategoriesPage() {
 export function AdminReviewsPage() {
   const { showToast } = useToast();
   const [reviews, setReviews] = useState([]);
+  const [statusFilter, setStatusFilter] = useState('all');
 
   useEffect(() => {
     api.get('/admin/reviews').then(({ data }) => setReviews(data.reviews || [])).catch(() => {});
   }, []);
 
+  const handleModerate = async (id, status) => {
+    try {
+      const { data } = await api.put(`/admin/reviews/${id}`, { status });
+      setReviews((p) => p.map((r) => (r._id === id ? { ...r, status: data.status } : r)));
+      showToast(`Review ${status}`);
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to update review'), 'error');
+    }
+  };
+
   const handleDelete = async (id) => {
+    if (!window.confirm('Delete this review permanently?')) return;
     await api.delete(`/admin/reviews/${id}`);
     setReviews((p) => p.filter((r) => r._id !== id));
     showToast('Review deleted', 'info');
   };
 
+  const filtered = reviews.filter((r) =>
+    statusFilter === 'all' ? true : (r.status || 'approved') === statusFilter
+  );
+
   return (
-    <AdminLayout title="Customer Reviews" subtitle="Moderate and manage verified customer reviews">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {reviews.map((r) => (
-          <div key={r._id} className="bg-white rounded-2xl border p-5 space-y-2">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="font-bold text-stone-900">{r.name} <span className="text-xs font-normal text-stone-500">({r.city})</span></p>
-                <p className="text-xs font-semibold text-[#8B1E3F]">{r.productName}</p>
-              </div>
-              <button type="button" onClick={() => handleDelete(r._id)} className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg">
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="flex items-center gap-0.5 text-[#D97706]">
-              {Array.from({ length: r.rating || 5 }).map((_, i) => <Star key={i} className="w-3.5 h-3.5 fill-[#D97706]" />)}
-            </div>
-            <p className="text-xs text-stone-600">{r.comment}</p>
-          </div>
+    <AdminLayout title="Customer Reviews" subtitle="Approve, reject, and moderate verified customer reviews">
+      <div className="flex flex-wrap gap-2 mb-5">
+        {['all', 'pending', 'approved', 'rejected'].map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => setStatusFilter(tab)}
+            className={`px-4 py-1.5 rounded-full text-xs font-semibold capitalize border ${
+              statusFilter === tab
+                ? 'bg-[#8B1E3F] text-white border-[#8B1E3F]'
+                : 'bg-white text-stone-700 border-stone-200'
+            }`}
+          >
+            {tab}
+          </button>
         ))}
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {filtered.length === 0 ? (
+          <div className="col-span-full bg-white rounded-2xl border p-10 text-center text-stone-400">
+            No reviews in this filter.
+          </div>
+        ) : (
+          filtered.map((r) => {
+            const st = r.status || 'approved';
+            return (
+              <div key={r._id} className="bg-white rounded-2xl border p-5 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-bold text-stone-900">{r.name}</p>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                          st === 'approved'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : st === 'rejected'
+                            ? 'bg-red-100 text-red-700'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {st}
+                      </span>
+                      {r.verifiedPurchase && (
+                        <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 text-[10px] font-bold">
+                          Verified Purchase
+                        </span>
+                      )}
+                    </div>
+                    {r.email && <p className="text-[11px] text-stone-400">{r.email}</p>}
+                    <p className="text-xs font-semibold text-[#8B1E3F] mt-0.5">{r.productName}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(r._id)}
+                    className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg"
+                    title="Delete Review"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-0.5 text-[#D97706]">
+                  {Array.from({ length: r.rating || 5 }).map((_, i) => (
+                    <Star key={i} className="w-3.5 h-3.5 fill-[#D97706]" />
+                  ))}
+                </div>
+                {r.title && <p className="text-xs font-bold text-stone-900">{r.title}</p>}
+                <p className="text-xs text-stone-600">{r.comment}</p>
+
+                {(r.images || []).length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {r.images.map((img, i) => (
+                      <img
+                        key={i}
+                        src={resolveImageUrl(img.url)}
+                        alt=""
+                        className="w-12 h-12 rounded-lg object-cover border"
+                      />
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-2 pt-2 border-t border-stone-100">
+                  {st !== 'approved' && (
+                    <button
+                      type="button"
+                      onClick={() => handleModerate(r._id, 'approved')}
+                      className="px-3 py-1 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                    >
+                      Approve
+                    </button>
+                  )}
+                  {st !== 'rejected' && (
+                    <button
+                      type="button"
+                      onClick={() => handleModerate(r._id, 'rejected')}
+                      className="px-3 py-1 rounded-full bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-semibold"
+                    >
+                      Reject
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
       </div>
     </AdminLayout>
   );

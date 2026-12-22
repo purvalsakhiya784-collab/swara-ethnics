@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Star, CheckCircle2, PenLine, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import api, { getErrorMessage } from '../utils/api';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
 const DEFAULT_PRODUCT_OPTIONS = [
@@ -20,7 +22,9 @@ const getInitials = (name = '') => {
 };
 
 export default function CustomerReviewsSection({ products = [] }) {
+  const { user, isAuthenticated } = useAuth();
   const { showToast } = useToast();
+  const navigate = useNavigate();
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [perSlide, setPerSlide] = useState(() =>
@@ -110,8 +114,13 @@ export default function CustomerReviewsSection({ products = [] }) {
   };
 
   const openModal = () => {
+    if (!isAuthenticated) {
+      showToast('Please sign in to write a review', 'info');
+      navigate('/login', { state: { from: '/' } });
+      return;
+    }
     setForm({
-      name: '',
+      name: user?.name || '',
       city: '',
       rating: 5,
       productName: productOptions[0] || '',
@@ -124,11 +133,16 @@ export default function CustomerReviewsSection({ products = [] }) {
     e.preventDefault();
     setSubmitting(true);
     try {
-      const { data } = await api.post('/reviews', form);
-      setReviews((prev) => [data, ...prev]);
-      setActiveSlide(0);
+      const { data } = await api.post('/reviews', {
+        ...form,
+        title: form.productName || 'Customer Review',
+      });
+      if (data?.review?.status === 'approved') {
+        setReviews((prev) => [data.review, ...prev]);
+        setActiveSlide(0);
+      }
       setModalOpen(false);
-      showToast('Thank you! Your review has been published.');
+      showToast(data?.message || 'Thank you! Your review has been submitted for approval.');
     } catch (err) {
       showToast(getErrorMessage(err, 'Could not submit review'), 'error');
     } finally {
@@ -331,11 +345,9 @@ export default function CustomerReviewsSection({ products = [] }) {
                   </label>
                   <input
                     type="text"
-                    required
-                    value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    placeholder="e.g. Priya Patel"
-                    className="w-full px-3.5 py-2 text-sm border border-stone-300 rounded-xl focus:border-[#8B1E3F] focus:outline-none"
+                    readOnly
+                    value={user?.name || form.name}
+                    className="w-full px-3.5 py-2 text-sm bg-stone-100 border border-stone-200 rounded-xl text-stone-700 cursor-not-allowed"
                   />
                 </div>
                 <div>

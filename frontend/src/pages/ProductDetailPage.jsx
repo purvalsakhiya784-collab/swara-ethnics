@@ -20,6 +20,7 @@ import { useWishlist } from '../context/WishlistContext';
 import { useToast } from '../context/ToastContext';
 import SizeChartModal from '../components/SizeChartModal';
 import ShoppableReelCard from '../components/ShoppableReelCard';
+import ProductReviewsSection from '../components/ProductReviewsSection';
 import {
   formatINR,
   getDiscountPercent,
@@ -110,9 +111,12 @@ export default function ProductDetailPage() {
             <div className="h-8 bg-white rounded-xl w-3/4 animate-pulse" />
             <div className="h-6 bg-white rounded-xl w-1/3 animate-pulse" />
             <div className="h-32 bg-white rounded-xl animate-pulse" />
-          </div>
-        </div>
-      </div>
+            <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
+          <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
+        <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
     );
   }
 
@@ -129,7 +133,8 @@ export default function ProductDetailPage() {
           <ArrowLeft className="w-4 h-4" />
           Back to Shop
         </Link>
-      </div>
+        <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
     );
   }
 
@@ -219,13 +224,16 @@ export default function ProductDetailPage() {
                           : 'scale-100'
                       }`}
                     />
-                  </div>
+                    <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
                 ))}
-              </div>
+                <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
             ) : (
               <div className="w-full h-full flex items-center justify-center text-stone-400">
                 No Image Available
-              </div>
+                <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
             )}
 
             {images.length > 1 && (
@@ -272,7 +280,8 @@ export default function ProductDetailPage() {
                       }`}
                     />
                   ))}
-                </div>
+                  <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
               </>
             )}
 
@@ -280,7 +289,8 @@ export default function ProductDetailPage() {
               <ZoomIn className="w-3.5 h-3.5 text-[#8B1E3F]" />
               {zoomed ? 'Click to reset' : 'Click to zoom'}
             </span>
-          </div>
+            <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
 
           {images.length > 1 && (
             <div className="flex gap-3 overflow-x-auto pb-1">
@@ -304,9 +314,11 @@ export default function ProductDetailPage() {
                   />
                 </button>
               ))}
-            </div>
+              <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
           )}
-        </div>
+          <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
 
         <div className="lg:col-span-6 space-y-6">
           <div>
@@ -320,14 +332,16 @@ export default function ProductDetailPage() {
                   Festive Bestseller
                 </span>
               )}
-            </div>
+              <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
             <h1 className="font-display text-3xl sm:text-4xl font-bold text-stone-900">
               {product.name}
             </h1>
             <p className="mt-3 text-sm sm:text-base text-stone-600 leading-relaxed">
               {product.description}
             </p>
-          </div>
+            <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
 
           {selectedVariant && (
             <div className="p-4 rounded-2xl bg-white border border-amber-200/80 flex flex-wrap items-baseline justify-between gap-3">
@@ -345,7 +359,8 @@ export default function ProductDetailPage() {
                     </span>
                   </>
                 )}
-              </div>
+                <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
 
               <span
                 className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
@@ -362,7 +377,8 @@ export default function ProductDetailPage() {
                   ? `Hurry! Only ${selectedVariant.stock} left`
                   : `In Stock (${selectedVariant.stock} available)`}
               </span>
-            </div>
+              <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
           )}
 
           <div>
@@ -378,7 +394,8 @@ export default function ProductDetailPage() {
                 <Ruler className="w-4 h-4" />
                 View Size Chart (Inches)
               </button>
-            </div>
+              <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
 
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
               {(product.variants || []).map((v) => {
@@ -403,19 +420,23 @@ export default function ProductDetailPage() {
                         {v.ageGroup}
                       </span>
                       {isSelected && <Check className="w-3.5 h-3.5 text-amber-300" />}
-                    </div>
+                      <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
                     <div
                       className={`text-[11px] mt-0.5 ${
                         isSelected ? 'text-amber-100' : 'text-stone-500'
                       }`}
                     >
                       {v.lengthInches ? `Len: ${v.lengthInches}"` : formatINR(v.price)}
-                    </div>
+                      <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
                   </button>
                 );
               })}
-            </div>
-          </div>
+              <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
+            <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
 
           {selectedVariant && selectedVariant.stock > 0 && (
             <div className="flex items-center gap-4">
@@ -440,8 +461,10 @@ export default function ProductDetailPage() {
                 >
                   <Plus className="w-4 h-4" />
                 </button>
-              </div>
-            </div>
+                <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
+              <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
           )}
 
           <div className="flex flex-col sm:flex-row gap-3 pt-1">
@@ -464,7 +487,8 @@ export default function ProductDetailPage() {
               <MessageCircle className="w-4 h-4" />
               Order / Inquire on WhatsApp
             </a>
-          </div>
+            <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
 
           <button
             type="button"
@@ -496,25 +520,32 @@ export default function ProductDetailPage() {
               <div>
                 <dt className="text-xs text-stone-500">Fabric</dt>
                 <dd className="font-semibold text-stone-800">{product.fabric || 'Pure Cotton'}</dd>
-              </div>
+                <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
               <div>
                 <dt className="text-xs text-stone-500">Work Type</dt>
                 <dd className="font-semibold text-stone-800">{product.workType || 'Traditional'}</dd>
-              </div>
+                <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
               <div>
                 <dt className="text-xs text-stone-500">Primary Color</dt>
                 <dd className="font-semibold text-stone-800">{product.color}</dd>
-              </div>
+                <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
               <div>
                 <dt className="text-xs text-stone-500">Wash Care</dt>
                 <dd className="font-semibold text-stone-800">
                   {product.washCare || 'Gentle Hand Wash'}
                 </dd>
-              </div>
+                <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
             </dl>
-          </div>
-        </div>
-      </div>
+            <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
+          <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
+        <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
 
       <SizeChartModal
         isOpen={sizeChartOpen}
@@ -532,21 +563,25 @@ export default function ProductDetailPage() {
               <h2 className="font-display text-2xl font-bold text-[#8B1E3F] mt-1">
                 See It in Motion
               </h2>
-            </div>
+              <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
             <Link
               to="/reels"
               className="text-sm font-semibold text-[#8B1E3F] hover:underline"
             >
               View All Reels
             </Link>
-          </div>
+            <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
             {productReels.map((reel) => (
               <ShoppableReelCard key={reel._id} reel={reel} />
             ))}
-          </div>
+            <ProductReviewsSection productId={product._id} productName={product.name} />
+    </div>
         </section>
       )}
+      <ProductReviewsSection productId={product._id} productName={product.name} />
     </div>
   );
 }

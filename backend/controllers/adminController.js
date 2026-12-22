@@ -609,7 +609,14 @@ const getReviewsAdmin = async (req, res, next) => {
 
 const updateReviewAdmin = async (req, res, next) => {
   try {
-    const review = await Review.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const updates = {};
+    if (['pending', 'approved', 'rejected'].includes(req.body?.status)) {
+      updates.status = req.body.status;
+    }
+    if (req.body?.verified !== undefined) {
+      updates.verified = Boolean(req.body.verified);
+    }
+    const review = await Review.findByIdAndUpdate(req.params.id, updates, { new: true });
     if (!review) {
       res.status(404);
       return next(new Error('Review not found'));
