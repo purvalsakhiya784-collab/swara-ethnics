@@ -29,14 +29,21 @@ export function AuthProvider({ children }) {
     if (!user?.token) return null;
     try {
       const { data } = await api.get('/auth/profile');
+      if (!data || typeof data !== 'object' || !data._id) {
+        return user;
+      }
       const updated = { ...data, token: user.token };
       persistUser(updated);
       return updated;
-    } catch {
-      persistUser(null);
-      return null;
+    } catch (err) {
+      const status = err?.response?.status;
+      if (status === 401 || status === 403) {
+        persistUser(null);
+        return null;
+      }
+      return user;
     }
-  }, [user?.token, persistUser]);
+  }, [user, persistUser]);
 
   useEffect(() => {
     if (user?.token) {

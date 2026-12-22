@@ -54,7 +54,12 @@ export default function ProductDetailPage() {
     Promise.all([api.get(`/products/${id}`), api.get('/orders/config').catch(() => null)])
       .then(([prodRes, cfgRes]) => {
         if (!active) return;
-        const p = prodRes.data;
+        const p = prodRes?.data;
+        if (!p || typeof p !== 'object' || !p._id) {
+          setError('Product not found');
+          setProduct(null);
+          return;
+        }
         setProduct(p);
         const firstInStock =
           (p.variants || []).find((v) => v.stock > 0) || p.variants?.[0] || null;

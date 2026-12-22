@@ -186,6 +186,8 @@ export default function HomePage() {
     touchStartX.current = null;
   };
 
+  const [retryCount, setRetryCount] = useState(0);
+
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -208,7 +210,7 @@ export default function HomePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [retryCount]);
 
   return (
     <div>
@@ -428,8 +430,15 @@ export default function HomePage() {
             ))}
           </div>
         ) : fetchError ? (
-          <div className="bg-white rounded-2xl p-10 text-center border border-red-200">
+          <div className="bg-white rounded-2xl p-10 text-center border border-red-200 space-y-3">
             <p className="text-red-600 text-sm font-medium">{fetchError}</p>
+            <button
+              type="button"
+              onClick={() => setRetryCount((c) => c + 1)}
+              className="px-5 py-2 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-xs font-semibold transition-colors"
+            >
+              Retry
+            </button>
           </div>
         ) : featured.length === 0 ? (
           <div className="bg-white rounded-2xl p-10 text-center border border-stone-200">

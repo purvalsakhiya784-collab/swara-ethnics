@@ -1,4 +1,5 @@
-import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import ErrorBoundary from './components/ErrorBoundary';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { WishlistProvider } from './context/WishlistContext';
@@ -42,6 +43,7 @@ function AppShell() {
     <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
       {!isAdminRoute && <Navbar />}
       <main className="flex-1">
+        <ErrorBoundary key={location.pathname}>
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/shop" element={<ShopPage />} />
@@ -196,7 +198,9 @@ function AppShell() {
               </ProtectedRoute>
             }
           />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </ErrorBoundary>
       </main>
       {!isAdminRoute && <Footer />}
       {!isAdminRoute && <DelayedLoginModal />}
