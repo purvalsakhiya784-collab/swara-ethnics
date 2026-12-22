@@ -229,7 +229,7 @@ export default function HomePage() {
     Promise.all([
       api.get('/reels', { params: { limit: 8 } }).catch(() => null),
       api.get('/orders/config').catch(() => null),
-      api.get('/products/categories').catch(() => null),
+      api.get('/products/categories', { params: { onlyWithProducts: 'true' } }).catch(() => null),
     ])
       .then(([reelsRes, cfgRes, catsRes]) => {
         if (!active) return;
@@ -426,50 +426,64 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <div className="mb-6">
-          <p className="text-xs font-bold uppercase tracking-widest text-[#D97706]">
-            Curated Ethnic Styles
-          </p>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold text-stone-900 mt-1">
-            Shop by Occasion & Craft
-          </h2>
-        </div>
+      {dynamicCategories.length > 0 && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          <div className="mb-6">
+            <p className="text-xs font-bold uppercase tracking-widest text-[#D97706]">
+              Curated Ethnic Styles
+            </p>
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-stone-900 mt-1">
+              Shop by Occasion &amp; Craft
+            </h2>
+          </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          {(dynamicCategories.length > 0
-            ? dynamicCategories.map((cat, idx) => ({
-                name: cat.name,
-                tagline: cat.description || 'Handcrafted girls festive ethnic wear',
-                image: cat.image || '',
-                bg: OCCASION_CARDS[idx % OCCASION_CARDS.length].bg,
-              }))
-            : OCCASION_CARDS
-          ).map((cat) => (
-            <Link
-              key={cat.name}
-              to={`/shop?category=${encodeURIComponent(cat.name)}`}
-              className={`relative overflow-hidden rounded-2xl p-5 bg-gradient-to-br ${cat.bg} text-white shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col justify-between min-h-[140px]`}
-            >
-              {cat.image && (
-                <img
-                  src={resolveImageUrl(cat.image)}
-                  alt={cat.name}
-                  loading="lazy"
-                  className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
-                />
-              )}
-              <div className="relative z-10">
-                <h3 className="font-display text-lg font-bold text-amber-100">{cat.name}</h3>
-                <p className="text-xs text-white/85 mt-1.5 leading-relaxed">{cat.tagline}</p>
-              </div>
-              <span className="relative z-10 inline-flex items-center gap-1 text-xs font-semibold text-amber-300 mt-4">
-                Explore <ArrowRight className="w-3.5 h-3.5" />
-              </span>
-            </Link>
-          ))}
-        </div>
-      </section>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            {(() => {
+              const occAndCraft = dynamicCategories.filter(
+                (c) => c.type === 'occasion' || c.type === 'craft'
+              );
+              const list = occAndCraft.length > 0 ? occAndCraft : dynamicCategories;
+              return list.map((cat, idx) => {
+                const bg = OCCASION_CARDS[idx % OCCASION_CARDS.length].bg;
+                const toUrl =
+                  cat.type === 'occasion'
+                    ? `/shop?occasion=${encodeURIComponent(cat.name)}`
+                    : cat.type === 'craft'
+                    ? `/shop?craft=${encodeURIComponent(cat.name)}`
+                    : `/shop?category=${encodeURIComponent(cat.name)}`;
+                return (
+                  <Link
+                    key={cat._id || cat.name}
+                    to={toUrl}
+                    className={`relative overflow-hidden rounded-2xl p-5 bg-gradient-to-br ${bg} text-white shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all flex flex-col justify-between min-h-[150px]`}
+                  >
+                    {cat.image && (
+                      <img
+                        src={resolveImageUrl(cat.image)}
+                        alt={cat.name}
+                        loading="lazy"
+                        className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
+                      />
+                    )}
+                    <div className="relative z-10">
+                      <span className="inline-block px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-bold text-amber-200 mb-2">
+                        {cat.productCount} {cat.productCount === 1 ? 'Outfit' : 'Outfits'}
+                      </span>
+                      <h3 className="font-display text-lg font-bold text-amber-100">{cat.name}</h3>
+                      <p className="text-xs text-white/85 mt-1 leading-relaxed line-clamp-2">
+                        {cat.description || 'Handcrafted girls festive ethnic wear'}
+                      </p>
+                    </div>
+                    <span className="relative z-10 inline-flex items-center gap-1 text-xs font-semibold text-amber-300 mt-4">
+                      Explore <ArrowRight className="w-3.5 h-3.5" />
+                    </span>
+                  </Link>
+                );
+              });
+            })()}
+          </div>
+        </section>
+      )}
 
       {/* NEW — Trending Festive Looks (Immediately BEFORE Featured Festive Collection) */}
       {sectionsConfig.trendingLooks?.enabled !== false && (

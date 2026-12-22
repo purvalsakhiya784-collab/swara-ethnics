@@ -354,11 +354,32 @@ export default function ProductFormModal({
       fd.append('description', form.description.trim());
       fd.append('category', form.category.trim() || 'Kids Ethnic Wear');
       const matchedCat = dynamicCategories.find(
-        (c) => c.name.toLowerCase() === form.category.trim().toLowerCase()
+        (c) =>
+          (c.type === 'category' || !c.type) &&
+          c.name.toLowerCase() === form.category.trim().toLowerCase()
       );
       if (matchedCat?._id) {
         fd.append('categoryId', matchedCat._id);
       }
+      const occTokens = form.occasion
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+      const matchedOccIds = dynamicCategories
+        .filter((c) => c.type === 'occasion' && occTokens.includes(c.name.toLowerCase()))
+        .map((c) => c._id);
+      fd.append('occasionIds', JSON.stringify(matchedOccIds));
+
+      const craftTokens = [
+        ...form.workType.split(','),
+        ...form.fabric.split(','),
+      ]
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
+      const matchedCraftIds = dynamicCategories
+        .filter((c) => c.type === 'craft' && craftTokens.includes(c.name.toLowerCase()))
+        .map((c) => c._id);
+      fd.append('craftIds', JSON.stringify(matchedCraftIds));
       fd.append('subcategory', form.subcategory.trim());
       fd.append('productType', form.productType.trim());
       fd.append('fabric', form.fabric.trim());
@@ -677,7 +698,9 @@ export default function ProductFormModal({
                 <datalist id="swara-categories">
                   {Array.from(
                     new Set([
-                      ...dynamicCategories.map((c) => c.name),
+                      ...dynamicCategories
+                        .filter((c) => !c.type || c.type === 'category')
+                        .map((c) => c.name),
                       ...SUGGESTED_CATEGORIES,
                     ])
                   ).map((c) => (
@@ -778,6 +801,40 @@ export default function ProductFormModal({
                   placeholder="Wedding, Festive, Party Wear, Casual"
                   className="w-full px-3 py-2 text-sm border border-stone-300 rounded-xl focus:border-[#8B1E3F] focus:outline-none"
                 />
+                {dynamicCategories.some((c) => c.type === 'occasion') && (
+                  <div className="flex flex-wrap gap-1.5 mt-1.5">
+                    {dynamicCategories
+                      .filter((c) => c.type === 'occasion')
+                      .map((occ) => {
+                        const tokens = form.occasion
+                          .split(',')
+                          .map((s) => s.trim())
+                          .filter(Boolean);
+                        const selected = tokens.some(
+                          (t) => t.toLowerCase() === occ.name.toLowerCase()
+                        );
+                        return (
+                          <button
+                            key={occ._id}
+                            type="button"
+                            onClick={() => {
+                              const next = selected
+                                ? tokens.filter((t) => t.toLowerCase() !== occ.name.toLowerCase())
+                                : [...tokens, occ.name];
+                              setForm({ ...form, occasion: next.join(', ') });
+                            }}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors ${
+                              selected
+                                ? 'bg-[#8B1E3F] text-white border-[#8B1E3F]'
+                                : 'bg-amber-50/70 text-stone-700 border-amber-200 hover:border-[#8B1E3F]'
+                            }`}
+                          >
+                            {occ.name}
+                          </button>
+                        );
+                      })}
+                  </div>
+                )}
               </div>
 
               <div>

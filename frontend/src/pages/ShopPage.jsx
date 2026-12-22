@@ -24,6 +24,7 @@ export default function ShopPage() {
   const selectedColor = searchParams.get('color') || '';
   const selectedStyle = searchParams.get('style') || '';
   const selectedOccasion = searchParams.get('occasion') || '';
+  const selectedCraft = searchParams.get('craft') || '';
   const featuredOnly = searchParams.get('featured') === 'true';
   const newArrivalOnly = searchParams.get('newArrival') === 'true';
   const onSaleOnly = searchParams.get('onSale') === 'true';
@@ -77,6 +78,7 @@ export default function ShopPage() {
     if (selectedColor) params.color = selectedColor;
     if (selectedStyle) params.style = selectedStyle;
     if (selectedOccasion) params.occasion = selectedOccasion;
+    if (selectedCraft) params.craft = selectedCraft;
     if (featuredOnly) params.featured = 'true';
     if (newArrivalOnly) params.newArrival = 'true';
     if (onSaleOnly) params.onSale = 'true';
@@ -110,6 +112,7 @@ export default function ShopPage() {
     selectedColor,
     selectedStyle,
     selectedOccasion,
+    selectedCraft,
     featuredOnly,
     newArrivalOnly,
     onSaleOnly,

@@ -13,6 +13,7 @@ const {
   getCategoriesAdmin,
   createCategoryAdmin,
   updateCategoryAdmin,
+  reassignCategoryProductsAdmin,
   deleteCategoryAdmin,
   getReviewsAdmin,
   updateReviewAdmin,
@@ -50,6 +51,7 @@ router.post('/inventory/adjust', adjustInventoryAdmin);
 router.get('/categories', getCategoriesAdmin);
 router.post('/categories', upload.single('image'), createCategoryAdmin);
 router.put('/categories/:id', upload.single('image'), updateCategoryAdmin);
+router.post('/categories/:id/reassign', reassignCategoryProductsAdmin);
 router.delete('/categories/:id', deleteCategoryAdmin);
 
 router.get('/reviews', getReviewsAdmin);

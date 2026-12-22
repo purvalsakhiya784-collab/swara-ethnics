@@ -9,6 +9,10 @@ const InventoryLog = require('../models/InventoryLog');
 const Category = require('../models/Category');
 const Reel = require('../models/Reel');
 const StoreSetting = require('../models/StoreSetting');
+const {
+  productMatchesCategory,
+  syncCategoriesFromProductsIfEmpty,
+} = require('../utils/categoryHelpers');
 const { uploadReelFile, deleteProductImage, uploadProductImages } = require('../middleware/uploadMiddleware');
 
 const EXCLUDED_REVENUE_STATUSES = ['Cancelled', 'Returned', 'Refunded'];
@@ -542,23 +546,13 @@ const adjustInventoryAdmin = async (req, res, next) => {
 // Categories
 const getCategoriesAdmin = async (req, res, next) => {
   try {
-    const count = await Category.countDocuments();
-    if (count === 0) {
-      const defaults = [
-        { name: 'Navratri Special', description: 'Vibrant Garba flares with traditional Kutchi motifs', sortOrder: 1 },
-        { name: 'Wedding & Festive', description: 'Rich zari borders & festive celebratory drapes', sortOrder: 2 },
-        { name: 'Mirror Work', description: 'Authentic shisha sparkle handcrafted for dance nights', sortOrder: 3 },
-        { name: 'Cotton Daily', description: 'Breathable mulmul & handblock prints for comfort', sortOrder: 4 },
-        { name: 'Designer Silk', description: 'Heirloom Banarasi & art silk boutique ensembles', sortOrder: 5 },
-      ];
-      await Category.insertMany(
-        defaults.map((d) => ({ ...d, isActive: true })),
-        { ordered: false }
-      ).catch(() => {});
-    }
+    await syncCategoriesFromProductsIfEmpty();
 
-    const { search, status } = req.query;
+    const { search, status, type } = req.query;
     const filter = {};
+    if (type && ['category', 'occasion', 'craft'].includes(type)) {
+      filter.type = type;
+    }
     if (status === 'active') filter.isActive = true;
     if (status === 'inactive') filter.isActive = false;
     if (search && search.trim()) {
@@ -571,17 +565,15 @@ const getCategoriesAdmin = async (req, res, next) => {
         .populate('parentCategory', 'name slug')
         .sort({ sortOrder: 1, name: 1 })
         .lean(),
-      Product.find().select('category categoryId').lean(),
+      Product.find()
+        .select('category categoryId occasion occasionIds workType fabric craftIds')
+        .lean(),
     ]);
 
-    const enriched = categories.map((cat) => {
-      const productCount = products.filter(
-        (p) =>
-          (p.categoryId && String(p.categoryId) === String(cat._id)) ||
-          (p.category && p.category.toLowerCase() === cat.name.toLowerCase())
-      ).length;
-      return { ...cat, productCount };
-    });
+    const enriched = categories.map((cat) => ({
+      ...cat,
+      productCount: products.filter((p) => productMatchesCategory(p, cat)).length,
+    }));
 
     res.json({ categories: enriched });
   } catch (err) {
@@ -591,16 +583,19 @@ const getCategoriesAdmin = async (req, res, next) => {
 
 const createCategoryAdmin = async (req, res, next) => {
   try {
-    const { name, slug, description, image, parentCategory, sortOrder, isActive } = req.body;
+    const { name, slug, type, description, image, parentCategory, sortOrder, isActive } =
+      req.body;
     if (!name || !String(name).trim()) {
       res.status(400);
       return next(new Error('Category name is required'));
     }
 
+    const resolvedType = ['category', 'occasion', 'craft'].includes(type) ? type : 'category';
     const normalizedName = String(name).trim();
     const normalizedSlug = Category.normalizeSlug(slug || normalizedName);
 
     const existing = await Category.findOne({
+      type: resolvedType,
       $or: [
         { name: new RegExp(`^${normalizedName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
         { slug: normalizedSlug },
@@ -608,7 +603,7 @@ const createCategoryAdmin = async (req, res, next) => {
     }).lean();
     if (existing) {
       res.status(400);
-      return next(new Error('A category with this name or slug already exists'));
+      return next(new Error(`A ${resolvedType} with this name or slug already exists`));
     }
 
     let finalImage = String(image || '').trim();
@@ -624,6 +619,7 @@ const createCategoryAdmin = async (req, res, next) => {
     const cat = await Category.create({
       name: normalizedName,
       slug: normalizedSlug,
+      type: resolvedType,
       description: String(description || '').trim(),
       image: finalImage,
       imagePublicId,
@@ -651,9 +647,11 @@ const updateCategoryAdmin = async (req, res, next) => {
 
     const oldName = cat.name;
     const oldImagePublicId = cat.imagePublicId || '';
-    const { name, slug, description, image, parentCategory, sortOrder, isActive, removeImage } =
+    const { name, slug, type, description, image, parentCategory, sortOrder, isActive, removeImage } =
       req.body;
 
+    const nextType =
+      type && ['category', 'occasion', 'craft'].includes(type) ? type : cat.type || 'category';
     const nextName = name !== undefined ? String(name).trim() : cat.name;
     if (!nextName) {
       res.status(400);
@@ -664,6 +662,7 @@ const updateCategoryAdmin = async (req, res, next) => {
 
     const duplicate = await Category.findOne({
       _id: { $ne: cat._id },
+      type: nextType,
       $or: [
         { name: new RegExp(`^${nextName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
         { slug: nextSlug },
@@ -671,11 +670,12 @@ const updateCategoryAdmin = async (req, res, next) => {
     }).lean();
     if (duplicate) {
       res.status(400);
-      return next(new Error('Another category with this name or slug already exists'));
+      return next(new Error(`Another ${nextType} with this name or slug already exists`));
     }
 
     cat.name = nextName;
     cat.slug = nextSlug;
+    cat.type = nextType;
     if (description !== undefined) cat.description = String(description).trim();
     if (sortOrder !== undefined) cat.sortOrder = Number(sortOrder) || 0;
     if (isActive !== undefined) {
@@ -712,7 +712,7 @@ const updateCategoryAdmin = async (req, res, next) => {
       await deleteProductImage(oldImagePublicId).catch(() => {});
     }
 
-    if (oldName !== cat.name) {
+    if (oldName !== cat.name && cat.type === 'category') {
       await Product.updateMany(
         { $or: [{ categoryId: cat._id }, { category: oldName }] },
         { $set: { category: cat.name, categoryId: cat._id } }
@@ -720,6 +720,75 @@ const updateCategoryAdmin = async (req, res, next) => {
     }
 
     res.json(cat);
+  } catch (err) {
+    next(err);
+  }
+};
+
+const reassignCategoryProductsAdmin = async (req, res, next) => {
+  try {
+    const sourceCat = await Category.findById(req.params.id);
+    if (!sourceCat) {
+      res.status(404);
+      return next(new Error('Source category not found'));
+    }
+
+    const { targetCategoryId } = req.body;
+    if (!mongoose.Types.ObjectId.isValid(targetCategoryId) || String(targetCategoryId) === String(sourceCat._id)) {
+      res.status(400);
+      return next(new Error('Please select a different target category'));
+    }
+
+    const targetCat = await Category.findById(targetCategoryId);
+    if (!targetCat) {
+      res.status(404);
+      return next(new Error('Target category not found'));
+    }
+
+    const allProducts = await Product.find();
+    let updatedCount = 0;
+
+    for (const p of allProducts) {
+      if (!productMatchesCategory(p, sourceCat)) continue;
+      if (sourceCat.type === 'occasion') {
+        p.occasionIds = Array.from(
+          new Set([
+            ...(p.occasionIds || []).filter((id) => String(id) !== String(sourceCat._id)),
+            targetCat._id,
+          ])
+        );
+        const tokens = String(p.occasion || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => s && s.toLowerCase() !== sourceCat.name.toLowerCase());
+        if (!tokens.some((t) => t.toLowerCase() === targetCat.name.toLowerCase())) {
+          tokens.push(targetCat.name);
+        }
+        p.occasion = tokens.join(', ');
+      } else if (sourceCat.type === 'craft') {
+        p.craftIds = Array.from(
+          new Set([
+            ...(p.craftIds || []).filter((id) => String(id) !== String(sourceCat._id)),
+            targetCat._id,
+          ])
+        );
+        const tokens = String(p.workType || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => s && s.toLowerCase() !== sourceCat.name.toLowerCase());
+        if (!tokens.some((t) => t.toLowerCase() === targetCat.name.toLowerCase())) {
+          tokens.push(targetCat.name);
+        }
+        p.workType = tokens.join(', ');
+      } else {
+        p.category = targetCat.name;
+        p.categoryId = targetCat._id;
+      }
+      await p.save();
+      updatedCount += 1;
+    }
+
+    res.json({ message: `Reassigned ${updatedCount} product(s) to "${targetCat.name}"`, updatedCount });
   } catch (err) {
     next(err);
   }
@@ -733,14 +802,16 @@ const deleteCategoryAdmin = async (req, res, next) => {
       return next(new Error('Category not found'));
     }
 
-    const assignedProducts = await Product.countDocuments({
-      $or: [{ categoryId: cat._id }, { category: cat.name }],
-    });
+    const allProducts = await Product.find()
+      .select('category categoryId occasion occasionIds workType fabric craftIds')
+      .lean();
+    const assignedProducts = allProducts.filter((p) => productMatchesCategory(p, cat)).length;
+
     if (assignedProducts > 0) {
       res.status(400);
       return next(
         new Error(
-          `Cannot delete "${cat.name}" because ${assignedProducts} product(s) are assigned to it. Reassign those products to another category first.`
+          `Cannot delete "${cat.name}" because ${assignedProducts} product(s) are assigned to it. Reassign those products first.`
         )
       );
     }
@@ -1095,6 +1166,7 @@ module.exports = {
   getCategoriesAdmin,
   createCategoryAdmin,
   updateCategoryAdmin,
+  reassignCategoryProductsAdmin,
   deleteCategoryAdmin,
   getReviewsAdmin,
   updateReviewAdmin,

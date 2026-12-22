@@ -1,6 +1,10 @@
 const mongoose = require('mongoose');
 const Product = require('../models/Product');
 const Category = require('../models/Category');
+const {
+  productMatchesCategory,
+  syncCategoriesFromProductsIfEmpty,
+} = require('../utils/categoryHelpers');
 const { uploadProductImages, deleteProductImage } = require('../middleware/uploadMiddleware');
 
 const AGE_GROUP_ALIASES = {
@@ -102,6 +106,7 @@ const getProducts = async (req, res, next) => {
       onSale,
       style,
       occasion,
+      craft,
       homepage,
       search,
       sort = 'newest',
@@ -201,6 +206,25 @@ const getProducts = async (req, res, next) => {
       }
     }
 
+    if (craft && craft.trim()) {
+      const craftRegex = buildTextTermRegex(craft.trim());
+      const craftCondition = {
+        $or: [
+          { category: craftRegex },
+          { workType: craftRegex },
+          { fabric: craftRegex },
+          { tags: craftRegex },
+          { searchKeywords: craftRegex },
+          { name: craftRegex },
+        ],
+      };
+      if (filter.$and) {
+        filter.$and.push(craftCondition);
+      } else {
+        filter.$and = [craftCondition];
+      }
+    }
+
     if (search && search.trim()) {
       const regex = new RegExp(search.trim(), 'i');
       const searchCondition = {
@@ -284,27 +308,37 @@ const getProducts = async (req, res, next) => {
 
 const getPublicCategories = async (req, res, next) => {
   try {
-    const count = await Category.countDocuments();
-    if (count === 0) {
-      const defaults = [
-        { name: 'Navratri Special', description: 'Vibrant Garba flares with traditional Kutchi motifs', sortOrder: 1 },
-        { name: 'Wedding & Festive', description: 'Rich zari borders & festive celebratory drapes', sortOrder: 2 },
-        { name: 'Mirror Work', description: 'Authentic shisha sparkle handcrafted for dance nights', sortOrder: 3 },
-        { name: 'Cotton Daily', description: 'Breathable mulmul & handblock prints for comfort', sortOrder: 4 },
-        { name: 'Designer Silk', description: 'Heirloom Banarasi & art silk boutique ensembles', sortOrder: 5 },
-      ];
-      await Category.insertMany(
-        defaults.map((d) => ({ ...d, isActive: true })),
-        { ordered: false }
-      ).catch(() => {});
+    await syncCategoriesFromProductsIfEmpty();
+
+    const { type, onlyWithProducts } = req.query;
+    const filter = { isActive: true };
+    if (type && ['category', 'occasion', 'craft'].includes(type)) {
+      filter.type = type;
     }
 
-    const categories = await Category.find({ isActive: true })
-      .populate('parentCategory', 'name slug')
-      .sort({ sortOrder: 1, name: 1 })
-      .lean();
+    const [categories, activeProducts] = await Promise.all([
+      Category.find(filter)
+        .populate('parentCategory', 'name slug')
+        .sort({ sortOrder: 1, name: 1 })
+        .lean(),
+      Product.find({
+        isActive: true,
+        $or: [{ status: 'Active' }, { status: { $exists: false } }],
+      })
+        .select('category categoryId occasion occasionIds workType fabric craftIds')
+        .lean(),
+    ]);
 
-    res.json({ categories });
+    let enriched = categories.map((cat) => ({
+      ...cat,
+      productCount: activeProducts.filter((p) => productMatchesCategory(p, cat)).length,
+    }));
+
+    if (onlyWithProducts === 'true') {
+      enriched = enriched.filter((c) => c.productCount > 0);
+    }
+
+    res.json({ categories: enriched });
   } catch (err) {
     next(err);
   }
@@ -435,12 +469,21 @@ const createProduct = async (req, res, next) => {
       }
     }
 
+    const occasionIds = parseStringList(req.body.occasionIds).filter((id) =>
+      mongoose.Types.ObjectId.isValid(id)
+    );
+    const craftIds = parseStringList(req.body.craftIds).filter((id) =>
+      mongoose.Types.ObjectId.isValid(id)
+    );
+
     const product = await Product.create({
       name,
       title: title || name,
       description,
       category: resolvedCategoryName,
       categoryId: resolvedCategoryId,
+      occasionIds,
+      craftIds,
       subcategory: subcategory || '',
       productType: productType || '',
       fabric: fabric || '',
@@ -544,6 +587,16 @@ const updateProduct = async (req, res, next) => {
     if (fabric !== undefined) product.fabric = fabric;
     if (color !== undefined) product.color = color;
     if (pattern !== undefined) product.pattern = pattern;
+    if (req.body.occasionIds !== undefined) {
+      product.occasionIds = parseStringList(req.body.occasionIds).filter((id) =>
+        mongoose.Types.ObjectId.isValid(id)
+      );
+    }
+    if (req.body.craftIds !== undefined) {
+      product.craftIds = parseStringList(req.body.craftIds).filter((id) =>
+        mongoose.Types.ObjectId.isValid(id)
+      );
+    }
     if (workType !== undefined) product.workType = workType;
     if (occasion !== undefined) product.occasion = occasion;
     if (style !== undefined) product.style = style;

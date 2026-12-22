@@ -34,6 +34,8 @@ const productSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+    occasionIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Category' }],
+    craftIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Category' }],
     subcategory: { type: String, trim: true, default: '' },
     productType: { type: String, trim: true, default: '' },
     fabric: { type: String, trim: true, default: '' },

@@ -7,6 +7,7 @@ import {
   Upload,
   X,
   FolderTree,
+  ArrowRightLeft,
 } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
 import api, { getErrorMessage } from '../utils/api';
@@ -20,9 +21,16 @@ const toSlug = (val = '') =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/(^-|-$)/g, '');
 
+const TYPE_LABELS = {
+  category: 'Product Category',
+  occasion: 'Occasion',
+  craft: 'Craft / Fabric',
+};
+
 const EMPTY_FORM = {
   name: '',
   slug: '',
+  type: 'category',
   description: '',
   image: '',
   parentCategory: '',
@@ -36,6 +44,10 @@ export default function AdminCategoriesPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [reassignSource, setReassignSource] = useState(null);
+  const [reassignTargetId, setReassignTargetId] = useState('');
+  const [reassigning, setReassigning] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCat, setEditingCat] = useState(null);
@@ -45,12 +57,13 @@ export default function AdminCategoriesPage() {
   const [removeImage, setRemoveImage] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const loadCategories = async (q = search, st = statusFilter) => {
+  const loadCategories = async (q = search, st = statusFilter, tp = typeFilter) => {
     setLoading(true);
     try {
       const params = {};
       if (q.trim()) params.search = q.trim();
       if (st !== 'all') params.status = st;
+      if (tp !== 'all') params.type = tp;
       const { data } = await api.get('/admin/categories', { params });
       setCategories(data.categories || []);
     } catch (err) {
@@ -61,14 +74,18 @@ export default function AdminCategoriesPage() {
   };
 
   useEffect(() => {
-    loadCategories(search, statusFilter);
+    loadCategories(search, statusFilter, typeFilter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter]);
+  }, [statusFilter, typeFilter]);
 
   const openCreateModal = () => {
     if (imagePreview) URL.revokeObjectURL(imagePreview);
     setEditingCat(null);
-    setForm({ ...EMPTY_FORM, sortOrder: categories.length + 1 });
+    setForm({
+      ...EMPTY_FORM,
+      type: typeFilter !== 'all' ? typeFilter : 'category',
+      sortOrder: categories.length + 1,
+    });
     setImageFile(null);
     setImagePreview('');
     setRemoveImage(false);
@@ -81,6 +98,7 @@ export default function AdminCategoriesPage() {
     setForm({
       name: cat.name || '',
       slug: cat.slug || '',
+      type: cat.type || 'category',
       description: cat.description || '',
       image: cat.image || '',
       parentCategory: cat.parentCategory?._id || cat.parentCategory || '',
@@ -129,6 +147,7 @@ export default function AdminCategoriesPage() {
       const fd = new FormData();
       fd.append('name', form.name.trim());
       fd.append('slug', (form.slug || toSlug(form.name)).trim());
+      fd.append('type', form.type || 'category');
       fd.append('description', form.description.trim());
       fd.append('parentCategory', form.parentCategory || '');
       fd.append('sortOrder', String(Number(form.sortOrder) || 0));
@@ -181,6 +200,8 @@ export default function AdminCategoriesPage() {
         `Cannot delete "${cat.name}" because ${cat.productCount} product(s) are assigned to it. Reassign those products first.`,
         'error'
       );
+      setReassignSource(cat);
+      setReassignTargetId('');
       return;
     }
     if (!window.confirm(`Delete category "${cat.name}" permanently?`)) return;
@@ -190,6 +211,26 @@ export default function AdminCategoriesPage() {
       showToast('Category deleted', 'info');
     } catch (err) {
       showToast(getErrorMessage(err, 'Delete failed'), 'error');
+    }
+  };
+
+  const handleReassignSubmit = async (e) => {
+    e.preventDefault();
+    if (!reassignSource || !reassignTargetId) return;
+    setReassigning(true);
+    try {
+      const { data } = await api.post(
+        `/admin/categories/${reassignSource._id}/reassign`,
+        { targetCategoryId: reassignTargetId }
+      );
+      showToast(data?.message || 'Products reassigned');
+      setReassignSource(null);
+      setReassignTargetId('');
+      loadCategories(search, statusFilter, typeFilter);
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Reassignment failed'), 'error');
+    } finally {
+      setReassigning(false);
     }
   };
 
@@ -234,19 +275,41 @@ export default function AdminCategoriesPage() {
           </button>
         </form>
 
-        <div className="inline-flex rounded-xl border border-stone-200 bg-white p-1 text-xs font-semibold">
-          {['all', 'active', 'inactive'].map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`px-3 py-1.5 rounded-lg capitalize ${
-                statusFilter === st ? 'bg-[#8B1E3F] text-white' : 'text-stone-600'
-              }`}
-            >
-              {st}
-            </button>
-          ))}
+        <div className="flex flex-wrap gap-2">
+          <div className="inline-flex rounded-xl border border-stone-200 bg-white p-1 text-xs font-semibold">
+            {[
+              { key: 'all', label: 'All Types' },
+              { key: 'category', label: 'Product Categories' },
+              { key: 'occasion', label: 'Occasions' },
+              { key: 'craft', label: 'Craft / Fabric' },
+            ].map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setTypeFilter(t.key)}
+                className={`px-3 py-1.5 rounded-lg ${
+                  typeFilter === t.key ? 'bg-[#D97706] text-white' : 'text-stone-600'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="inline-flex rounded-xl border border-stone-200 bg-white p-1 text-xs font-semibold">
+            {['all', 'active', 'inactive'].map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStatusFilter(st)}
+                className={`px-3 py-1.5 rounded-lg capitalize ${
+                  statusFilter === st ? 'bg-[#8B1E3F] text-white' : 'text-stone-600'
+                }`}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -259,6 +322,7 @@ export default function AdminCategoriesPage() {
               <thead className="bg-[#FAF8F5] text-stone-600 text-xs uppercase border-b border-stone-200">
                 <tr>
                   <th className="px-4 py-3">Category</th>
+                  <th className="px-4 py-3">Type</th>
                   <th className="px-4 py-3">Slug</th>
                   <th className="px-4 py-3">Parent</th>
                   <th className="px-4 py-3">Products</th>
@@ -301,6 +365,11 @@ export default function AdminCategoriesPage() {
                           </div>
                         </div>
                       </td>
+                      <td className="px-4 py-3">
+                        <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[#8B1E3F] text-[11px] font-semibold">
+                          {TYPE_LABELS[cat.type] || 'Product Category'}
+                        </span>
+                      </td>
                       <td className="px-4 py-3 text-xs text-stone-500 font-mono">
                         {cat.slug}
                       </td>
@@ -330,6 +399,19 @@ export default function AdminCategoriesPage() {
                         {formatDateDDMMYYYY(cat.updatedAt || cat.createdAt)}
                       </td>
                       <td className="px-4 py-3 text-right space-x-1">
+                        {cat.productCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReassignSource(cat);
+                              setReassignTargetId('');
+                            }}
+                            className="p-1.5 rounded-lg text-[#D97706] hover:bg-amber-50"
+                            title="Reassign Products"
+                          >
+                            <ArrowRightLeft className="w-4 h-4" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => openEditModal(cat)}
@@ -375,10 +457,24 @@ export default function AdminCategoriesPage() {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-stone-700 mb-1">
-                  Category Name *
+                  Classification Type *
+                </label>
+                <select
+                  value={form.type}
+                  onChange={(e) => setForm({ ...form, type: e.target.value })}
+                  className="w-full px-3 py-2 text-sm bg-white border border-stone-300 rounded-xl"
+                >
+                  <option value="category">Product Category</option>
+                  <option value="occasion">Occasion</option>
+                  <option value="craft">Craft / Fabric</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  Name *
                 </label>
                 <input
                   type="text"
@@ -534,6 +630,61 @@ export default function AdminCategoriesPage() {
                 className="px-6 py-2 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] disabled:bg-stone-400 text-white text-xs font-semibold"
               >
                 {saving ? 'Saving...' : editingCat ? 'Update Category' : 'Create Category'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {reassignSource && (
+        <div
+          onClick={() => setReassignSource(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+        >
+          <form
+            onSubmit={handleReassignSubmit}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-md w-full p-6 border border-amber-200 shadow-2xl space-y-4"
+          >
+            <h3 className="font-display text-lg font-bold text-[#8B1E3F]">
+              Reassign Products from &ldquo;{reassignSource.name}&rdquo;
+            </h3>
+            <p className="text-xs text-stone-600">
+              {reassignSource.productCount} product(s) are currently assigned to this{' '}
+              {TYPE_LABELS[reassignSource.type] || 'category'}. Select a destination before deleting:
+            </p>
+            <select
+              required
+              value={reassignTargetId}
+              onChange={(e) => setReassignTargetId(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-stone-300 rounded-xl bg-white"
+            >
+              <option value="">-- Choose Target --</option>
+              {categories
+                .filter(
+                  (c) =>
+                    c._id !== reassignSource._id &&
+                    (c.type || 'category') === (reassignSource.type || 'category')
+                )
+                .map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReassignSource(null)}
+                className="px-4 py-2 rounded-full border text-xs font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={reassigning || !reassignTargetId}
+                className="px-5 py-2 rounded-full bg-[#8B1E3F] text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {reassigning ? 'Reassigning...' : 'Reassign Products'}
               </button>
             </div>
           </form>
