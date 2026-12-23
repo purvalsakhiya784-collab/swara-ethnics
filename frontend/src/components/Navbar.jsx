@@ -10,21 +10,14 @@ import {
   LogOut,
   Package,
   Sparkles,
-  ChevronDown,
-  MapPin,
   Heart,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { GirlsDesktopMegaMenu, GirlsMobileAccordion } from './GirlsMegaMenu';
-
-const getInitials = (name = '') => {
-  const parts = String(name).trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'U';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-};
+import UserAvatar from './UserAvatar';
+import UserProfileMenu from './UserProfileMenu';
 
 export default function Navbar() {
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
@@ -32,19 +25,7 @@ export default function Navbar() {
   const { wishlistCount } = useWishlist();
   const [searchTerm, setSearchTerm] = useState('');
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
-  const profileRef = useRef(null);
   const navigate = useNavigate();
-
-  useEffect(() => {
-    const handleOutsideClick = (e) => {
-      if (profileRef.current && !profileRef.current.contains(e.target)) {
-        setProfileOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, []);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -161,108 +142,8 @@ export default function Navbar() {
             </Link>
 
             {isAuthenticated ? (
-              <div ref={profileRef} className="relative hidden sm:block">
-                <button
-                  type="button"
-                  onClick={() => setProfileOpen((o) => !o)}
-                  className="inline-flex items-center gap-2 text-sm font-medium text-stone-700 hover:text-[#8B1E3F] pl-1.5 pr-3 py-1 rounded-full bg-white border border-stone-200 hover:border-[#8B1E3F]/40 transition-colors shadow-xs"
-                >
-                  <span className="w-6 h-6 rounded-full bg-[#8B1E3F] text-white text-[11px] font-bold flex items-center justify-center">
-                    {getInitials(user?.name)}
-                  </span>
-                  <span className="max-w-[100px] truncate">{user?.name?.split(' ')[0]}</span>
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 text-stone-400 transition-transform ${
-                      profileOpen ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-
-                {profileOpen && (
-                  <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-white border border-amber-200 shadow-xl overflow-hidden z-50">
-                    <div className="p-4 bg-gradient-to-br from-[#FAF8F5] to-amber-50/70 border-b border-amber-200/70 flex items-center gap-3">
-                      <div className="w-11 h-11 rounded-full bg-gradient-to-br from-[#8B1E3F] to-[#D97706] text-white font-display font-bold text-sm flex items-center justify-center shrink-0">
-                        {getInitials(user?.name)}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-stone-900 truncate">{user?.name}</p>
-                        <p className="text-xs text-stone-500 truncate">{user?.email}</p>
-                        <span
-                          className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                            isAdmin
-                              ? 'bg-[#8B1E3F] text-amber-100'
-                              : 'bg-amber-100 text-[#8B1E3F]'
-                          }`}
-                        >
-                          {isAdmin ? 'Owner / Admin' : 'Customer'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="p-2 space-y-0.5 text-sm">
-                      <Link
-                        to="/profile"
-                        onClick={() => setProfileOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-stone-700 hover:bg-amber-50 hover:text-[#8B1E3F] font-medium transition-colors"
-                      >
-                        <User className="w-4 h-4 text-[#8B1E3F]" />
-                        My Profile
-                      </Link>
-                      <Link
-                        to="/orders"
-                        onClick={() => setProfileOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-stone-700 hover:bg-amber-50 hover:text-[#8B1E3F] font-medium transition-colors"
-                      >
-                        <Package className="w-4 h-4 text-[#8B1E3F]" />
-                        My Orders
-                      </Link>
-                      <Link
-                        to="/wishlist"
-                        onClick={() => setProfileOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-stone-700 hover:bg-amber-50 hover:text-[#8B1E3F] font-medium transition-colors"
-                      >
-                        <Heart className="w-4 h-4 text-[#8B1E3F]" />
-                        My Wishlist
-                        {wishlistCount > 0 && (
-                          <span className="ml-auto px-2 py-0.5 rounded-full bg-amber-100 text-[#8B1E3F] text-[11px] font-bold">
-                            {wishlistCount}
-                          </span>
-                        )}
-                      </Link>
-                      <Link
-                        to="/profile?tab=addresses"
-                        onClick={() => setProfileOpen(false)}
-                        className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-stone-700 hover:bg-amber-50 hover:text-[#8B1E3F] font-medium transition-colors"
-                      >
-                        <MapPin className="w-4 h-4 text-[#8B1E3F]" />
-                        Saved Addresses
-                      </Link>
-                      {isAdmin && (
-                        <Link
-                          to="/admin"
-                          onClick={() => setProfileOpen(false)}
-                          className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[#8B1E3F] bg-amber-50/70 hover:bg-amber-100 font-semibold transition-colors"
-                        >
-                          <ShieldCheck className="w-4 h-4" />
-                          Admin Panel
-                        </Link>
-                      )}
-                      <div className="pt-1 mt-1 border-t border-stone-100">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProfileOpen(false);
-                            logout();
-                          }}
-                          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-red-600 hover:bg-red-50 font-medium transition-colors text-left"
-                        >
-                          <LogOut className="w-4 h-4" />
-                          Logout
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
+              <div className="hidden sm:block">
+                <UserProfileMenu variant="storefront" />
               </div>
             ) : (
               <Link
@@ -332,8 +213,15 @@ export default function Navbar() {
             </Link>
             {isAuthenticated ? (
               <>
+                <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-amber-200/70">
+                  <UserAvatar user={user} size="sm" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-stone-900 truncate">{user?.name}</p>
+                    <p className="text-xs text-stone-500 truncate">{user?.email}</p>
+                  </div>
+                </div>
                 <Link
-                  to="/profile"
+                  to={isAdmin ? '/admin/profile' : '/profile'}
                   onClick={() => setMobileOpen(false)}
                   className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-stone-700 hover:bg-amber-50"
                 >

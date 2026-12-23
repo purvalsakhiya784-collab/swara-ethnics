@@ -27,6 +27,8 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import UserAvatar from './UserAvatar';
+import { AdminProfileMenu } from './UserProfileMenu';
 
 const SIDEBAR_ITEMS = [
   { label: 'Dashboard', to: '/admin', icon: LayoutDashboard, end: true },
@@ -128,6 +130,23 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
 
         <div className="p-3 border-t border-white/10 space-y-1.5 shrink-0">
           <Link
+            to="/admin/profile"
+            className={`flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 transition-colors ${
+              collapsed ? 'justify-center px-1.5' : ''
+            }`}
+            title={user?.name || 'Admin Profile'}
+          >
+            <UserAvatar user={user} size="sm" className="border border-amber-300/60" />
+            {!collapsed && (
+              <div className="min-w-0 text-left">
+                <p className="text-xs font-bold text-amber-50 truncate">
+                  {user?.name || 'Admin'}
+                </p>
+                <p className="text-[10px] text-amber-200/80 truncate">{user?.email}</p>
+              </div>
+            )}
+          </Link>
+          <Link
             to="/"
             className={`flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium text-amber-100/90 hover:bg-white/10 transition-colors ${
               collapsed ? 'justify-center px-2' : ''
@@ -181,6 +200,19 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
             {renderNavItems(true)}
             <div className="p-3 border-t border-white/10 space-y-1.5">
               <Link
+                to="/admin/profile"
+                onClick={() => setMobileOpen(false)}
+                className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15"
+              >
+                <UserAvatar user={user} size="sm" className="border border-amber-300/60" />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-amber-50 truncate">
+                    {user?.name || 'Admin'}
+                  </p>
+                  <p className="text-[10px] text-amber-200/80 truncate">{user?.email}</p>
+                </div>
+              </Link>
+              <Link
                 to="/"
                 onClick={() => setMobileOpen(false)}
                 className="flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium text-amber-100 hover:bg-white/10"
@@ -233,21 +265,9 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
               >
                 <Bell className="w-4 h-4" />
               </Link>
-              <Link
-                to="/admin/profile"
-                className="hidden sm:flex items-center gap-2 pl-2 pr-3 py-1 rounded-full bg-[#FAF8F5] border border-amber-200 hover:border-[#8B1E3F] transition-colors"
-                title="Admin Profile"
-              >
-                <span className="w-7 h-7 rounded-full bg-[#8B1E3F] text-white text-xs font-bold flex items-center justify-center">
-                  {(user?.name || 'A')[0].toUpperCase()}
-                </span>
-                <div className="text-left leading-tight">
-                  <p className="text-xs font-bold text-stone-800 max-w-[110px] truncate">
-                    {user?.name || 'Admin'}
-                  </p>
-                  <p className="text-[10px] text-[#D97706] font-semibold">Owner</p>
-                </div>
-              </Link>
+              <div className="hidden sm:block">
+                <AdminProfileMenu variant="admin" />
+              </div>
             </div>
           </div>
         </header>

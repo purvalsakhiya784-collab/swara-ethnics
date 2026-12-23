@@ -25,14 +25,31 @@ export function AuthProvider({ children }) {
     setUser(userData);
   }, []);
 
+  const syncUserProfile = useCallback((profileData) => {
+    if (!profileData || typeof profileData !== 'object') return null;
+    let nextUser = null;
+    setUser((prev) => {
+      if (!prev) return prev;
+      nextUser = {
+        ...prev,
+        ...profileData,
+        token: prev.token,
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextUser));
+      return nextUser;
+    });
+    return nextUser;
+  }, []);
+
   const refreshProfile = useCallback(async () => {
-    if (!user?.token) return null;
+    const token = user?.token;
+    if (!token) return null;
     try {
       const { data } = await api.get('/auth/profile');
       if (!data || typeof data !== 'object' || !data._id) {
         return user;
       }
-      const updated = { ...data, token: user.token };
+      const updated = { ...data, token };
       persistUser(updated);
       return updated;
     } catch (err) {
@@ -50,6 +67,19 @@ export function AuthProvider({ children }) {
       refreshProfile();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const handleStorageSync = (event) => {
+      if (event.key !== STORAGE_KEY) return;
+      try {
+        setUser(event.newValue ? JSON.parse(event.newValue) : null);
+      } catch {
+        setUser(null);
+      }
+    };
+    window.addEventListener('storage', handleStorageSync);
+    return () => window.removeEventListener('storage', handleStorageSync);
   }, []);
 
   const login = async (email, password) => {
@@ -103,10 +133,13 @@ export function AuthProvider({ children }) {
   };
 
   const updateProfile = async (profilePayload) => {
-    const { data } = await api.put('/auth/profile', profilePayload);
-    if (user) {
-      persistUser({ ...data, token: user.token });
-    }
+    const isFormData = typeof FormData !== 'undefined' && profilePayload instanceof FormData;
+    const { data } = await api.put(
+      '/auth/profile',
+      profilePayload,
+      isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : undefined
+    );
+    syncUserProfile(data);
     return data;
   };
 
@@ -127,6 +160,7 @@ export function AuthProvider({ children }) {
         register,
         logout,
         refreshProfile,
+        syncUserProfile,
         saveAddress,
         updateProfile,
         changePassword,

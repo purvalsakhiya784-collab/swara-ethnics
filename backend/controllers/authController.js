@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const { OAuth2Client } = require('google-auth-library');
 const User = require('../models/User');
+const { uploadProductImages, deleteProductImage } = require('../middleware/uploadMiddleware');
 
 const googleClient = new OAuth2Client();
 
@@ -29,7 +30,9 @@ const formatUserResponse = (user, includeToken = false) => {
     phone: user.phone,
     avatar: user.avatar || '',
     role: user.role,
+    isActive: user.isActive !== false,
     addresses: user.addresses || [],
+    lastLoginAt: user.lastLoginAt || null,
     createdAt: user.createdAt,
   };
   if (includeToken) {
@@ -176,19 +179,19 @@ const updateProfile = async (req, res, next) => {
       return next(new Error('User not found'));
     }
 
-    const { name, email, phone } = req.body;
+    const { name, email, phone, removeAvatar } = req.body;
     if (name !== undefined) {
-      if (!name.trim()) {
+      if (!String(name).trim()) {
         res.status(400);
         return next(new Error('Full name is required'));
       }
-      user.name = name.trim();
+      user.name = String(name).trim();
     }
     if (email !== undefined) {
-      const normalized = email.toLowerCase().trim();
-      if (!normalized) {
+      const normalized = String(email).toLowerCase().trim();
+      if (!normalized || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
         res.status(400);
-        return next(new Error('Email is required'));
+        return next(new Error('Please enter a valid email address'));
       }
       if (normalized !== user.email) {
         const exists = await User.findOne({ email: normalized, _id: { $ne: user._id } });
@@ -204,10 +207,33 @@ const updateProfile = async (req, res, next) => {
         res.status(400);
         return next(new Error('Please enter a valid 10-digit mobile number'));
       }
-      user.phone = phone.trim();
+      user.phone = String(phone).trim();
+    }
+
+    const oldAvatarPublicId = user.avatarPublicId || '';
+    let shouldDeleteOldAvatar = false;
+
+    if (req.file) {
+      const [uploaded] = await uploadProductImages([req.file], req);
+      if (uploaded) {
+        user.avatar = uploaded.url;
+        user.avatarPublicId = uploaded.public_id || '';
+        shouldDeleteOldAvatar = Boolean(
+          oldAvatarPublicId && oldAvatarPublicId !== user.avatarPublicId
+        );
+      }
+    } else if (removeAvatar === true || removeAvatar === 'true') {
+      user.avatar = '';
+      user.avatarPublicId = '';
+      shouldDeleteOldAvatar = Boolean(oldAvatarPublicId);
     }
 
     await user.save();
+
+    if (shouldDeleteOldAvatar && oldAvatarPublicId) {
+      await deleteProductImage(oldAvatarPublicId).catch(() => {});
+    }
+
     res.json(formatUserResponse(user, false));
   } catch (err) {
     next(err);

@@ -64,6 +64,12 @@ export default function CheckoutPage() {
         state: def.state || '',
         pincode: def.pincode || '',
       });
+    } else if (user && !address.street) {
+      setAddress((prev) => ({
+        ...prev,
+        fullName: user.name || prev.fullName,
+        phone: user.phone || prev.phone,
+      }));
     }
   }, [user, address.street]);
 

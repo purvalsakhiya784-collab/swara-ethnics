@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   User,
   ShieldCheck,
@@ -40,12 +40,23 @@ const getPasswordStrength = (pw = '') => {
   return { label: 'Strong', color: 'bg-emerald-600', width: 'w-full' };
 };
 
+const VALID_ADMIN_TABS = ['profile', 'security', 'activity', 'preferences'];
+
 export default function AdminProfilePage() {
-  const { refreshProfile, logout } = useAuth();
+  const { syncUserProfile, logout } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState('profile'); // profile | security | activity | preferences
+  const tabParam = searchParams.get('tab');
+  const activeTab = VALID_ADMIN_TABS.includes(tabParam) ? tabParam : 'profile';
+  const setActiveTab = (tabId) => {
+    if (tabId === 'profile') {
+      setSearchParams({});
+    } else {
+      setSearchParams({ tab: tabId });
+    }
+  };
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState(null);
   const [activities, setActivities] = useState([]);
@@ -151,12 +162,12 @@ export default function AdminProfilePage() {
       });
 
       setProfile(data.profile);
+      syncUserProfile(data.profile);
       setEmailVerifyPassword('');
       if (avatarPreview) URL.revokeObjectURL(avatarPreview);
       setAvatarFile(null);
       setAvatarPreview('');
       setRemoveAvatar(false);
-      await refreshProfile();
       showToast('Admin profile updated successfully!');
       loadAdminProfile();
     } catch (err) {
