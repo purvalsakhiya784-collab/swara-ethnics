@@ -4,6 +4,7 @@ const {
   getAdminHeroBanners,
   createHeroBannerAdmin,
   updateHeroBannerAdmin,
+  duplicateHeroBannerAdmin,
   reorderHeroBannersAdmin,
   deleteHeroBannerAdmin,
 } = require('../controllers/heroBannerController');
@@ -16,6 +17,7 @@ router.get('/', getPublicHeroBanners);
 
 router.get('/admin', protect, adminOnly, getAdminHeroBanners);
 router.put('/admin/reorder', protect, adminOnly, reorderHeroBannersAdmin);
+router.post('/admin/:id/duplicate', protect, adminOnly, duplicateHeroBannerAdmin);
 router.post(
   '/admin',
   protect,

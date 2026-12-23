@@ -10,30 +10,46 @@ import {
   Smartphone,
   Save,
   X,
+  Copy,
+  Eye,
   Image as ImageIcon,
 } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
+import HeroBannerSlider from '../components/HeroBannerSlider';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
 import { formatDateDDMMYYYY, resolveImageUrl } from '../utils/formatters';
 
 const EMPTY_BANNER = {
-  title: '',
+  title: 'Handcrafted Chaniya Cholis for Little',
+  highlightedText: 'Festive Stars',
   subtitle: 'Navratri & Wedding Collection 2026',
-  description: '',
-  buttonText: 'Shop Now',
-  buttonUrl: '/shop',
-  secondaryButtonText: '',
-  secondaryButtonUrl: '',
-  desktopImage: '',
-  mobileImage: '',
+  description:
+    'Designed by our family studio in Gujarat with authentic mirror work, Gamthi embroidery, and ultra-soft cotton lining so kids twirl comfortably from 1 to 12 years.',
+  buttonText: 'Shop Navratri Collection',
+  buttonUrl: '/shop?category=Navratri+Special',
+  secondaryButtonText: 'Explore Wedding Wear',
+  secondaryButtonUrl: '/shop?category=Wedding+%26+Festive',
+  desktopImage: '/uploads/samples/coord-magenta-1.jpg',
+  mobileImage: '/uploads/samples/coord-magenta-1.jpg',
+  productImageBadge: 'Family Store Promise',
+  productImageCaption: 'Cash on Delivery & WhatsApp Sizing Help',
+  offerCard1Eyebrow: 'Pure Comfort',
+  offerCard1Title: '100% Cotton Inner',
+  offerCard1Body: 'Zero itch lining gentle on delicate skin for long Garba nights.',
+  offerCard2Eyebrow: 'Age-Wise Fit',
+  offerCard2Title: '1 to 12 Yrs',
+  offerCard2Body: 'Adjustable drawstring waist & exact lehenga lengths in inches.',
   headingColor: '#FFFBEB',
   subtitleColor: '#FDE68A',
   descriptionColor: '#FEF3C7',
+  accentColor: '#FCD34D',
+  bgColor: '#8B1E3F',
   textAlign: 'left',
   verticalPosition: 'center',
+  imagePosition: 'center',
   overlayColor: '#4A0E20',
-  overlayOpacity: 0.65,
+  overlayOpacity: 0.25,
   autoplay: true,
   isActive: true,
   sortOrder: 0,
@@ -47,12 +63,13 @@ export default function AdminHeroManagerPage() {
   const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState(null);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [previewBanner, setPreviewBanner] = useState(null);
   const [form, setForm] = useState(EMPTY_BANNER);
   const [desktopFile, setDesktopFile] = useState(null);
   const [mobileFile, setMobileFile] = useState(null);
   const [desktopPreview, setDesktopPreview] = useState('');
   const [mobilePreview, setMobilePreview] = useState('');
-  const [previewDevice, setPreviewDevice] = useState('desktop'); // desktop | mobile
+  const [previewDevice, setPreviewDevice] = useState('desktop');
   const [uploadProgress, setUploadProgress] = useState(0);
   const [saving, setSaving] = useState(false);
 
@@ -95,6 +112,7 @@ export default function AdminHeroManagerPage() {
     setEditingId(b._id);
     setForm({
       title: b.title || '',
+      highlightedText: b.highlightedText || '',
       subtitle: b.subtitle || '',
       description: b.description || '',
       buttonText: b.buttonText || 'Shop Now',
@@ -103,13 +121,24 @@ export default function AdminHeroManagerPage() {
       secondaryButtonUrl: b.secondaryButtonUrl || '',
       desktopImage: b.desktopImage || '',
       mobileImage: b.mobileImage || '',
+      productImageBadge: b.productImageBadge || '',
+      productImageCaption: b.productImageCaption || '',
+      offerCard1Eyebrow: b.offerCard1Eyebrow || '',
+      offerCard1Title: b.offerCard1Title || '',
+      offerCard1Body: b.offerCard1Body || '',
+      offerCard2Eyebrow: b.offerCard2Eyebrow || '',
+      offerCard2Title: b.offerCard2Title || '',
+      offerCard2Body: b.offerCard2Body || '',
       headingColor: b.headingColor || '#FFFBEB',
       subtitleColor: b.subtitleColor || '#FDE68A',
       descriptionColor: b.descriptionColor || '#FEF3C7',
+      accentColor: b.accentColor || '#FCD34D',
+      bgColor: b.bgColor || '#8B1E3F',
       textAlign: b.textAlign || 'left',
       verticalPosition: b.verticalPosition || 'center',
+      imagePosition: b.imagePosition || 'center',
       overlayColor: b.overlayColor || '#4A0E20',
-      overlayOpacity: b.overlayOpacity ?? 0.65,
+      overlayOpacity: b.overlayOpacity ?? 0.25,
       autoplay: b.autoplay !== false,
       isActive: b.isActive !== false,
       sortOrder: b.sortOrder ?? 0,
@@ -195,6 +224,16 @@ export default function AdminHeroManagerPage() {
     }
   };
 
+  const handleDuplicate = async (b) => {
+    try {
+      await api.post(`/hero-banners/admin/${b._id}/duplicate`);
+      showToast('Hero banner duplicated!');
+      loadBanners();
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Duplicate failed'), 'error');
+    }
+  };
+
   const moveSlide = async (idx, dir) => {
     const swapIdx = idx + dir;
     if (swapIdx < 0 || swapIdx >= banners.length) return;
@@ -218,7 +257,7 @@ export default function AdminHeroManagerPage() {
         isActive: !b.isActive,
       });
       setBanners((prev) => prev.map((x) => (x._id === b._id ? data : x)));
-      showToast(data.isActive ? 'Hero slide enabled' : 'Hero slide disabled');
+      showToast(data.isActive ? 'Hero slide activated' : 'Hero slide deactivated');
     } catch (err) {
       showToast(getErrorMessage(err, 'Update failed'), 'error');
     }
@@ -235,32 +274,16 @@ export default function AdminHeroManagerPage() {
     }
   };
 
-  const activePreviewImg =
-    previewDevice === 'mobile'
-      ? mobilePreview ||
-        resolveImageUrl(form.mobileImage) ||
-        desktopPreview ||
-        resolveImageUrl(form.desktopImage)
-      : desktopPreview || resolveImageUrl(form.desktopImage);
-
-  const alignClass =
-    form.textAlign === 'center'
-      ? 'text-center items-center'
-      : form.textAlign === 'right'
-      ? 'text-right items-end'
-      : 'text-left items-start';
-
-  const vPosClass =
-    form.verticalPosition === 'top'
-      ? 'justify-start pt-6'
-      : form.verticalPosition === 'bottom'
-      ? 'justify-end pb-6'
-      : 'justify-center';
+  const livePreviewSlide = {
+    ...form,
+    desktopImage: desktopPreview || form.desktopImage,
+    mobileImage: mobilePreview || form.mobileImage,
+  };
 
   return (
     <AdminLayout
       title="Homepage Hero Manager"
-      subtitle="Manage hero slides, desktop/mobile background images, colors, alignment, and schedules"
+      subtitle="Edit hero slides using the exact Swara Ethnics Homepage Hero Banner layout"
       actions={
         !editorOpen && (
           <button
@@ -269,279 +292,434 @@ export default function AdminHeroManagerPage() {
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-xs font-semibold shadow-sm"
           >
             <Plus className="w-3.5 h-3.5" />
-            Add Hero Slide
+            Add New Banner
           </button>
         )
       }
     >
       {editorOpen ? (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <div className="space-y-6">
+          {/* Live Preview using the EXACT Homepage HeroBannerSlider component */}
+          <div className="bg-white rounded-2xl border border-amber-200/80 p-4 sm:p-5 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-lg font-bold text-[#8B1E3F]">
+                  Live Homepage Hero Preview
+                </h2>
+                <p className="text-xs text-stone-500">
+                  Rendered with the exact same HeroBannerSlider component used on the public Homepage
+                </p>
+              </div>
+              <div className="inline-flex rounded-xl border border-stone-200 bg-[#FAF8F5] p-1 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setPreviewDevice('desktop')}
+                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg ${
+                    previewDevice === 'desktop' ? 'bg-[#8B1E3F] text-white' : 'text-stone-600'
+                  }`}
+                >
+                  <Monitor className="w-3.5 h-3.5" /> Desktop
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewDevice('mobile')}
+                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg ${
+                    previewDevice === 'mobile' ? 'bg-[#8B1E3F] text-white' : 'text-stone-600'
+                  }`}
+                >
+                  <Smartphone className="w-3.5 h-3.5" /> Mobile
+                </button>
+              </div>
+            </div>
+
+            <div
+              className={`mx-auto rounded-2xl overflow-hidden border border-amber-200 shadow-lg ${
+                previewDevice === 'mobile' ? 'max-w-[390px]' : 'w-full'
+              }`}
+            >
+              <HeroBannerSlider
+                banners={[livePreviewSlide]}
+                previewMode
+                forceMobile={previewDevice === 'mobile'}
+              />
+            </div>
+          </div>
+
           <form
             onSubmit={handleSave}
-            className="xl:col-span-6 bg-white rounded-2xl border border-amber-200/80 p-5 shadow-xs space-y-4"
+            className="bg-white rounded-2xl border border-amber-200/80 p-5 sm:p-6 shadow-xs space-y-5"
           >
             <div className="flex items-center justify-between border-b pb-3">
               <h2 className="font-display text-lg font-bold text-[#8B1E3F]">
-                {editingId ? 'Edit Hero Slide' : 'New Hero Slide'}
+                {editingId ? 'Edit Hero Banner Content' : 'Create New Hero Banner'}
               </h2>
               <button type="button" onClick={handleCancel}>
                 <X className="w-5 h-5 text-stone-500" />
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-stone-700 mb-1">
-                  Subtitle / Badge
-                </label>
-                <input
-                  type="text"
-                  value={form.subtitle}
-                  onChange={(e) => setForm({ ...form, subtitle: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border rounded-xl"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-stone-700 mb-1">
-                  Main Heading *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={form.title}
-                  onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  placeholder="Handcrafted Chaniya Cholis..."
-                  className="w-full px-3 py-2 text-sm border rounded-xl"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-stone-700 mb-1">
-                Description
-              </label>
-              <textarea
-                rows={2}
-                value={form.description}
-                onChange={(e) => setForm({ ...form, description: e.target.value })}
-                className="w-full px-3 py-2 text-sm border rounded-xl"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-stone-700 mb-1">
-                  Primary Button Text
-                </label>
-                <input
-                  type="text"
-                  value={form.buttonText}
-                  onChange={(e) => setForm({ ...form, buttonText: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border rounded-xl"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-stone-700 mb-1">
-                  Primary Button URL
-                </label>
-                <input
-                  type="text"
-                  value={form.buttonUrl}
-                  onChange={(e) => setForm({ ...form, buttonUrl: e.target.value })}
-                  placeholder="/shop?category=Navratri+Special"
-                  className="w-full px-3 py-2 text-sm border rounded-xl"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-stone-700 mb-1">
-                  Secondary Button Text
-                </label>
-                <input
-                  type="text"
-                  value={form.secondaryButtonText}
-                  onChange={(e) => setForm({ ...form, secondaryButtonText: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border rounded-xl"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-stone-700 mb-1">
-                  Secondary Button URL
-                </label>
-                <input
-                  type="text"
-                  value={form.secondaryButtonUrl}
-                  onChange={(e) => setForm({ ...form, secondaryButtonUrl: e.target.value })}
-                  className="w-full px-3 py-2 text-sm border rounded-xl"
-                />
-              </div>
-            </div>
-
-            {/* Image Uploads */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-2xl bg-[#FAF8F5] border border-stone-200">
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-stone-700">
-                  Desktop Image (JPG/PNG/WEBP)
-                </label>
-                <label className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-dashed border-[#8B1E3F]/50 text-xs font-semibold text-[#8B1E3F] cursor-pointer">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span className="truncate">{desktopFile ? desktopFile.name : 'Upload Desktop'}</span>
+            {/* Left Content Fields */}
+            <div className="space-y-3">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#D97706]">
+                Left Content Area
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Promotional Badge Text
+                  </label>
                   <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="hidden"
-                    onChange={(e) => handleFileSelect('desktop', e)}
+                    type="text"
+                    value={form.subtitle}
+                    onChange={(e) => setForm({ ...form, subtitle: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border rounded-xl"
                   />
-                </label>
-                <input
-                  type="text"
-                  value={form.desktopImage}
-                  onChange={(e) => setForm({ ...form, desktopImage: e.target.value })}
-                  placeholder="Or image URL"
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-stone-700">
-                  Mobile Image (Optional)
-                </label>
-                <label className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-dashed border-stone-300 text-xs font-semibold text-stone-700 cursor-pointer">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span className="truncate">{mobileFile ? mobileFile.name : 'Upload Mobile'}</span>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Main Heading *
+                  </label>
                   <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="hidden"
-                    onChange={(e) => handleFileSelect('mobile', e)}
+                    type="text"
+                    required
+                    value={form.title}
+                    onChange={(e) => setForm({ ...form, title: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border rounded-xl"
                   />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Highlighted Heading Text
+                  </label>
+                  <input
+                    type="text"
+                    value={form.highlightedText}
+                    onChange={(e) => setForm({ ...form, highlightedText: e.target.value })}
+                    placeholder="e.g. Festive Stars"
+                    className="w-full px-3 py-2 text-sm border rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  Description
                 </label>
-                <input
-                  type="text"
-                  value={form.mobileImage}
-                  onChange={(e) => setForm({ ...form, mobileImage: e.target.value })}
-                  placeholder="Or image URL"
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
+                <textarea
+                  rows={2}
+                  value={form.description}
+                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border rounded-xl"
                 />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Primary Button Text
+                  </label>
+                  <input
+                    type="text"
+                    value={form.buttonText}
+                    onChange={(e) => setForm({ ...form, buttonText: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Primary Button URL
+                  </label>
+                  <input
+                    type="text"
+                    value={form.buttonUrl}
+                    onChange={(e) => setForm({ ...form, buttonUrl: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Secondary Button Text
+                  </label>
+                  <input
+                    type="text"
+                    value={form.secondaryButtonText}
+                    onChange={(e) => setForm({ ...form, secondaryButtonText: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Secondary Button URL
+                  </label>
+                  <input
+                    type="text"
+                    value={form.secondaryButtonUrl}
+                    onChange={(e) => setForm({ ...form, secondaryButtonUrl: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border rounded-xl"
+                  />
+                </div>
               </div>
             </div>
 
-            {/* Styling & Alignment */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div>
-                <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                  Heading Color
-                </label>
-                <input
-                  type="color"
-                  value={form.headingColor}
-                  onChange={(e) => setForm({ ...form, headingColor: e.target.value })}
-                  className="w-full h-9 rounded-lg border cursor-pointer"
-                />
+            {/* Right Promotional Content Fields */}
+            <div className="space-y-3 pt-3 border-t border-stone-200">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#D97706]">
+                Right Promotional Area (Image &amp; Offer Cards)
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-2xl bg-[#FAF8F5] border border-stone-200">
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-stone-700">
+                    Main / Desktop Image (JPG/PNG/WEBP)
+                  </label>
+                  <label className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-dashed border-[#8B1E3F]/50 text-xs font-semibold text-[#8B1E3F] cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span className="truncate">{desktopFile ? desktopFile.name : 'Upload Desktop Image'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={(e) => handleFileSelect('desktop', e)}
+                    />
+                  </label>
+                  <input
+                    type="text"
+                    value={form.desktopImage}
+                    onChange={(e) => setForm({ ...form, desktopImage: e.target.value })}
+                    placeholder="Or image URL"
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-stone-700">
+                    Mobile Image (Optional)
+                  </label>
+                  <label className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-dashed border-stone-300 text-xs font-semibold text-stone-700 cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span className="truncate">{mobileFile ? mobileFile.name : 'Upload Mobile Image'}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      onChange={(e) => handleFileSelect('mobile', e)}
+                    />
+                  </label>
+                  <input
+                    type="text"
+                    value={form.mobileImage}
+                    onChange={(e) => setForm({ ...form, mobileImage: e.target.value })}
+                    placeholder="Or image URL"
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                  Subtitle Color
-                </label>
-                <input
-                  type="color"
-                  value={form.subtitleColor}
-                  onChange={(e) => setForm({ ...form, subtitleColor: e.target.value })}
-                  className="w-full h-9 rounded-lg border cursor-pointer"
-                />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Image Badge
+                  </label>
+                  <input
+                    type="text"
+                    value={form.productImageBadge}
+                    onChange={(e) => setForm({ ...form, productImageBadge: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Image Supporting Caption
+                  </label>
+                  <input
+                    type="text"
+                    value={form.productImageCaption}
+                    onChange={(e) => setForm({ ...form, productImageCaption: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border rounded-xl"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                  Description Color
-                </label>
-                <input
-                  type="color"
-                  value={form.descriptionColor}
-                  onChange={(e) => setForm({ ...form, descriptionColor: e.target.value })}
-                  className="w-full h-9 rounded-lg border cursor-pointer"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-semibold text-stone-600 mb-1">
-                  Overlay Color
-                </label>
-                <input
-                  type="color"
-                  value={form.overlayColor}
-                  onChange={(e) => setForm({ ...form, overlayColor: e.target.value })}
-                  className="w-full h-9 rounded-lg border cursor-pointer"
-                />
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="p-3 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2">
+                  <p className="text-xs font-bold text-[#8B1E3F]">Offer Card 1</p>
+                  <input
+                    type="text"
+                    value={form.offerCard1Eyebrow}
+                    onChange={(e) => setForm({ ...form, offerCard1Eyebrow: e.target.value })}
+                    placeholder="Eyebrow (e.g. Pure Comfort)"
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
+                  />
+                  <input
+                    type="text"
+                    value={form.offerCard1Title}
+                    onChange={(e) => setForm({ ...form, offerCard1Title: e.target.value })}
+                    placeholder="Heading (e.g. 100% Cotton Inner)"
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
+                  />
+                  <input
+                    type="text"
+                    value={form.offerCard1Body}
+                    onChange={(e) => setForm({ ...form, offerCard1Body: e.target.value })}
+                    placeholder="Description"
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
+                  />
+                </div>
+
+                <div className="p-3 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2">
+                  <p className="text-xs font-bold text-[#8B1E3F]">Offer Card 2</p>
+                  <input
+                    type="text"
+                    value={form.offerCard2Eyebrow}
+                    onChange={(e) => setForm({ ...form, offerCard2Eyebrow: e.target.value })}
+                    placeholder="Eyebrow (e.g. Age-Wise Fit)"
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
+                  />
+                  <input
+                    type="text"
+                    value={form.offerCard2Title}
+                    onChange={(e) => setForm({ ...form, offerCard2Title: e.target.value })}
+                    placeholder="Heading (e.g. 1 to 12 Yrs)"
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
+                  />
+                  <input
+                    type="text"
+                    value={form.offerCard2Body}
+                    onChange={(e) => setForm({ ...form, offerCard2Body: e.target.value })}
+                    placeholder="Description"
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-stone-700 mb-1">
-                  Text Align
-                </label>
-                <select
-                  value={form.textAlign}
-                  onChange={(e) => setForm({ ...form, textAlign: e.target.value })}
-                  className="w-full px-3 py-2 text-xs border rounded-xl bg-white"
-                >
-                  <option value="left">Left</option>
-                  <option value="center">Center</option>
-                  <option value="right">Right</option>
-                </select>
+            {/* Design & Schedule Controls */}
+            <div className="space-y-3 pt-3 border-t border-stone-200">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[#D97706]">
+                Design, Colors &amp; Schedule
+              </h3>
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                    Background
+                  </label>
+                  <input
+                    type="color"
+                    value={form.bgColor}
+                    onChange={(e) => setForm({ ...form, bgColor: e.target.value })}
+                    className="w-full h-9 rounded-lg border cursor-pointer"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                    Heading
+                  </label>
+                  <input
+                    type="color"
+                    value={form.headingColor}
+                    onChange={(e) => setForm({ ...form, headingColor: e.target.value })}
+                    className="w-full h-9 rounded-lg border cursor-pointer"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                    Accent
+                  </label>
+                  <input
+                    type="color"
+                    value={form.accentColor}
+                    onChange={(e) => setForm({ ...form, accentColor: e.target.value })}
+                    className="w-full h-9 rounded-lg border cursor-pointer"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                    Subtitle
+                  </label>
+                  <input
+                    type="color"
+                    value={form.subtitleColor}
+                    onChange={(e) => setForm({ ...form, subtitleColor: e.target.value })}
+                    className="w-full h-9 rounded-lg border cursor-pointer"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                    Description
+                  </label>
+                  <input
+                    type="color"
+                    value={form.descriptionColor}
+                    onChange={(e) => setForm({ ...form, descriptionColor: e.target.value })}
+                    className="w-full h-9 rounded-lg border cursor-pointer"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                    Overlay
+                  </label>
+                  <input
+                    type="color"
+                    value={form.overlayColor}
+                    onChange={(e) => setForm({ ...form, overlayColor: e.target.value })}
+                    className="w-full h-9 rounded-lg border cursor-pointer"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-stone-700 mb-1">
-                  Vertical Position
-                </label>
-                <select
-                  value={form.verticalPosition}
-                  onChange={(e) => setForm({ ...form, verticalPosition: e.target.value })}
-                  className="w-full px-3 py-2 text-xs border rounded-xl bg-white"
-                >
-                  <option value="top">Top</option>
-                  <option value="center">Center</option>
-                  <option value="bottom">Bottom</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-stone-700 mb-1">
-                  Overlay Opacity ({Math.round((form.overlayOpacity ?? 0.65) * 100)}%)
-                </label>
-                <input
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.05"
-                  value={form.overlayOpacity}
-                  onChange={(e) => setForm({ ...form, overlayOpacity: Number(e.target.value) })}
-                  className="w-full accent-[#8B1E3F]"
-                />
-              </div>
-            </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-stone-700 mb-1">
-                  Start Date (Optional)
-                </label>
-                <input
-                  type="date"
-                  value={form.startDate}
-                  onChange={(e) => setForm({ ...form, startDate: e.target.value })}
-                  className="w-full px-3 py-2 text-xs border rounded-xl"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Text Align
+                  </label>
+                  <select
+                    value={form.textAlign}
+                    onChange={(e) => setForm({ ...form, textAlign: e.target.value })}
+                    className="w-full px-3 py-2 text-xs border rounded-xl bg-white"
+                  >
+                    <option value="left">Left</option>
+                    <option value="center">Center</option>
+                    <option value="right">Right</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Image Crop / Focus
+                  </label>
+                  <select
+                    value={form.imagePosition}
+                    onChange={(e) => setForm({ ...form, imagePosition: e.target.value })}
+                    className="w-full px-3 py-2 text-xs border rounded-xl bg-white"
+                  >
+                    <option value="center">Center</option>
+                    <option value="top">Top</option>
+                    <option value="bottom">Bottom</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    Start Date
+                  </label>
+                  <input
+                    type="date"
+                    value={form.startDate}
+                    onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+                    className="w-full px-3 py-2 text-xs border rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-700 mb-1">
+                    End Date
+                  </label>
+                  <input
+                    type="date"
+                    value={form.endDate}
+                    onChange={(e) => setForm({ ...form, endDate: e.target.value })}
+                    className="w-full px-3 py-2 text-xs border rounded-xl"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-stone-700 mb-1">
-                  End Date (Optional)
-                </label>
-                <input
-                  type="date"
-                  value={form.endDate}
-                  onChange={(e) => setForm({ ...form, endDate: e.target.value })}
-                  className="w-full px-3 py-2 text-xs border rounded-xl"
-                />
-              </div>
-              <div className="flex flex-col justify-end gap-1.5">
+
+              <div className="flex flex-wrap items-center gap-6">
                 <label className="inline-flex items-center gap-2 text-xs font-semibold">
                   <input
                     type="checkbox"
@@ -560,6 +738,18 @@ export default function AdminHeroManagerPage() {
                   />
                   Autoplay Slider
                 </label>
+                <div className="flex items-center gap-2 text-xs font-semibold">
+                  <span>Overlay Opacity ({Math.round((form.overlayOpacity ?? 0.25) * 100)}%)</span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="0.9"
+                    step="0.05"
+                    value={form.overlayOpacity}
+                    onChange={(e) => setForm({ ...form, overlayOpacity: Number(e.target.value) })}
+                    className="accent-[#8B1E3F]"
+                  />
+                </div>
               </div>
             </div>
 
@@ -590,112 +780,22 @@ export default function AdminHeroManagerPage() {
               </button>
             </div>
           </form>
-
-          {/* Live Desktop & Mobile Preview */}
-          <div className="xl:col-span-6 bg-white rounded-2xl border border-amber-200/80 p-5 shadow-xs space-y-4 h-fit">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold text-[#8B1E3F]">
-                Live Preview
-              </h2>
-              <div className="inline-flex rounded-xl border border-stone-200 bg-[#FAF8F5] p-1 text-xs font-semibold">
-                <button
-                  type="button"
-                  onClick={() => setPreviewDevice('desktop')}
-                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg ${
-                    previewDevice === 'desktop' ? 'bg-[#8B1E3F] text-white' : 'text-stone-600'
-                  }`}
-                >
-                  <Monitor className="w-3.5 h-3.5" /> Desktop
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewDevice('mobile')}
-                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg ${
-                    previewDevice === 'mobile' ? 'bg-[#8B1E3F] text-white' : 'text-stone-600'
-                  }`}
-                >
-                  <Smartphone className="w-3.5 h-3.5" /> Mobile
-                </button>
-              </div>
-            </div>
-
-            <div
-              className={`relative mx-auto rounded-2xl overflow-hidden border border-amber-200 shadow-lg bg-[#5E1128] ${
-                previewDevice === 'mobile' ? 'w-[300px] h-[440px]' : 'w-full h-[340px]'
-              }`}
-            >
-              {activePreviewImg && (
-                <img
-                  src={activePreviewImg}
-                  alt="Hero preview"
-                  className="absolute inset-0 w-full h-full object-cover"
-                />
-              )}
-              <div
-                className="absolute inset-0"
-                style={{
-                  backgroundColor: form.overlayColor || '#4A0E20',
-                  opacity: form.overlayOpacity ?? 0.65,
-                }}
-              />
-              <div
-                className={`relative z-10 h-full p-6 flex flex-col ${vPosClass} ${alignClass} space-y-3`}
-              >
-                {form.subtitle && (
-                  <span
-                    className="inline-block px-3 py-1 rounded-full bg-white/15 border border-amber-200/40 text-[11px] font-semibold"
-                    style={{ color: form.subtitleColor }}
-                  >
-                    {form.subtitle}
-                  </span>
-                )}
-                <h3
-                  className={`font-display font-bold leading-tight ${
-                    previewDevice === 'mobile' ? 'text-2xl' : 'text-3xl'
-                  }`}
-                  style={{ color: form.headingColor }}
-                >
-                  {form.title || 'Your Main Heading Here'}
-                </h3>
-                {form.description && (
-                  <p
-                    className="text-xs sm:text-sm max-w-md"
-                    style={{ color: form.descriptionColor }}
-                  >
-                    {form.description}
-                  </p>
-                )}
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {form.buttonText && (
-                    <span className="px-4 py-2 rounded-full bg-[#D97706] text-white text-xs font-semibold">
-                      {form.buttonText}
-                    </span>
-                  )}
-                  {form.secondaryButtonText && (
-                    <span className="px-4 py-2 rounded-full bg-white/15 border border-amber-200/40 text-white text-xs font-semibold">
-                      {form.secondaryButtonText}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
       ) : loading ? (
         <div className="bg-white rounded-2xl p-8 border animate-pulse h-64" />
-      ) : banners.length === 0 ? (
-        <div className="bg-white rounded-2xl border p-10 text-center space-y-3">
-          <p className="text-sm text-stone-500">No hero banners created yet.</p>
-          <button
-            type="button"
-            onClick={openCreate}
-            className="px-5 py-2.5 rounded-full bg-[#8B1E3F] text-white text-xs font-semibold"
-          >
-            Create First Hero Banner
-          </button>
-        </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
+          {banners.length > 0 && (
+            <div className="bg-white rounded-2xl border border-amber-200/80 p-4 space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#D97706]">
+                Active Homepage Slider Preview ({banners.filter((b) => b.isActive).length} active)
+              </p>
+              <div className="rounded-2xl overflow-hidden border border-amber-200">
+                <HeroBannerSlider banners={banners.filter((b) => b.isActive)} previewMode />
+              </div>
+            </div>
+          )}
+
           {banners.map((b, idx) => (
             <div
               key={b._id}
@@ -714,7 +814,12 @@ export default function AdminHeroManagerPage() {
                   )}
                 </div>
                 <div className="min-w-0">
-                  <p className="font-bold text-stone-900 truncate">{b.title}</p>
+                  <p className="font-bold text-stone-900 truncate">
+                    {b.title}{' '}
+                    {b.highlightedText && (
+                      <span className="text-[#8B1E3F]">{b.highlightedText}</span>
+                    )}
+                  </p>
                   <p className="text-xs text-stone-500 truncate">{b.subtitle}</p>
                   <p className="text-[11px] text-stone-400 mt-0.5">
                     Order: {idx + 1} •{' '}
@@ -752,12 +857,29 @@ export default function AdminHeroManagerPage() {
                       : 'bg-stone-200 text-stone-600'
                   }`}
                 >
-                  {b.isActive ? 'Active' : 'Disabled'}
+                  {b.isActive ? 'Active' : 'Inactive'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewBanner(b)}
+                  className="p-1.5 rounded-lg text-stone-700 hover:bg-stone-100 border border-stone-200"
+                  title="Preview"
+                >
+                  <Eye className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDuplicate(b)}
+                  className="p-1.5 rounded-lg text-[#D97706] hover:bg-amber-50 border border-stone-200"
+                  title="Duplicate"
+                >
+                  <Copy className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => openEdit(b)}
                   className="p-1.5 rounded-lg text-[#8B1E3F] hover:bg-amber-50 border border-stone-200"
+                  title="Edit"
                 >
                   <Pencil className="w-4 h-4" />
                 </button>
@@ -765,12 +887,35 @@ export default function AdminHeroManagerPage() {
                   type="button"
                   onClick={() => handleDelete(b)}
                   className="p-1.5 rounded-lg text-red-600 hover:bg-red-50 border border-red-200"
+                  title="Delete"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {previewBanner && (
+        <div
+          onClick={() => setPreviewBanner(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-6xl w-full bg-white rounded-3xl overflow-hidden border border-amber-200 shadow-2xl"
+          >
+            <div className="px-5 py-3 bg-[#FAF8F5] border-b flex items-center justify-between">
+              <span className="font-display font-bold text-[#8B1E3F]">
+                Banner Preview: {previewBanner.title}
+              </span>
+              <button type="button" onClick={() => setPreviewBanner(null)}>
+                <X className="w-5 h-5 text-stone-500" />
+              </button>
+            </div>
+            <HeroBannerSlider banners={[previewBanner]} previewMode />
+          </div>
         </div>
       )}
     </AdminLayout>

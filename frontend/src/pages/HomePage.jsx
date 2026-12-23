@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
-  ChevronLeft,
-  ChevronRight,
   Sparkles,
   ShieldCheck,
   Truck,
@@ -16,6 +14,7 @@ import LookbookSection from '../components/LookbookSection';
 import CustomerReviewsSection from '../components/CustomerReviewsSection';
 import ShoppableReelCard from '../components/ShoppableReelCard';
 import SizeChartModal from '../components/SizeChartModal';
+import HeroBannerSlider from '../components/HeroBannerSlider';
 import { resolveImageUrl } from '../utils/formatters';
 import { DEFAULT_HOMEPAGE_SECTIONS } from '../utils/homepageSections';
 
@@ -162,46 +161,6 @@ export default function HomePage() {
   const [fabricCareOpen, setFabricCareOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
-  const [activeSlide, setActiveSlide] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
-  const touchStartX = useRef(null);
-
-  const activeHeroCount = heroBanners.length > 0 ? heroBanners.length : HERO_SLIDES.length;
-  const activeHeroAutoplay =
-    heroBanners.length > 0 ? heroBanners[activeSlide % heroBanners.length]?.autoplay !== false : true;
-
-  useEffect(() => {
-    if (isPaused || activeHeroCount <= 1 || !activeHeroAutoplay) return undefined;
-    const timer = setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % activeHeroCount);
-    }, 4500);
-    return () => clearInterval(timer);
-  }, [isPaused, activeHeroCount, activeHeroAutoplay]);
-
-  const goToPrevSlide = () => {
-    setActiveSlide((prev) => (prev - 1 + activeHeroCount) % activeHeroCount);
-  };
-
-  const goToNextSlide = () => {
-    setActiveSlide((prev) => (prev + 1) % activeHeroCount);
-  };
-
-  const handleTouchStart = (e) => {
-    touchStartX.current = e.touches?.[0]?.clientX ?? null;
-  };
-
-  const handleTouchEnd = (e) => {
-    if (touchStartX.current === null) return;
-    const endX = e.changedTouches?.[0]?.clientX ?? touchStartX.current;
-    const diff = touchStartX.current - endX;
-    if (diff > 40) {
-      goToNextSlide();
-    } else if (diff < -40) {
-      goToPrevSlide();
-    }
-    touchStartX.current = null;
-  };
-
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
@@ -251,7 +210,6 @@ export default function HomePage() {
         }
         if (Array.isArray(heroRes?.data?.banners) && heroRes.data.banners.length > 0) {
           setHeroBanners(heroRes.data.banners);
-          setActiveSlide(0);
         }
       })
       .finally(() => {
@@ -262,259 +220,34 @@ export default function HomePage() {
     };
   }, []);
 
+  const fallbackBanners = HERO_SLIDES.map((s, idx) => ({
+    _id: `fallback-${idx}`,
+    subtitle: s.badge,
+    title: s.titleStart,
+    highlightedText: s.titleHighlight,
+    description: s.subtext,
+    buttonText: s.primaryCta?.label,
+    buttonUrl: s.primaryCta?.to,
+    secondaryButtonText: s.secondaryCta?.label,
+    secondaryButtonUrl: s.secondaryCta?.href || s.secondaryCta?.to,
+    desktopImage: featured?.[idx]?.images?.[0]?.url || '/uploads/samples/coord-magenta-1.jpg',
+    productImageBadge: s.promise?.eyebrow,
+    productImageCaption: s.promise?.title,
+    offerCard1Eyebrow: s.cards?.[0]?.eyebrow,
+    offerCard1Title: s.cards?.[0]?.title,
+    offerCard1Body: s.cards?.[0]?.body,
+    offerCard2Eyebrow: s.cards?.[1]?.eyebrow,
+    offerCard2Title: s.cards?.[1]?.title,
+    offerCard2Body: s.cards?.[1]?.body,
+    autoplay: true,
+  }));
+
   return (
     <div>
-      <section
-        onMouseEnter={() => setIsPaused(true)}
-        onMouseLeave={() => setIsPaused(false)}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        className="relative overflow-hidden bg-gradient-to-br from-[#5E1128] via-[#8B1E3F] to-[#4A0E20] text-white"
-      >
-        <div
-          className="flex transition-transform duration-700 ease-in-out"
-          style={{ transform: `translateX(-${activeSlide * 100}%)` }}
-        >
-          {heroBanners.length > 0
-            ? heroBanners.map((banner, idx) => {
-                const deskImg = resolveImageUrl(banner.desktopImage);
-                const mobImg = resolveImageUrl(banner.mobileImage || banner.desktopImage);
-                const alignCls =
-                  banner.textAlign === 'center'
-                    ? 'text-center items-center mx-auto'
-                    : banner.textAlign === 'right'
-                    ? 'text-right items-end ml-auto'
-                    : 'text-left items-start';
-                const vCls =
-                  banner.verticalPosition === 'top'
-                    ? 'justify-start pt-12 pb-16'
-                    : banner.verticalPosition === 'bottom'
-                    ? 'justify-end pt-16 pb-16'
-                    : 'justify-center py-16';
-                return (
-                  <div key={banner._id || idx} className="w-full shrink-0 relative min-h-[500px] sm:min-h-[540px] flex">
-                    {deskImg && (
-                      <img
-                        src={deskImg}
-                        alt={banner.title}
-                        loading={idx === 0 ? 'eager' : 'lazy'}
-                        className="hidden md:block absolute inset-0 w-full h-full object-cover"
-                      />
-                    )}
-                    {mobImg && (
-                      <img
-                        src={mobImg}
-                        alt={banner.title}
-                        loading={idx === 0 ? 'eager' : 'lazy'}
-                        className="block md:hidden absolute inset-0 w-full h-full object-cover"
-                      />
-                    )}
-                    <div
-                      className="absolute inset-0"
-                      style={{
-                        backgroundColor: banner.overlayColor || '#4A0E20',
-                        opacity: banner.overlayOpacity ?? 0.65,
-                      }}
-                    />
-                    <div className={`relative z-10 max-w-7xl w-full mx-auto px-5 sm:px-10 lg:px-14 flex flex-col ${vCls}`}>
-                      <div className={`max-w-2xl flex flex-col ${alignCls} space-y-4 sm:space-y-5`}>
-                        {banner.subtitle && (
-                          <div
-                            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-xs font-semibold tracking-wide"
-                            style={{ color: banner.subtitleColor || '#FDE68A' }}
-                          >
-                            <Sparkles className="w-3.5 h-3.5" />
-                            {banner.subtitle}
-                          </div>
-                        )}
-                        <h1
-                          className="font-display text-3xl sm:text-5xl lg:text-6xl font-bold leading-tight"
-                          style={{ color: banner.headingColor || '#FFFBEB' }}
-                        >
-                          {banner.title}
-                        </h1>
-                        {banner.description && (
-                          <p
-                            className="text-sm sm:text-lg leading-relaxed"
-                            style={{ color: banner.descriptionColor || '#FEF3C7' }}
-                          >
-                            {banner.description}
-                          </p>
-                        )}
-                        <div className="flex flex-wrap gap-3 pt-1">
-                          {banner.buttonText && (
-                            banner.buttonUrl?.startsWith('http') ? (
-                              <a
-                                href={banner.buttonUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[#D97706] hover:bg-amber-500 text-white font-semibold text-sm shadow-lg transition-all"
-                              >
-                                {banner.buttonText}
-                                <ArrowRight className="w-4 h-4" />
-                              </a>
-                            ) : (
-                              <Link
-                                to={banner.buttonUrl || '/shop'}
-                                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[#D97706] hover:bg-amber-500 text-white font-semibold text-sm shadow-lg transition-all"
-                              >
-                                {banner.buttonText}
-                                <ArrowRight className="w-4 h-4" />
-                              </Link>
-                            )
-                          )}
-                          {banner.secondaryButtonText && (
-                            banner.secondaryButtonUrl?.startsWith('http') ? (
-                              <a
-                                href={banner.secondaryButtonUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-amber-200/40 text-amber-50 font-semibold text-sm transition-all"
-                              >
-                                {banner.secondaryButtonText}
-                              </a>
-                            ) : (
-                              <Link
-                                to={banner.secondaryButtonUrl || '/shop'}
-                                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-amber-200/40 text-amber-50 font-semibold text-sm transition-all"
-                              >
-                                {banner.secondaryButtonText}
-                              </Link>
-                            )
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
-            : HERO_SLIDES.map((slide, idx) => (
-            <div key={idx} className="w-full shrink-0">
-              <div className="max-w-7xl mx-auto px-5 sm:px-10 lg:px-14 pt-12 pb-16 sm:py-20 min-h-[520px] sm:min-h-[500px] grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-                <div className="lg:col-span-7 space-y-5 sm:space-y-6">
-                  <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-amber-200 text-xs font-semibold tracking-wide">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    {slide.badge}
-                  </div>
-
-                  <h1 className="font-display text-3xl sm:text-5xl lg:text-6xl font-bold leading-tight text-amber-50">
-                    {slide.titleStart}{' '}
-                    <span className="text-amber-300">{slide.titleHighlight}</span>
-                  </h1>
-
-                  <p className="text-sm sm:text-lg text-amber-100/90 max-w-xl leading-relaxed">
-                    {slide.subtext}
-                  </p>
-
-                  <div className="flex flex-wrap gap-3 pt-1">
-                    <Link
-                      to={slide.primaryCta.to}
-                      className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[#D97706] hover:bg-amber-500 text-white font-semibold text-sm shadow-lg transition-all"
-                    >
-                      {slide.primaryCta.label}
-                      <ArrowRight className="w-4 h-4" />
-                    </Link>
-                    {slide.secondaryCta.href ? (
-                      <a
-                        href={slide.secondaryCta.href}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-amber-200/40 text-amber-50 font-semibold text-sm transition-all"
-                      >
-                        {slide.secondaryCta.label}
-                      </a>
-                    ) : (
-                      <Link
-                        to={slide.secondaryCta.to}
-                        className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-amber-200/40 text-amber-50 font-semibold text-sm transition-all"
-                      >
-                        {slide.secondaryCta.label}
-                      </Link>
-                    )}
-                  </div>
-                </div>
-
-                <div className="lg:col-span-5 grid grid-cols-12 gap-3 sm:gap-4 items-stretch">
-                  <div className="col-span-7 relative rounded-2xl overflow-hidden border-2 border-amber-300/50 shadow-2xl aspect-[4/5] bg-[#4A0E20]">
-                    <img
-                      src={resolveImageUrl(
-                        featured?.[idx]?.images?.[0]?.url ||
-                          '/uploads/samples/coord-magenta-1.jpg'
-                      )}
-                      alt={slide.titleHighlight}
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/80 to-transparent">
-                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#D97706] text-white text-[10px] font-bold uppercase tracking-wider">
-                        {slide.promise.eyebrow}
-                      </span>
-                      <p className="font-display text-xs sm:text-sm font-bold text-amber-50 mt-1 line-clamp-1">
-                        {slide.promise.title}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="col-span-5 flex flex-col gap-3">
-                    {slide.cards.map((card) => (
-                      <div
-                        key={card.eyebrow}
-                        className="flex-1 bg-white/10 backdrop-blur-sm border border-amber-200/25 rounded-2xl p-3.5 flex flex-col justify-center space-y-1"
-                      >
-                        <p className="text-[10px] uppercase tracking-wider text-amber-300 font-semibold">
-                          {card.eyebrow}
-                        </p>
-                        <p className="font-display text-base sm:text-lg font-bold leading-snug">
-                          {card.title}
-                        </p>
-                        <p className="text-[11px] text-amber-100/80 line-clamp-3">
-                          {card.body}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {activeHeroCount > 1 && (
-          <>
-            <button
-              type="button"
-              onClick={goToPrevSlide}
-              aria-label="Previous slide"
-              className="hidden sm:flex items-center justify-center absolute left-3 lg:left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-amber-400/15 hover:bg-[#D97706] border border-amber-300/40 text-amber-100 backdrop-blur-sm transition-all shadow-md z-20"
-            >
-              <ChevronLeft className="w-5 h-5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={goToNextSlide}
-              aria-label="Next slide"
-              className="hidden sm:flex items-center justify-center absolute right-3 lg:right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-amber-400/15 hover:bg-[#D97706] border border-amber-300/40 text-amber-100 backdrop-blur-sm transition-all shadow-md z-20"
-            >
-              <ChevronRight className="w-5 h-5" />
-            </button>
-
-            <div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-2.5 z-20">
-              {Array.from({ length: activeHeroCount }).map((_, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setActiveSlide(idx)}
-                  aria-label={`Go to slide ${idx + 1}`}
-                  className={`h-2.5 rounded-full transition-all ${
-                    activeSlide === idx
-                      ? 'w-7 bg-[#D97706] ring-2 ring-amber-200/60'
-                      : 'w-2.5 bg-amber-200/40 hover:bg-amber-200/70'
-                  }`}
-                />
-              ))}
-            </div>
-          </>
-        )}
-      </section>
+      <HeroBannerSlider
+        banners={heroBanners.length > 0 ? heroBanners : fallbackBanners}
+        fallbackImage={featured?.[0]?.images?.[0]?.url || '/uploads/samples/coord-magenta-1.jpg'}
+      />
 
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="flex items-end justify-between mb-6">
