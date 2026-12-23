@@ -38,6 +38,7 @@ const formatUserResponse = (user, includeToken = false) => {
       policyId: null,
       acceptedAt: null,
     },
+    termsAccessStatus: user.termsAccessStatus || 'default',
     lastLoginAt: user.lastLoginAt || null,
     createdAt: user.createdAt,
   };

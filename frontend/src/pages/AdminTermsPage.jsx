@@ -11,6 +11,9 @@ import {
   ExternalLink,
   History,
   Send,
+  Users,
+  ShieldAlert,
+  ShieldCheck,
 } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
 import api, { getErrorMessage } from '../utils/api';
@@ -19,6 +22,7 @@ import { formatDateDDMMYYYY } from '../utils/formatters';
 
 export default function AdminTermsPage() {
   const { showToast } = useToast();
+  const [adminTab, setAdminTab] = useState('policies'); // policies | acceptances
   const [policies, setPolicies] = useState([]);
   const [selectedId, setSelectedId] = useState('');
   const [title, setTitle] = useState('');
@@ -26,6 +30,15 @@ export default function AdminTermsPage() {
   const [sections, setSections] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  const [acceptancesData, setAcceptancesData] = useState({
+    publishedPolicy: null,
+    customers: [],
+    guestAcceptances: [],
+    counts: { accepted: 0, pending: 0, blocked: 0, guests: 0 },
+  });
+  const [acceptanceFilter, setAcceptanceFilter] = useState('all'); // all | accepted | pending | blocked | guests
+  const [loadingAcceptances, setLoadingAcceptances] = useState(false);
 
   const selectPolicy = (policy) => {
     if (!policy) return;
@@ -60,10 +73,39 @@ export default function AdminTermsPage() {
     }
   };
 
+  const loadAcceptances = async () => {
+    setLoadingAcceptances(true);
+    try {
+      const { data } = await api.get('/terms/admin/acceptances');
+      setAcceptancesData(data);
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to load acceptance records'), 'error');
+    } finally {
+      setLoadingAcceptances(false);
+    }
+  };
+
   useEffect(() => {
     loadPolicies();
+    loadAcceptances();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const handleUpdateCustomerAccess = async (userId, status) => {
+    try {
+      await api.put(`/terms/admin/customers/${userId}/access`, { status });
+      showToast(
+        status === 'blocked'
+          ? 'Customer access blocked'
+          : status === 'allowed'
+          ? 'Customer access manually allowed'
+          : 'Customer access reset to policy rule'
+      );
+      loadAcceptances();
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to update customer access'), 'error');
+    }
+  };
 
   const selectedPolicy = policies.find((p) => p._id === selectedId);
 
@@ -211,6 +253,200 @@ export default function AdminTermsPage() {
       {loading ? (
         <div className="bg-white rounded-2xl border p-8 h-96 animate-pulse" />
       ) : (
+        <div className="space-y-6">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setAdminTab('policies')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-colors ${
+                adminTab === 'policies'
+                  ? 'bg-[#8B1E3F] text-white shadow-sm'
+                  : 'bg-white border border-stone-200 text-stone-700 hover:bg-amber-50'
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5" />
+              Policy &amp; Versions
+            </button>
+            <button
+              type="button"
+              onClick={() => setAdminTab('acceptances')}
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-colors ${
+                adminTab === 'acceptances'
+                  ? 'bg-[#8B1E3F] text-white shadow-sm'
+                  : 'bg-white border border-stone-200 text-stone-700 hover:bg-amber-50'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              Acceptance Management ({acceptancesData.counts?.accepted || 0} Accepted /{' '}
+              {acceptancesData.counts?.pending || 0} Pending)
+            </button>
+          </div>
+
+          {adminTab === 'acceptances' ? (
+            <div className="space-y-5">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="bg-white rounded-2xl border border-emerald-200 p-4">
+                  <p className="text-xs text-stone-500 font-semibold">Accepted Customers</p>
+                  <p className="font-display text-2xl font-bold text-emerald-700 mt-1">
+                    {acceptancesData.counts?.accepted || 0}
+                  </p>
+                </div>
+                <div className="bg-white rounded-2xl border border-amber-200 p-4">
+                  <p className="text-xs text-stone-500 font-semibold">Pending Customers</p>
+                  <p className="font-display text-2xl font-bold text-[#D97706] mt-1">
+                    {acceptancesData.counts?.pending || 0}
+                  </p>
+                </div>
+                <div className="bg-white rounded-2xl border border-red-200 p-4">
+                  <p className="text-xs text-stone-500 font-semibold">Restricted / Blocked</p>
+                  <p className="font-display text-2xl font-bold text-red-600 mt-1">
+                    {acceptancesData.counts?.blocked || 0}
+                  </p>
+                </div>
+                <div className="bg-white rounded-2xl border border-stone-200 p-4">
+                  <p className="text-xs text-stone-500 font-semibold">Guest Acceptances</p>
+                  <p className="font-display text-2xl font-bold text-[#8B1E3F] mt-1">
+                    {acceptancesData.counts?.guests || 0}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {[
+                  { id: 'all', label: 'All Customers' },
+                  { id: 'accepted', label: 'Accepted' },
+                  { id: 'pending', label: 'Pending' },
+                  { id: 'blocked', label: 'Restricted / Blocked' },
+                  { id: 'guests', label: 'Guest Records' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setAcceptanceFilter(f.id)}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border ${
+                      acceptanceFilter === f.id
+                        ? 'bg-[#8B1E3F] text-white border-[#8B1E3F]'
+                        : 'bg-white text-stone-700 border-stone-200 hover:bg-amber-50'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              {loadingAcceptances ? (
+                <div className="bg-white rounded-2xl border p-8 h-60 animate-pulse" />
+              ) : acceptanceFilter === 'guests' ? (
+                <div className="bg-white rounded-2xl border border-amber-200/80 overflow-x-auto">
+                  <table className="w-full text-left text-xs sm:text-sm">
+                    <thead className="bg-[#FAF8F5] text-stone-600 border-b">
+                      <tr>
+                        <th className="px-4 py-3">Guest Identifier</th>
+                        <th className="px-4 py-3">Policy Version</th>
+                        <th className="px-4 py-3">Accepted At</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {(acceptancesData.guestAcceptances || []).length === 0 ? (
+                        <tr>
+                          <td colSpan={3} className="py-8 text-center text-stone-400">
+                            No guest acceptance records yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        acceptancesData.guestAcceptances.map((g) => (
+                          <tr key={g._id}>
+                            <td className="px-4 py-3 font-mono text-xs text-stone-700">
+                              {g.guestId}
+                            </td>
+                            <td className="px-4 py-3 font-semibold text-[#8B1E3F]">
+                              v{g.version}
+                            </td>
+                            <td className="px-4 py-3 text-stone-500">
+                              {g.acceptedAt ? new Date(g.acceptedAt).toLocaleString() : '-'}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="bg-white rounded-2xl border border-amber-200/80 overflow-x-auto">
+                  <table className="w-full text-left text-xs sm:text-sm">
+                    <thead className="bg-[#FAF8F5] text-stone-600 border-b">
+                      <tr>
+                        <th className="px-4 py-3">Customer</th>
+                        <th className="px-4 py-3">Accepted Version</th>
+                        <th className="px-4 py-3">Accepted Date</th>
+                        <th className="px-4 py-3">Access Status</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {(acceptancesData.customers || [])
+                        .filter((c) => acceptanceFilter === 'all' || c.category === acceptanceFilter)
+                        .map((c) => (
+                          <tr key={c._id}>
+                            <td className="px-4 py-3">
+                              <p className="font-bold text-stone-900">{c.name}</p>
+                              <p className="text-xs text-stone-500">{c.email}</p>
+                            </td>
+                            <td className="px-4 py-3 font-semibold">
+                              {c.termsAcceptance?.version
+                                ? `v${c.termsAcceptance.version}`
+                                : 'Not Accepted'}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-stone-500">
+                              {c.termsAcceptance?.acceptedAt
+                                ? new Date(c.termsAcceptance.acceptedAt).toLocaleString()
+                                : '-'}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase ${
+                                  c.category === 'blocked'
+                                    ? 'bg-red-100 text-red-700'
+                                    : c.category === 'accepted'
+                                    ? 'bg-emerald-100 text-emerald-700'
+                                    : 'bg-amber-100 text-[#8B1E3F]'
+                                }`}
+                              >
+                                {c.termsAccessStatus === 'allowed'
+                                  ? 'Allowed (Override)'
+                                  : c.category}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
+                              {c.termsAccessStatus !== 'allowed' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateCustomerAccess(c._id, 'allowed')}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold"
+                                >
+                                  <ShieldCheck className="w-3 h-3" />
+                                  Allow
+                                </button>
+                              )}
+                              {c.termsAccessStatus !== 'blocked' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateCustomerAccess(c._id, 'blocked')}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-red-600 hover:bg-red-500 text-white text-[11px] font-semibold"
+                                >
+                                  <ShieldAlert className="w-3 h-3" />
+                                  Block
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Version History Sidebar */}
           <aside className="lg:col-span-4 bg-white rounded-2xl border border-amber-200/80 p-5 shadow-sm space-y-4">
@@ -422,6 +658,8 @@ export default function AdminTermsPage() {
               ))}
             </div>
           </div>
+        </div>
+          )}
         </div>
       )}
     </AdminLayout>

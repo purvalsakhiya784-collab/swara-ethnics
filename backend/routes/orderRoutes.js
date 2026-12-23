@@ -11,13 +11,14 @@ const {
   updateOrderStatusAdmin,
 } = require('../controllers/orderController');
 const { protect, optionalAuth, adminOnly } = require('../middleware/authMiddleware');
+const { requireTermsAcceptance } = require('../middleware/termsMiddleware');
 
 const router = express.Router();
 
 router.get('/config', getStoreConfig);
 router.post('/validate-coupon', optionalAuth, validateCouponPublic);
-router.post('/', optionalAuth, createOrder);
-router.post('/razorpay/verify', optionalAuth, verifyRazorpayPayment);
+router.post('/', optionalAuth, requireTermsAcceptance, createOrder);
+router.post('/razorpay/verify', optionalAuth, requireTermsAcceptance, verifyRazorpayPayment);
 router.get('/my-orders', protect, getMyOrders);
 router.get('/admin/stats', protect, adminOnly, getAdminDashboardStats);
 router.get('/admin/all', protect, adminOnly, getAllOrdersAdmin);

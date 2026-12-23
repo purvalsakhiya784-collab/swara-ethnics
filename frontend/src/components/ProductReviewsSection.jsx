@@ -14,11 +14,13 @@ import {
 import api, { getErrorMessage } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useTerms } from '../context/TermsContext';
 import { formatDateDDMMYYYY, resolveImageUrl } from '../utils/formatters';
 
 export default function ProductReviewsSection({ productId, productName }) {
   const { user, isAuthenticated } = useAuth();
   const { showToast } = useToast();
+  const { requireTermsOrPrompt } = useTerms();
   const location = useLocation();
 
   const [reviews, setReviews] = useState([]);
@@ -103,6 +105,9 @@ export default function ProductReviewsSection({ productId, productName }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!requireTermsOrPrompt('submit a product review')) {
+      return;
+    }
     if (!isAuthenticated) {
       showToast('Please sign in to submit a review', 'error');
       return;

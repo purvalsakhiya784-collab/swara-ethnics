@@ -3,7 +3,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { X, LogIn, Eye, EyeOff, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import api, { getErrorMessage } from '../utils/api';
+import { useTerms } from '../context/TermsContext';
+import { getErrorMessage } from '../utils/api';
 import GoogleAuthButton from './GoogleAuthButton';
 import TermsPopupModal from './TermsPopupModal';
 
@@ -13,11 +14,16 @@ const TERMS_SESSION_KEY = 'swara_terms_popup_seen';
 export default function DelayedLoginModal() {
   const { isAuthenticated, login, loading } = useAuth();
   const { showToast } = useToast();
+  const {
+    publishedPolicy,
+    hasAcceptedLatest,
+    termsModalOpen,
+    openTermsModal,
+    closeTermsModal,
+  } = useTerms();
   const location = useLocation();
 
   const [isOpen, setIsOpen] = useState(false);
-  const [termsOpen, setTermsOpen] = useState(false);
-  const [publishedPolicy, setPublishedPolicy] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -48,35 +54,32 @@ export default function DelayedLoginModal() {
       return;
     }
 
-    termsTimerRef.current = setTimeout(async () => {
+    termsTimerRef.current = setTimeout(() => {
       termsTimerRef.current = null;
-      if (isExcludedRoute) return;
+      if (isExcludedRoute || hasAcceptedLatest) return;
       try {
         if (sessionStorage.getItem(TERMS_SESSION_KEY) === 'true') return;
-        const { data } = await api.get('/terms/published');
-        const policy = data?.policy;
-        if (!policy) return;
         sessionStorage.setItem(TERMS_SESSION_KEY, 'true');
-        setPublishedPolicy(policy);
-        setTermsOpen(true);
       } catch {
-        // ignore non-blocking fetch errors
+        // ignore storage errors
       }
+      openTermsModal();
     }, delayMs);
   };
 
-  // 1. Initial 10s timer for Login popup (for guests) or 5s Terms check (for authenticated users)
   useEffect(() => {
     if (isExcludedRoute) {
       setIsOpen(false);
-      setTermsOpen(false);
+      closeTermsModal();
       clearTermsTimer();
       return undefined;
     }
 
     if (isAuthenticated) {
       setIsOpen(false);
-      scheduleTermsPopup(5000);
+      if (!hasAcceptedLatest) {
+        scheduleTermsPopup(5000);
+      }
       return () => clearTermsTimer();
     }
 
@@ -97,7 +100,6 @@ export default function DelayedLoginModal() {
       } catch {
         // ignore storage errors
       }
-      setTermsOpen(false);
       setIsOpen(true);
     }, 10000);
 
@@ -105,7 +107,7 @@ export default function DelayedLoginModal() {
       clearTimeout(loginTimer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated, isExcludedRoute]);
+  }, [isAuthenticated, isExcludedRoute, hasAcceptedLatest]);
 
   useEffect(() => {
     return () => clearTermsTimer();
@@ -258,9 +260,8 @@ export default function DelayedLoginModal() {
       )}
 
       <TermsPopupModal
-        isOpen={!isOpen && termsOpen && !isExcludedRoute}
+        isOpen={!isOpen && termsModalOpen && !isExcludedRoute}
         policy={publishedPolicy}
-        onClose={() => setTermsOpen(false)}
       />
     </>
   );

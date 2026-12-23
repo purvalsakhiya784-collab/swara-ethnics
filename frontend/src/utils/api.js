@@ -16,6 +16,10 @@ api.interceptors.request.use((config) => {
         config.headers.Authorization = `Bearer ${parsed.token}`;
       }
     }
+    const guestId = localStorage.getItem('swara_guest_id');
+    if (guestId) {
+      config.headers['X-Guest-Id'] = guestId;
+    }
   } catch {
     localStorage.removeItem('rangoli_auth');
   }
@@ -27,6 +31,11 @@ api.interceptors.response.use(
   async (error) => {
     const config = error?.config;
     const status = error?.response?.status;
+    if (status === 403 && error?.response?.data?.code === 'TERMS_REQUIRED') {
+      window.dispatchEvent(
+        new CustomEvent('swara:terms-required', { detail: error.response.data })
+      );
+    }
 
     if (
       config &&

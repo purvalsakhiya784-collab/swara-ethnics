@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import api from '../utils/api';
 import { useAuth } from './AuthContext';
+import { useTerms } from './TermsContext';
 
 const CartContext = createContext(null);
 const CART_KEY = 'rangoli_cart';
@@ -29,6 +30,7 @@ const mergeCartItems = (serverItems = [], localItems = []) => {
 
 export function CartProvider({ children }) {
   const { user, isAuthenticated } = useAuth();
+  const { requireTermsOrPrompt } = useTerms();
   const [items, setItems] = useState(readLocalCart);
   const hydratedUserIdRef = useRef(null);
   const prevAuthRef = useRef(isAuthenticated);
@@ -82,6 +84,13 @@ export function CartProvider({ children }) {
 
   const addToCart = useCallback(
     (product, variant, quantity = 1) => {
+      if (!requireTermsOrPrompt('add items to your cart')) {
+        return {
+          ok: false,
+          requireTerms: true,
+          reason: 'Please accept Terms & Conditions to add items to your cart',
+        };
+      }
       if (!isAuthenticated) {
         return {
           ok: false,

@@ -13,6 +13,7 @@ import api, { getErrorMessage } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
+import { useTerms } from '../context/TermsContext';
 import {
   formatINR,
   formatDateDDMMYYYY,
@@ -24,6 +25,7 @@ export default function CheckoutPage() {
   const { user, isAuthenticated, saveAddress } = useAuth();
   const { items, cartTotal, clearCart } = useCart();
   const { showToast } = useToast();
+  const { hasAcceptedLatest, isBlocked, requireTermsOrPrompt, openTermsModal } = useTerms();
   const navigate = useNavigate();
 
   const [storeConfig, setStoreConfig] = useState({
@@ -105,6 +107,11 @@ export default function CheckoutPage() {
         if (!exists) {
           await saveAddress({ address }).catch(() => {});
         }
+      }
+
+      if (!requireTermsOrPrompt('place an order')) {
+        setSubmitting(false);
+        return;
       }
 
       if (!termsAccepted) {
@@ -556,9 +563,28 @@ export default function CheckoutPage() {
               </span>
             </label>
 
+            {!hasAcceptedLatest && (
+              <div className="rounded-xl bg-amber-50 border border-amber-300 p-3 text-xs text-stone-700 flex items-center justify-between gap-2">
+                <span>
+                  {isBlocked
+                    ? 'Your account access is restricted by Admin.'
+                    : 'Please accept our latest Terms & Conditions to unlock checkout.'}
+                </span>
+                {!isBlocked && (
+                  <button
+                    type="button"
+                    onClick={openTermsModal}
+                    className="px-3 py-1 rounded-full bg-[#8B1E3F] text-white font-semibold shrink-0"
+                  >
+                    Accept Now
+                  </button>
+                )}
+              </div>
+            )}
+
             <button
               type="submit"
-              disabled={submitting || !termsAccepted}
+              disabled={submitting || !termsAccepted || isBlocked}
               className="w-full py-3.5 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] disabled:bg-stone-400 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md transition-colors"
             >
               <Lock className="w-4 h-4" />

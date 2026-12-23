@@ -11,6 +11,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import api, { getErrorMessage } from '../utils/api';
 import { useAuth } from './AuthContext';
 import { useToast } from './ToastContext';
+import { useTerms } from './TermsContext';
 
 const WishlistContext = createContext(null);
 const PENDING_WISHLIST_KEY = 'swara_pending_wishlist';
@@ -18,6 +19,7 @@ const PENDING_WISHLIST_KEY = 'swara_pending_wishlist';
 export function WishlistProvider({ children }) {
   const { user, isAuthenticated } = useAuth();
   const { showToast } = useToast();
+  const { requireTermsOrPrompt } = useTerms();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -140,6 +142,7 @@ export function WishlistProvider({ children }) {
 
   const addToWishlist = useCallback(
     async (productId) => {
+      if (!requireTermsOrPrompt('save items to your wishlist')) return false;
       if (!productId || !requireAuthForWishlist(productId)) return false;
       const id = String(productId);
       if (pendingIds.includes(id)) return false;
@@ -175,6 +178,7 @@ export function WishlistProvider({ children }) {
 
   const removeFromWishlist = useCallback(
     async (productId) => {
+      if (!requireTermsOrPrompt('update your wishlist')) return false;
       if (!productId || !isAuthenticated) return false;
       const id = String(productId);
       if (pendingIds.includes(id)) return false;

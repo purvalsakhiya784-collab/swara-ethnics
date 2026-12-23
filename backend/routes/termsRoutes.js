@@ -2,18 +2,25 @@ const express = require('express');
 const {
   getPublishedTerms,
   acceptPublishedTerms,
+  syncGuestAcceptance,
+  getTermsAcceptancesAdmin,
+  updateCustomerTermsAccessAdmin,
   getAllTermsAdmin,
   createTermsAdmin,
   updateTermsAdmin,
   publishTermsAdmin,
   deleteTermsAdmin,
 } = require('../controllers/termsController');
-const { protect, adminOnly } = require('../middleware/authMiddleware');
+const { protect, optionalAuth, adminOnly } = require('../middleware/authMiddleware');
 
 const router = express.Router();
 
 router.get('/published', getPublishedTerms);
-router.post('/accept', protect, acceptPublishedTerms);
+router.post('/accept', optionalAuth, acceptPublishedTerms);
+router.post('/sync-guest', protect, syncGuestAcceptance);
+
+router.get('/admin/acceptances', protect, adminOnly, getTermsAcceptancesAdmin);
+router.put('/admin/customers/:userId/access', protect, adminOnly, updateCustomerTermsAccessAdmin);
 
 router.get('/admin/all', protect, adminOnly, getAllTermsAdmin);
 router.post('/admin', protect, adminOnly, createTermsAdmin);

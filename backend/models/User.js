@@ -81,6 +81,11 @@ const userSchema = new mongoose.Schema(
       policyId: { type: mongoose.Schema.Types.ObjectId, ref: 'TermsPolicy', default: null },
       acceptedAt: { type: Date, default: null },
     },
+    termsAccessStatus: {
+      type: String,
+      enum: ['default', 'allowed', 'blocked'],
+      default: 'default',
+    },
   },
   { timestamps: true }
 );

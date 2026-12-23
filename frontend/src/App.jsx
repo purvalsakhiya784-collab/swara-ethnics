@@ -5,6 +5,7 @@ import { CartProvider } from './context/CartContext';
 import { WishlistProvider } from './context/WishlistContext';
 import { ToastProvider } from './context/ToastContext';
 import { NotificationProvider } from './context/NotificationContext';
+import { TermsProvider } from './context/TermsContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import DelayedLoginModal from './components/DelayedLoginModal';
@@ -247,13 +248,15 @@ export default function App() {
     <BrowserRouter>
       <ToastProvider>
         <AuthProvider>
-          <NotificationProvider>
-            <CartProvider>
-              <WishlistProvider>
-                <AppShell />
-              </WishlistProvider>
-            </CartProvider>
-          </NotificationProvider>
+          <TermsProvider>
+            <NotificationProvider>
+              <CartProvider>
+                <WishlistProvider>
+                  <AppShell />
+                </WishlistProvider>
+              </CartProvider>
+            </NotificationProvider>
+          </TermsProvider>
         </AuthProvider>
       </ToastProvider>
     </BrowserRouter>
