@@ -7,6 +7,7 @@ import { ToastProvider } from './context/ToastContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import DelayedLoginModal from './components/DelayedLoginModal';
+import FloatingActionButtons from './components/FloatingActionButtons';
 import ProtectedRoute from './components/ProtectedRoute';
 import HomePage from './pages/HomePage';
 import ShopPage from './pages/ShopPage';
@@ -223,6 +224,7 @@ function AppShell() {
         </ErrorBoundary>
       </main>
       {!isAdminRoute && <Footer />}
+      {!isAdminRoute && <FloatingActionButtons />}
       {!isAdminRoute && <DelayedLoginModal />}
     </div>
   );
