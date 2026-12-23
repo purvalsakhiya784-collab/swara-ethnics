@@ -814,12 +814,19 @@ export default function AdminHeroManagerPage() {
                   )}
                 </div>
                 <div className="min-w-0">
-                  <p className="font-bold text-stone-900 truncate">
-                    {b.title}{' '}
-                    {b.highlightedText && (
-                      <span className="text-[#8B1E3F]">{b.highlightedText}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-bold text-stone-900 truncate">
+                      {b.title}{' '}
+                      {b.highlightedText && (
+                        <span className="text-[#8B1E3F]">{b.highlightedText}</span>
+                      )}
+                    </p>
+                    {b.isDefault && (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-[#8B1E3F] text-[10px] font-bold uppercase tracking-wider shrink-0">
+                        Default / Inbuilt Banner
+                      </span>
                     )}
-                  </p>
+                  </div>
                   <p className="text-xs text-stone-500 truncate">{b.subtitle}</p>
                   <p className="text-[11px] text-stone-400 mt-0.5">
                     Order: {idx + 1} •{' '}

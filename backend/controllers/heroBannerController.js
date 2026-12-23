@@ -1,9 +1,12 @@
 const mongoose = require('mongoose');
 const HeroBanner = require('../models/HeroBanner');
+const StoreSetting = require('../models/StoreSetting');
 const { uploadProductImages, deleteProductImage } = require('../middleware/uploadMiddleware');
 
 const DEFAULT_BANNERS = [
   {
+    defaultKey: 'default-navratri-2026',
+    isDefault: true,
     subtitle: 'Navratri & Wedding Collection 2026',
     title: 'Handcrafted Chaniya Cholis for Little',
     highlightedText: 'Festive Stars',
@@ -28,6 +31,8 @@ const DEFAULT_BANNERS = [
     autoplay: true,
   },
   {
+    defaultKey: 'default-festive-combo',
+    isDefault: true,
     subtitle: 'Limited Time Festive Offer',
     title: 'Festive Combo: Buy 2, Get Extra',
     highlightedText: '15% Off',
@@ -52,6 +57,8 @@ const DEFAULT_BANNERS = [
     autoplay: true,
   },
   {
+    defaultKey: 'default-sizing-help',
+    isDefault: true,
     subtitle: 'Custom Fit & Sizing Help',
     title: 'Authentic Mirror Work for Every',
     highlightedText: 'Little Twirl',
@@ -79,10 +86,31 @@ const DEFAULT_BANNERS = [
 ];
 
 const ensureDefaultHeroBanners = async () => {
-  const count = await HeroBanner.countDocuments();
-  if (count === 0) {
-    await HeroBanner.insertMany(DEFAULT_BANNERS, { ordered: false }).catch(() => {});
+  const setting = await StoreSetting.findOne({ key: 'default' })
+    .select('heroDefaultsMigrated')
+    .lean();
+  if (setting?.heroDefaultsMigrated) return;
+
+  for (const item of DEFAULT_BANNERS) {
+    const existing = await HeroBanner.findOne({
+      $or: [{ defaultKey: item.defaultKey }, { title: item.title }],
+    });
+    if (existing) {
+      if (!existing.isDefault || !existing.defaultKey) {
+        existing.isDefault = true;
+        existing.defaultKey = item.defaultKey;
+        await existing.save().catch(() => {});
+      }
+    } else {
+      await HeroBanner.create(item).catch(() => {});
+    }
   }
+
+  await StoreSetting.findOneAndUpdate(
+    { key: 'default' },
+    { $set: { heroDefaultsMigrated: true } },
+    { upsert: true }
+  ).catch(() => {});
 };
 
 const isValidBannerUrl = (url = '') => {
@@ -343,9 +371,11 @@ const duplicateHeroBannerAdmin = async (req, res, next) => {
       res.status(404);
       return next(new Error('Hero banner not found'));
     }
-    const { _id, createdAt, updatedAt, __v, desktopImagePublicId, mobileImagePublicId, ...rest } = source;
+    const { _id, createdAt, updatedAt, __v, desktopImagePublicId, mobileImagePublicId, isDefault, defaultKey, ...rest } = source;
     const copy = await HeroBanner.create({
       ...rest,
+      isDefault: false,
+      defaultKey: '',
       title: `${source.title} (Copy)`,
       sortOrder: (source.sortOrder || 0) + 1,
     });

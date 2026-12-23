@@ -58,6 +58,8 @@ const heroBannerSchema = new mongoose.Schema(
     overlayOpacity: { type: Number, min: 0, max: 1, default: 0.25 },
     autoplay: { type: Boolean, default: true },
     isActive: { type: Boolean, default: true },
+    isDefault: { type: Boolean, default: false },
+    defaultKey: { type: String, trim: true, default: '' },
     sortOrder: { type: Number, default: 0 },
     startDate: { type: Date, default: null },
     endDate: { type: Date, default: null },
