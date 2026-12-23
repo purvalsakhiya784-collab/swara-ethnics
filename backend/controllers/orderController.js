@@ -4,6 +4,7 @@ const Product = require('../models/Product');
 const Coupon = require('../models/Coupon');
 const InventoryLog = require('../models/InventoryLog');
 const Notification = require('../models/Notification');
+const { ensureDefaultPublishedTerms } = require('./termsController');
 const { emitToAdmins, emitToUser } = require('../socket');
 const StoreSetting = require('../models/StoreSetting');
 const { isRazorpayEnabled, getRazorpayInstance } = require('../config/razorpay');
@@ -116,7 +117,18 @@ const createOrder = async (req, res, next) => {
   const decremented = [];
 
   try {
-    const { shippingAddress, items, paymentMethod = 'COD', couponCode } = req.body;
+    const {
+      shippingAddress,
+      items,
+      paymentMethod = 'COD',
+      couponCode,
+      termsAccepted,
+    } = req.body;
+
+    if (termsAccepted !== true) {
+      res.status(400);
+      return next(new Error('Please accept the Terms & Conditions before placing your order'));
+    }
 
     if (!shippingAddress || !Array.isArray(items) || items.length === 0) {
       res.status(400);
@@ -230,6 +242,8 @@ const createOrder = async (req, res, next) => {
       });
     }
 
+    const activePolicy = await ensureDefaultPublishedTerms();
+
     const order = await Order.create({
       orderId,
       user: req.user ? req.user._id : null,
@@ -242,6 +256,12 @@ const createOrder = async (req, res, next) => {
       paymentStatus: 'Pending',
       razorpayOrderId: razorpayOrder ? razorpayOrder.id : '',
       orderStatus: 'Placed',
+      termsAcceptance: {
+        accepted: true,
+        version: activePolicy?.version || '1.0',
+        policyId: activePolicy?._id || null,
+        acceptedAt: new Date(),
+      },
     });
 
     if (appliedCoupon) {

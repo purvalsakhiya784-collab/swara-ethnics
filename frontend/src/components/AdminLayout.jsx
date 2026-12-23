@@ -25,6 +25,7 @@ import {
   Sparkles,
   ExternalLink,
   Image as ImageIcon,
+  FileText,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -48,6 +49,7 @@ const SIDEBAR_ITEMS = [
   { label: 'Homepage Hero Manager', to: '/admin/hero-banners', icon: ImageIcon },
   { label: 'Reels / Videos Manager', to: '/admin/reels', icon: Video },
   { label: 'Settings', to: '/admin/settings', icon: Settings },
+  { label: 'Terms & Conditions', to: '/admin/terms', icon: FileText },
   { label: 'Admin Profile', to: '/admin/profile', icon: UserCheck },
 ];
 

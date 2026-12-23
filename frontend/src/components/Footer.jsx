@@ -56,6 +56,11 @@ export default function Footer() {
                 Designer Silk
               </Link>
             </li>
+            <li>
+              <Link to="/terms-and-conditions" className="hover:text-amber-300">
+                Terms &amp; Conditions
+              </Link>
+            </li>
           </ul>
         </div>
 
@@ -87,10 +92,15 @@ export default function Footer() {
         </div>
       </div>
 
-      <div className="border-t border-white/10 py-4 px-4 text-center text-xs text-amber-100/60 flex items-center justify-center gap-1">
-        <span>Made with</span>
-        <Heart className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-        <span>for festive childhood memories • SwaraEthnics © 2026</span>
+      <div className="border-t border-white/10 py-4 px-4 text-center text-xs text-amber-100/60 flex flex-wrap items-center justify-center gap-2">
+        <span className="inline-flex items-center gap-1">
+          Made with <Heart className="w-3.5 h-3.5 text-amber-400 fill-amber-400" /> for festive
+          childhood memories • SwaraEthnics © 2026
+        </span>
+        <span>•</span>
+        <Link to="/terms-and-conditions" className="underline hover:text-amber-300">
+          Terms &amp; Conditions
+        </Link>
       </div>
     </footer>
   );

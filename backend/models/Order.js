@@ -69,6 +69,12 @@ const orderSchema = new mongoose.Schema(
     trackingId: { type: String, trim: true, default: '' },
     trackingUrl: { type: String, trim: true, default: '' },
     shippedAt: { type: Date, default: null },
+    termsAcceptance: {
+      accepted: { type: Boolean, default: false },
+      version: { type: String, default: '' },
+      policyId: { type: mongoose.Schema.Types.ObjectId, ref: 'TermsPolicy', default: null },
+      acceptedAt: { type: Date, default: null },
+    },
   },
   { timestamps: true }
 );

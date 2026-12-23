@@ -43,6 +43,8 @@ export default function CheckoutPage() {
   });
   const [saveToProfile, setSaveToProfile] = useState(true);
   const [paymentMethod, setPaymentMethod] = useState('COD');
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [publishedTermsVersion, setPublishedTermsVersion] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState(null);
 
@@ -50,6 +52,12 @@ export default function CheckoutPage() {
     api
       .get('/orders/config')
       .then(({ data }) => setStoreConfig(data))
+      .catch(() => {});
+    api
+      .get('/terms/published')
+      .then(({ data }) => {
+        if (data?.policy?.version) setPublishedTermsVersion(data.policy.version);
+      })
       .catch(() => {});
   }, []);
 
@@ -99,6 +107,12 @@ export default function CheckoutPage() {
         }
       }
 
+      if (!termsAccepted) {
+        showToast('Please accept the Terms & Conditions before placing your order', 'error');
+        setSubmitting(false);
+        return;
+      }
+
       const payload = {
         shippingAddress: address,
         items: items.map((i) => ({
@@ -107,6 +121,7 @@ export default function CheckoutPage() {
           quantity: i.quantity,
         })),
         paymentMethod,
+        termsAccepted: true,
       };
 
       const { data } = await api.post('/orders', payload);
@@ -519,9 +534,31 @@ export default function CheckoutPage() {
               </div>
             </div>
 
+            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#FAF8F5] border border-amber-200/80 text-xs text-stone-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={termsAccepted}
+                onChange={(e) => setTermsAccepted(e.target.checked)}
+                className="mt-0.5 accent-[#8B1E3F] w-4 h-4 shrink-0"
+              />
+              <span className="leading-relaxed">
+                I have read and agree to the{' '}
+                <Link
+                  to="/terms-and-conditions"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-bold text-[#8B1E3F] underline hover:text-[#D97706]"
+                >
+                  Swara Ethnics Terms &amp; Conditions
+                </Link>
+                {publishedTermsVersion ? ` (v${publishedTermsVersion})` : ''}, including the
+                No Return &amp; No Exchange policy with statutory exceptions.
+              </span>
+            </label>
+
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || !termsAccepted}
               className="w-full py-3.5 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] disabled:bg-stone-400 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md transition-colors"
             >
               <Lock className="w-4 h-4" />

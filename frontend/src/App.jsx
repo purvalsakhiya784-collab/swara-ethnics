@@ -21,6 +21,7 @@ import WishlistPage from './pages/WishlistPage';
 import ReelsPage from './pages/ReelsPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
+import TermsAndConditionsPage from './pages/TermsAndConditionsPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 import AdminProductsPage from './pages/AdminProductsPage';
 import AdminHomepageProductsPage from './pages/AdminHomepageProductsPage';
@@ -33,6 +34,7 @@ import AdminAnalyticsPage from './pages/AdminAnalyticsPage';
 import AdminReelsPage from './pages/AdminReelsPage';
 import AdminCategoriesPage from './pages/AdminCategoriesPage';
 import AdminProfilePage from './pages/AdminProfilePage';
+import AdminTermsPage from './pages/AdminTermsPage';
 import {
   AdminReviewsPage,
   AdminWishlistInsightsPage,
@@ -58,6 +60,7 @@ function AppShell() {
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/terms-and-conditions" element={<TermsAndConditionsPage />} />
 
           <Route
             path="/orders"
@@ -209,6 +212,14 @@ function AppShell() {
             element={
               <ProtectedRoute adminOnly>
                 <AdminSettingsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/terms"
+            element={
+              <ProtectedRoute adminOnly>
+                <AdminTermsPage />
               </ProtectedRoute>
             }
           />
