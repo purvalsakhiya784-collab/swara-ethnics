@@ -1,4 +1,5 @@
 const TermsPolicy = require('../models/TermsPolicy');
+const User = require('../models/User');
 const { DEFAULT_TERMS_SECTIONS } = require('../utils/defaultTerms');
 
 const slugifySection = (title, index) => {
@@ -210,9 +211,37 @@ const deleteTermsAdmin = async (req, res, next) => {
   }
 };
 
+const acceptPublishedTerms = async (req, res, next) => {
+  try {
+    const policy = await ensureDefaultPublishedTerms();
+    const acceptance = {
+      accepted: true,
+      version: policy.version,
+      policyId: policy._id,
+      acceptedAt: new Date(),
+    };
+    const user = await User.findByIdAndUpdate(
+      req.user._id,
+      { $set: { termsAcceptance: acceptance } },
+      { new: true }
+    );
+    if (!user) {
+      res.status(404);
+      return next(new Error('User not found'));
+    }
+    res.json({
+      termsAcceptance: user.termsAcceptance,
+      message: `Terms & Conditions v${policy.version} accepted`,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 module.exports = {
   ensureDefaultPublishedTerms,
   getPublishedTerms,
+  acceptPublishedTerms,
   getAllTermsAdmin,
   createTermsAdmin,
   updateTermsAdmin,

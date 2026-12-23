@@ -1,50 +1,136 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { X, LogIn, Eye, EyeOff, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { getErrorMessage } from '../utils/api';
+import api, { getErrorMessage } from '../utils/api';
 import GoogleAuthButton from './GoogleAuthButton';
+import TermsPopupModal, { GUEST_TERMS_STORAGE_KEY } from './TermsPopupModal';
 
-const SESSION_KEY = 'swara_login_popup_seen';
+const LOGIN_SESSION_KEY = 'swara_login_popup_seen';
+const TERMS_SESSION_KEY = 'swara_terms_popup_seen';
+
+const hasAcceptedPolicy = (user, isAuthenticated, publishedVersion) => {
+  if (!publishedVersion) return false;
+  if (isAuthenticated && user?.termsAcceptance?.accepted) {
+    return user.termsAcceptance.version === publishedVersion;
+  }
+  try {
+    const raw = localStorage.getItem(GUEST_TERMS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return Boolean(parsed?.accepted && parsed?.version === publishedVersion);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return false;
+};
 
 export default function DelayedLoginModal() {
-  const { isAuthenticated, login, loading } = useAuth();
+  const { user, isAuthenticated, login, loading } = useAuth();
   const { showToast } = useToast();
   const location = useLocation();
 
   const [isOpen, setIsOpen] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
+  const [publishedPolicy, setPublishedPolicy] = useState(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  const onAuthPage = location.pathname === '/login' || location.pathname === '/register';
+  const termsTimerRef = useRef(null);
 
+  const isExcludedRoute =
+    location.pathname === '/login' ||
+    location.pathname === '/register' ||
+    location.pathname === '/checkout' ||
+    location.pathname === '/terms-and-conditions' ||
+    location.pathname.startsWith('/admin');
+
+  const clearTermsTimer = () => {
+    if (termsTimerRef.current) {
+      clearTimeout(termsTimerRef.current);
+      termsTimerRef.current = null;
+    }
+  };
+
+  const scheduleTermsPopup = (delayMs = 5000) => {
+    clearTermsTimer();
+    try {
+      if (sessionStorage.getItem(TERMS_SESSION_KEY) === 'true') {
+        return;
+      }
+    } catch {
+      return;
+    }
+
+    termsTimerRef.current = setTimeout(async () => {
+      termsTimerRef.current = null;
+      if (isExcludedRoute) return;
+      try {
+        if (sessionStorage.getItem(TERMS_SESSION_KEY) === 'true') return;
+        const { data } = await api.get('/terms/published');
+        const policy = data?.policy;
+        if (!policy) return;
+        if (hasAcceptedPolicy(user, isAuthenticated, policy.version)) {
+          sessionStorage.setItem(TERMS_SESSION_KEY, 'true');
+          return;
+        }
+        sessionStorage.setItem(TERMS_SESSION_KEY, 'true');
+        setPublishedPolicy(policy);
+        setTermsOpen(true);
+      } catch {
+        // ignore non-blocking fetch errors
+      }
+    }, delayMs);
+  };
+
+  // 1. Initial 10s timer for Login popup (for guests) or 5s Terms check (for authenticated users)
   useEffect(() => {
-    if (isAuthenticated || onAuthPage) {
+    if (isExcludedRoute) {
       setIsOpen(false);
+      setTermsOpen(false);
+      clearTermsTimer();
       return undefined;
     }
 
+    if (isAuthenticated) {
+      setIsOpen(false);
+      scheduleTermsPopup(5000);
+      return () => clearTermsTimer();
+    }
+
+    let loginAlreadySeen = false;
     try {
-      if (sessionStorage.getItem(SESSION_KEY) === 'true') {
-        return undefined;
-      }
+      loginAlreadySeen = sessionStorage.getItem(LOGIN_SESSION_KEY) === 'true';
     } catch {
       return undefined;
     }
 
-    const timer = setTimeout(() => {
+    if (loginAlreadySeen) {
+      return undefined;
+    }
+
+    const loginTimer = setTimeout(() => {
       try {
-        sessionStorage.setItem(SESSION_KEY, 'true');
+        sessionStorage.setItem(LOGIN_SESSION_KEY, 'true');
       } catch {
         // ignore storage errors
       }
+      setTermsOpen(false);
       setIsOpen(true);
     }, 10000);
 
-    return () => clearTimeout(timer);
-  }, [isAuthenticated, onAuthPage]);
+    return () => {
+      clearTimeout(loginTimer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated, isExcludedRoute]);
+
+  useEffect(() => {
+    return () => clearTermsTimer();
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -55,15 +141,19 @@ export default function DelayedLoginModal() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   const closeModal = () => {
     try {
-      sessionStorage.setItem(SESSION_KEY, 'true');
+      sessionStorage.setItem(LOGIN_SESSION_KEY, 'true');
     } catch {
       // ignore storage errors
     }
     setIsOpen(false);
+    if (!isExcludedRoute) {
+      scheduleTermsPopup(5000);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -77,13 +167,13 @@ export default function DelayedLoginModal() {
     }
   };
 
-  if (!isOpen || isAuthenticated || onAuthPage) return null;
-
   return (
-    <div
-      onClick={closeModal}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
-    >
+    <>
+      {isOpen && !isAuthenticated && !isExcludedRoute && (
+        <div
+          onClick={closeModal}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4"
+        >
       <div
         onClick={(e) => e.stopPropagation()}
         className="relative bg-[#FAF8F5] rounded-3xl max-w-md w-full p-6 sm:p-8 border border-amber-200 shadow-2xl space-y-5"
@@ -186,5 +276,13 @@ export default function DelayedLoginModal() {
         </div>
       </div>
     </div>
+      )}
+
+      <TermsPopupModal
+        isOpen={!isOpen && termsOpen && !isExcludedRoute}
+        policy={publishedPolicy}
+        onClose={() => setTermsOpen(false)}
+      />
+    </>
   );
 }

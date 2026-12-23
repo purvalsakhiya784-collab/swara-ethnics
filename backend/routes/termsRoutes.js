@@ -1,6 +1,7 @@
 const express = require('express');
 const {
   getPublishedTerms,
+  acceptPublishedTerms,
   getAllTermsAdmin,
   createTermsAdmin,
   updateTermsAdmin,
@@ -12,6 +13,7 @@ const { protect, adminOnly } = require('../middleware/authMiddleware');
 const router = express.Router();
 
 router.get('/published', getPublishedTerms);
+router.post('/accept', protect, acceptPublishedTerms);
 
 router.get('/admin/all', protect, adminOnly, getAllTermsAdmin);
 router.post('/admin', protect, adminOnly, createTermsAdmin);

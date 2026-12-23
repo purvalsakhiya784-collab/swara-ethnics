@@ -32,6 +32,12 @@ const formatUserResponse = (user, includeToken = false) => {
     role: user.role,
     isActive: user.isActive !== false,
     addresses: user.addresses || [],
+    termsAcceptance: user.termsAcceptance || {
+      accepted: false,
+      version: '',
+      policyId: null,
+      acceptedAt: null,
+    },
     lastLoginAt: user.lastLoginAt || null,
     createdAt: user.createdAt,
   };
