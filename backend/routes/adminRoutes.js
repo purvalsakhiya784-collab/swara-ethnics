@@ -20,6 +20,9 @@ const {
   deleteReviewAdmin,
   getWishlistInsightsAdmin,
   getNotificationsAdmin,
+  getUnreadNotificationCountAdmin,
+  markNotificationReadAdmin,
+  markAllNotificationsReadAdmin,
   getReelsAdmin,
   createReelAdmin,
   updateReelAdmin,
@@ -65,6 +68,9 @@ router.delete('/reviews/:id', deleteReviewAdmin);
 
 router.get('/wishlist', getWishlistInsightsAdmin);
 router.get('/notifications', getNotificationsAdmin);
+router.get('/notifications/unread-count', getUnreadNotificationCountAdmin);
+router.put('/notifications/read-all', markAllNotificationsReadAdmin);
+router.put('/notifications/:id/read', markNotificationReadAdmin);
 
 router.get('/reels', getReelsAdmin);
 router.post(

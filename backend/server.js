@@ -1,8 +1,10 @@
 require('dotenv').config();
+const http = require('http');
 const path = require('path');
 const express = require('express');
 const cors = require('cors');
 const { connectDB } = require('./config/db');
+const { initSocket } = require('./socket');
 const User = require('./models/User');
 const { seedDatabase } = require('./utils/seedData');
 const authRoutes = require('./routes/authRoutes');
@@ -71,8 +73,10 @@ const startServer = async () => {
     console.log(`Initialized empty DB with ${productsCount} products & demo accounts.`);
   }
   const app = createApp();
+  const server = http.createServer(app);
+  initSocket(server);
   const PORT = process.env.PORT || 5000;
-  app.listen(PORT, () => {
+  server.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
   });
 };

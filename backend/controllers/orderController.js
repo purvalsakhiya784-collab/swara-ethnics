@@ -3,6 +3,8 @@ const Order = require('../models/Order');
 const Product = require('../models/Product');
 const Coupon = require('../models/Coupon');
 const InventoryLog = require('../models/InventoryLog');
+const Notification = require('../models/Notification');
+const { emitToAdmins, emitToUser } = require('../socket');
 const StoreSetting = require('../models/StoreSetting');
 const { isRazorpayEnabled, getRazorpayInstance } = require('../config/razorpay');
 
@@ -255,6 +257,21 @@ const createOrder = async (req, res, next) => {
         }
       }
       await appliedCoupon.save().catch(() => {});
+    }
+
+    try {
+      const notif = await Notification.create({
+        recipientRole: 'admin',
+        type: 'order',
+        title: `New Order ${order.orderId}`,
+        description: `${shippingAddress?.fullName || 'Customer'} • ₹${finalAmount}`,
+        link: '/admin/orders',
+        orderId: order._id,
+        eventKey: `order:${order._id}:placed`,
+      });
+      emitToAdmins('admin:notification', { notification: notif });
+    } catch {
+      // ignore duplicate or non-blocking notification failure
     }
 
     res.status(201).json({
@@ -530,6 +547,14 @@ const updateOrderStatusAdmin = async (req, res, next) => {
     }
 
     const updated = await order.save();
+
+    if (updated.user) {
+      emitToUser(updated.user, 'order:statusUpdated', {
+        order: updated,
+        previousStatus,
+      });
+    }
+
     res.json(updated);
   } catch (err) {
     next(err);

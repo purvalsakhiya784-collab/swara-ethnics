@@ -27,6 +27,7 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationContext';
 import UserAvatar from './UserAvatar';
 import { AdminProfileMenu } from './UserProfileMenu';
 
@@ -52,6 +53,7 @@ const SIDEBAR_ITEMS = [
 
 export default function AdminLayout({ title, subtitle, actions, children }) {
   const { user, logout } = useAuth();
+  const { unreadCount, unreadBadge } = useNotifications();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -260,10 +262,24 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
               {actions}
               <Link
                 to="/admin/notifications"
-                className="p-2 rounded-full border border-stone-200 text-stone-600 hover:text-[#8B1E3F] hover:border-[#D97706] transition-colors"
-                title="Notifications"
+                className="relative p-2 rounded-full border border-stone-200 text-stone-600 hover:text-[#8B1E3F] hover:border-[#D97706] transition-colors"
+                title={
+                  unreadCount > 0
+                    ? `${unreadCount} unread notifications`
+                    : 'Notifications'
+                }
+                aria-label={
+                  unreadCount > 0
+                    ? `Notifications (${unreadCount} unread)`
+                    : 'Notifications'
+                }
               >
                 <Bell className="w-4 h-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#8B1E3F] text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
+                    {unreadBadge}
+                  </span>
+                )}
               </Link>
               <div className="hidden sm:block">
                 <AdminProfileMenu variant="admin" />

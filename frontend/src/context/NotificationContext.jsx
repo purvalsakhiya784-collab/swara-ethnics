@@ -1,0 +1,205 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { io } from 'socket.io-client';
+import api from '../utils/api';
+import { useAuth } from './AuthContext';
+import { useToast } from './ToastContext';
+
+const NotificationContext = createContext(null);
+
+const resolveSocketUrl = () => {
+  const apiUrl = import.meta.env.VITE_API_URL || '';
+  if (/^https?:\/\//i.test(apiUrl)) {
+    return apiUrl.replace(/\/api\/?$/i, '');
+  }
+  return undefined;
+};
+
+export const formatUnreadBadge = (count) => {
+  const num = Number(count) || 0;
+  if (num <= 0) return '';
+  if (num > 99) return '99+';
+  return String(num);
+};
+
+export function NotificationProvider({ children }) {
+  const { user, isAuthenticated, isAdmin } = useAuth();
+  const { showToast } = useToast();
+
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [socketConnected, setSocketConnected] = useState(false);
+  const [latestOrderUpdate, setLatestOrderUpdate] = useState(null);
+  const [latestAdminNotification, setLatestAdminNotification] = useState(null);
+  const [reconnectTick, setReconnectTick] = useState(0);
+
+  const socketRef = useRef(null);
+  const seenEventsRef = useRef(new Set());
+
+  const fetchUnreadCount = useCallback(async () => {
+    if (!isAuthenticated || !isAdmin) {
+      setUnreadCount(0);
+      return 0;
+    }
+    try {
+      const { data } = await api.get('/admin/notifications/unread-count');
+      const count = Number(data?.unreadCount) || 0;
+      setUnreadCount(count);
+      return count;
+    } catch {
+      return null;
+    }
+  }, [isAuthenticated, isAdmin]);
+
+  const markNotificationRead = useCallback(
+    async (notificationId) => {
+      if (!isAuthenticated || !isAdmin || !notificationId) return;
+      try {
+        const { data } = await api.put(`/admin/notifications/${notificationId}/read`);
+        if (typeof data?.unreadCount === 'number') {
+          setUnreadCount(data.unreadCount);
+        }
+      } catch {
+        // ignore transient error
+      }
+    },
+    [isAuthenticated, isAdmin]
+  );
+
+  const markAllNotificationsRead = useCallback(async () => {
+    if (!isAuthenticated || !isAdmin) return;
+    try {
+      const { data } = await api.put('/admin/notifications/read-all');
+      setUnreadCount(Number(data?.unreadCount) || 0);
+    } catch {
+      // ignore transient error
+    }
+  }, [isAuthenticated, isAdmin]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !user?.token) {
+      if (socketRef.current) {
+        socketRef.current.disconnect();
+        socketRef.current = null;
+      }
+      setSocketConnected(false);
+      setUnreadCount(0);
+      setLatestOrderUpdate(null);
+      setLatestAdminNotification(null);
+      return undefined;
+    }
+
+    if (isAdmin) {
+      fetchUnreadCount();
+    }
+
+    const socketUrl = resolveSocketUrl();
+    const socket = io(socketUrl, {
+      auth: { token: user.token },
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1500,
+      reconnectionDelayMax: 10000,
+    });
+    socketRef.current = socket;
+
+    socket.on('connect', () => {
+      setSocketConnected(true);
+      setReconnectTick((t) => t + 1);
+      if (isAdmin) {
+        fetchUnreadCount();
+      }
+    });
+
+    socket.on('disconnect', () => {
+      setSocketConnected(false);
+    });
+
+    socket.on('admin:notification', (payload) => {
+      if (!isAdmin) return;
+      const notif = payload?.notification;
+      const key = notif?.eventKey || notif?._id || `${Date.now()}`;
+      if (seenEventsRef.current.has(`admin:${key}`)) return;
+      seenEventsRef.current.add(`admin:${key}`);
+      if (seenEventsRef.current.size > 200) {
+        seenEventsRef.current.clear();
+      }
+
+      setUnreadCount((c) => c + 1);
+      setLatestAdminNotification(notif || { timestamp: Date.now() });
+      if (notif?.title) {
+        showToast(notif.title, 'info');
+      }
+    });
+
+    socket.on('order:statusUpdated', (payload) => {
+      const updatedOrder = payload?.order;
+      if (!updatedOrder?._id) return;
+
+      const dedupeKey = `order:${updatedOrder._id}:${updatedOrder.orderStatus}:${updatedOrder.updatedAt || ''}`;
+      if (seenEventsRef.current.has(dedupeKey)) return;
+      seenEventsRef.current.add(dedupeKey);
+      if (seenEventsRef.current.size > 200) {
+        seenEventsRef.current.clear();
+      }
+
+      setLatestOrderUpdate({ order: updatedOrder, receivedAt: Date.now() });
+      showToast(
+        `Order ${updatedOrder.orderId} is now ${updatedOrder.orderStatus}`,
+        'info'
+      );
+    });
+
+    return () => {
+      socket.disconnect();
+      socketRef.current = null;
+      setSocketConnected(false);
+    };
+  }, [isAuthenticated, isAdmin, user?.token, fetchUnreadCount, showToast]);
+
+  // Fallback polling ONLY when real-time socket is unavailable
+  useEffect(() => {
+    if (!isAuthenticated || socketConnected) return undefined;
+    const interval = setInterval(() => {
+      if (isAdmin) {
+        fetchUnreadCount();
+      } else {
+        setReconnectTick((t) => t + 1);
+      }
+    }, 30000);
+    return () => clearInterval(interval);
+  }, [isAuthenticated, isAdmin, socketConnected, fetchUnreadCount]);
+
+  return (
+    <NotificationContext.Provider
+      value={{
+        unreadCount,
+        unreadBadge: formatUnreadBadge(unreadCount),
+        socketConnected,
+        reconnectTick,
+        latestOrderUpdate,
+        latestAdminNotification,
+        fetchUnreadCount,
+        markNotificationRead,
+        markAllNotificationsRead,
+        setUnreadCount,
+      }}
+    >
+      {children}
+    </NotificationContext.Provider>
+  );
+}
+
+export function useNotifications() {
+  const ctx = useContext(NotificationContext);
+  if (!ctx) {
+    throw new Error('useNotifications must be used within NotificationProvider');
+  }
+  return ctx;
+}

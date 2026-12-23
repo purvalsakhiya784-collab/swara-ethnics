@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 
 const ORDER_STATUSES = [
+  'Pending',
   'Placed',
   'Confirmed',
   'Processing',

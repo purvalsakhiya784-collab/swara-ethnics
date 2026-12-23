@@ -10,6 +10,7 @@ const Category = require('../models/Category');
 const Reel = require('../models/Reel');
 const StoreSetting = require('../models/StoreSetting');
 const AdminActivity = require('../models/AdminActivity');
+const Notification = require('../models/Notification');
 const {
   productMatchesCategory,
   syncCategoriesFromProductsIfEmpty,
@@ -891,62 +892,184 @@ const getWishlistInsightsAdmin = async (req, res, next) => {
 };
 
 // Notifications
-const getNotificationsAdmin = async (req, res, next) => {
-  try {
-    const [orders, products, reviews] = await Promise.all([
-      Order.find().sort({ createdAt: -1 }).limit(15).lean(),
-      Product.find({ isActive: true }).lean(),
-      Review.find().sort({ createdAt: -1 }).limit(5).lean(),
-    ]);
+const syncRecentAdminNotifications = async () => {
+  const [orders, products, reviews] = await Promise.all([
+    Order.find({ orderStatus: { $in: ['Placed', 'Pending', 'Return Requested'] } })
+      .sort({ createdAt: -1 })
+      .limit(15)
+      .lean(),
+    Product.find({ isActive: true }).lean(),
+    Review.find().sort({ createdAt: -1 }).limit(5).lean(),
+  ]);
 
-    const notifications = [];
-    for (const o of orders) {
-      if (o.orderStatus === 'Placed') {
-        notifications.push({
-          id: `ord-${o._id}`,
-          type: 'order',
-          title: `New Order ${o.orderId}`,
-          description: `${o.shippingAddress?.fullName || 'Customer'} • ₹${o.totalAmount}`,
-          timestamp: o.createdAt,
-          link: '/admin/orders',
-        });
-      } else if (o.orderStatus === 'Return Requested') {
-        notifications.push({
-          id: `ret-${o._id}`,
-          type: 'return',
-          title: `Return Requested: ${o.orderId}`,
-          description: `${o.shippingAddress?.fullName || 'Customer'} requested a return`,
-          timestamp: o.updatedAt || o.createdAt,
-          link: '/admin/orders',
-        });
-      }
-    }
-    for (const p of products) {
-      for (const v of p.variants || []) {
-        if (Number(v.stock) <= 2) {
-          notifications.push({
-            id: `stk-${p._id}-${v.ageGroup}`,
-            type: 'stock',
-            title: `Low Stock: ${p.name} (${v.ageGroup})`,
-            description: v.stock === 0 ? 'Out of stock' : `Only ${v.stock} left`,
-            timestamp: p.updatedAt || p.createdAt,
-            link: '/admin/inventory',
-          });
-        }
-      }
-    }
-    for (const r of reviews) {
-      notifications.push({
-        id: `rev-${r._id}`,
-        type: 'review',
-        title: `New ${r.rating}★ Review on ${r.productName}`,
-        description: `By ${r.name} (${r.city})`,
-        timestamp: r.createdAt,
-        link: '/admin/reviews',
+  const ops = [];
+  for (const o of orders) {
+    if (o.orderStatus === 'Placed' || o.orderStatus === 'Pending') {
+      ops.push({
+        updateOne: {
+          filter: { eventKey: `order:${o._id}:placed` },
+          update: {
+            $setOnInsert: {
+              recipientRole: 'admin',
+              type: 'order',
+              title: `New Order ${o.orderId}`,
+              description: `${o.shippingAddress?.fullName || 'Customer'} • ₹${o.totalAmount}`,
+              link: '/admin/orders',
+              orderId: o._id,
+              eventKey: `order:${o._id}:placed`,
+              createdAt: o.createdAt,
+            },
+          },
+          upsert: true,
+        },
+      });
+    } else if (o.orderStatus === 'Return Requested') {
+      ops.push({
+        updateOne: {
+          filter: { eventKey: `order:${o._id}:return` },
+          update: {
+            $setOnInsert: {
+              recipientRole: 'admin',
+              type: 'return',
+              title: `Return Requested: ${o.orderId}`,
+              description: `${o.shippingAddress?.fullName || 'Customer'} requested a return`,
+              link: '/admin/orders',
+              orderId: o._id,
+              eventKey: `order:${o._id}:return`,
+              createdAt: o.updatedAt || o.createdAt,
+            },
+          },
+          upsert: true,
+        },
       });
     }
-    notifications.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
-    res.json({ notifications: notifications.slice(0, 30) });
+  }
+
+  for (const p of products) {
+    for (const v of p.variants || []) {
+      if (Number(v.stock) <= 2) {
+        const key = `stock:${p._id}:${v.ageGroup}`;
+        ops.push({
+          updateOne: {
+            filter: { eventKey: key },
+            update: {
+              $setOnInsert: {
+                recipientRole: 'admin',
+                type: 'stock',
+                title: `Low Stock: ${p.name} (${v.ageGroup})`,
+                description: v.stock === 0 ? 'Out of stock' : `Only ${v.stock} left`,
+                link: '/admin/inventory',
+                eventKey: key,
+                createdAt: p.updatedAt || p.createdAt,
+              },
+            },
+            upsert: true,
+          },
+        });
+      }
+    }
+  }
+
+  for (const r of reviews) {
+    const key = `review:${r._id}`;
+    ops.push({
+      updateOne: {
+        filter: { eventKey: key },
+        update: {
+          $setOnInsert: {
+            recipientRole: 'admin',
+            type: 'review',
+            title: `New ${r.rating}★ Review on ${r.productName}`,
+            description: `By ${r.name} (${r.city || 'Verified'})`,
+            link: '/admin/reviews',
+            eventKey: key,
+            createdAt: r.createdAt,
+          },
+        },
+        upsert: true,
+      },
+    });
+  }
+
+  if (ops.length > 0) {
+    await Notification.bulkWrite(ops, { ordered: false }).catch(() => {});
+  }
+};
+
+const getNotificationsAdmin = async (req, res, next) => {
+  try {
+    await syncRecentAdminNotifications();
+    const adminId = String(req.user._id);
+
+    const [docs, unreadCount] = await Promise.all([
+      Notification.find({ recipientRole: 'admin' })
+        .sort({ createdAt: -1 })
+        .limit(40)
+        .lean(),
+      Notification.countDocuments({
+        recipientRole: 'admin',
+        readBy: { $ne: req.user._id },
+      }),
+    ]);
+
+    const notifications = docs.map((n) => ({
+      _id: n._id,
+      id: String(n._id),
+      type: n.type,
+      title: n.title,
+      description: n.description,
+      timestamp: n.createdAt,
+      link: n.link,
+      isRead: (n.readBy || []).some((id) => String(id) === adminId),
+    }));
+
+    res.json({ notifications, unreadCount });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getUnreadNotificationCountAdmin = async (req, res, next) => {
+  try {
+    await syncRecentAdminNotifications();
+    const unreadCount = await Notification.countDocuments({
+      recipientRole: 'admin',
+      readBy: { $ne: req.user._id },
+    });
+    res.json({ unreadCount });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const markNotificationReadAdmin = async (req, res, next) => {
+  try {
+    const updated = await Notification.findOneAndUpdate(
+      { _id: req.params.id, recipientRole: 'admin' },
+      { $addToSet: { readBy: req.user._id } },
+      { new: true }
+    );
+    if (!updated) {
+      res.status(404);
+      return next(new Error('Notification not found'));
+    }
+    const unreadCount = await Notification.countDocuments({
+      recipientRole: 'admin',
+      readBy: { $ne: req.user._id },
+    });
+    res.json({ unreadCount, notificationId: updated._id });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const markAllNotificationsReadAdmin = async (req, res, next) => {
+  try {
+    await Notification.updateMany(
+      { recipientRole: 'admin', readBy: { $ne: req.user._id } },
+      { $addToSet: { readBy: req.user._id } }
+    );
+    res.json({ unreadCount: 0 });
   } catch (err) {
     next(err);
   }
@@ -1457,6 +1580,9 @@ module.exports = {
   deleteReviewAdmin,
   getWishlistInsightsAdmin,
   getNotificationsAdmin,
+  getUnreadNotificationCountAdmin,
+  markNotificationReadAdmin,
+  markAllNotificationsReadAdmin,
   getReelsAdmin,
   createReelAdmin,
   updateReelAdmin,

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Trash2, Star, Bell, Video, Save } from 'lucide-react';
+import { Plus, Trash2, Star, Bell, Video, Save, CheckCheck } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
+import { useNotifications } from '../context/NotificationContext';
 import { formatDateDDMMYYYY, formatINR, resolveImageUrl } from '../utils/formatters';
 
 export function AdminCategoriesPage() {
@@ -284,28 +285,110 @@ export function AdminWishlistInsightsPage() {
 }
 
 export function AdminNotificationsPage() {
+  const {
+    unreadCount,
+    latestAdminNotification,
+    markNotificationRead,
+    markAllNotificationsRead,
+    setUnreadCount,
+  } = useNotifications();
   const [notifications, setNotifications] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  const loadNotifications = () => {
+    api
+      .get('/admin/notifications')
+      .then(({ data }) => {
+        setNotifications(data.notifications || []);
+        if (typeof data?.unreadCount === 'number') {
+          setUnreadCount(data.unreadCount);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  };
+
   useEffect(() => {
-    api.get('/admin/notifications').then(({ data }) => setNotifications(data.notifications || [])).catch(() => {});
-  }, []);
+    loadNotifications();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [latestAdminNotification]);
+
+  const handleNotificationClick = (n) => {
+    if (!n.isRead) {
+      setNotifications((prev) =>
+        prev.map((item) => (item.id === n.id ? { ...item, isRead: true } : item))
+      );
+      markNotificationRead(n._id || n.id);
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })));
+    await markAllNotificationsRead();
+  };
 
   return (
-    <AdminLayout title="Notifications" subtitle="Live alerts for new orders, returns, low stock, and reviews">
+    <AdminLayout
+      title="Notifications"
+      subtitle="Live alerts for new orders, returns, low stock, and reviews"
+      actions={
+        unreadCount > 0 && (
+          <button
+            type="button"
+            onClick={handleMarkAllRead}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-xs font-semibold shadow-sm transition-colors"
+          >
+            <CheckCheck className="w-4 h-4" />
+            Mark All Read ({unreadCount})
+          </button>
+        )
+      }
+    >
       <div className="space-y-2.5">
-        {notifications.length === 0 ? (
-          <div className="bg-white rounded-2xl border p-10 text-center text-stone-400">All caught up!</div>
-        ) : notifications.map((n) => (
-          <Link key={n.id} to={n.link} className="flex items-center justify-between gap-3 bg-white rounded-2xl border p-4 hover:border-[#8B1E3F] transition-colors">
-            <div className="flex items-center gap-3">
-              <span className="p-2 rounded-xl bg-amber-50 text-[#8B1E3F]"><Bell className="w-4 h-4" /></span>
-              <div>
-                <p className="text-sm font-bold text-stone-900">{n.title}</p>
-                <p className="text-xs text-stone-500">{n.description}</p>
+        {loading ? (
+          <div className="h-32 bg-white rounded-2xl border animate-pulse" />
+        ) : notifications.length === 0 ? (
+          <div className="bg-white rounded-2xl border p-10 text-center text-stone-400">
+            All caught up!
+          </div>
+        ) : (
+          notifications.map((n) => (
+            <Link
+              key={n.id}
+              to={n.link}
+              onClick={() => handleNotificationClick(n)}
+              className={`flex items-center justify-between gap-3 rounded-2xl border p-4 transition-colors ${
+                n.isRead
+                  ? 'bg-white border-stone-200 hover:border-[#8B1E3F]/60'
+                  : 'bg-amber-50/70 border-amber-300 hover:border-[#8B1E3F]'
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span
+                  className={`p-2 rounded-xl shrink-0 ${
+                    n.isRead
+                      ? 'bg-stone-100 text-stone-500'
+                      : 'bg-[#8B1E3F] text-amber-100'
+                  }`}
+                >
+                  <Bell className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="text-sm font-bold text-stone-900 truncate">{n.title}</p>
+                    {!n.isRead && (
+                      <span className="w-2 h-2 rounded-full bg-[#8B1E3F] shrink-0" />
+                    )}
+                  </div>
+                  <p className="text-xs text-stone-500 truncate">{n.description}</p>
+                </div>
               </div>
-            </div>
-            <span className="text-xs text-stone-400 shrink-0">{formatDateDDMMYYYY(n.timestamp)}</span>
-          </Link>
-        ))}
+              <span className="text-xs text-stone-400 shrink-0">
+                {formatDateDDMMYYYY(n.timestamp)}
+              </span>
+            </Link>
+          ))
+        )}
       </div>
     </AdminLayout>
   );

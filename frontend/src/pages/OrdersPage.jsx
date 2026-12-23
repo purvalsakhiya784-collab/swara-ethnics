@@ -4,6 +4,7 @@ import { Package, Check, MapPin, Trash2, Plus, Truck, Copy, ExternalLink } from 
 import api, { getErrorMessage } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useNotifications } from '../context/NotificationContext';
 import {
   formatINR,
   formatDateDDMMYYYY,
@@ -11,11 +12,25 @@ import {
   sanitizePhoneInput,
 } from '../utils/formatters';
 
-const ORDER_STEPS = ['Placed', 'Confirmed', 'Packed', 'Shipped', 'Delivered'];
+const ORDER_STEPS = [
+  'Placed',
+  'Confirmed',
+  'Processing',
+  'Shipped',
+  'Out for Delivery',
+  'Delivered',
+];
+
+const getOrderStepIndex = (status) => {
+  if (status === 'Pending') return 0;
+  if (status === 'Packed') return ORDER_STEPS.indexOf('Processing');
+  return ORDER_STEPS.indexOf(status);
+};
 
 export default function OrdersPage() {
   const { user, saveAddress } = useAuth();
   const { showToast } = useToast();
+  const { latestOrderUpdate, reconnectTick } = useNotifications();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showAddressForm, setShowAddressForm] = useState(false);
@@ -34,7 +49,17 @@ export default function OrdersPage() {
       .then(({ data }) => setOrders(data.orders || []))
       .catch((err) => showToast(getErrorMessage(err, 'Failed to load orders'), 'error'))
       .finally(() => setLoading(false));
-  }, [showToast]);
+  }, [showToast, reconnectTick]);
+
+  useEffect(() => {
+    const updatedOrder = latestOrderUpdate?.order;
+    if (!updatedOrder?._id) return;
+    setOrders((prev) =>
+      prev.map((ord) =>
+        String(ord._id) === String(updatedOrder._id) ? { ...ord, ...updatedOrder } : ord
+      )
+    );
+  }, [latestOrderUpdate]);
 
   const handleAddAddress = async (e) => {
     e.preventDefault();
@@ -108,7 +133,7 @@ export default function OrdersPage() {
         ) : (
           <div className="space-y-5">
             {orders.map((order) => {
-              const currentStepIdx = ORDER_STEPS.indexOf(order.orderStatus);
+              const currentStepIdx = getOrderStepIndex(order.orderStatus);
               const isCancelled = order.orderStatus === 'Cancelled';
 
               return (
@@ -133,6 +158,12 @@ export default function OrdersPage() {
                       <span className="text-xs text-stone-400 block">Payment</span>
                       <span className="text-sm font-semibold text-stone-800">
                         {order.paymentMethod} ({order.paymentStatus})
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-xs text-stone-400 block">Status</span>
+                      <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-[#8B1E3F]">
+                        {order.orderStatus}
                       </span>
                     </div>
                     <div className="text-right">
@@ -186,7 +217,7 @@ export default function OrdersPage() {
                     </div>
                   )}
 
-                  {['Shipped', 'Delivered'].includes(order.orderStatus) && order.trackingId && (
+                  {['Shipped', 'Out for Delivery', 'Delivered'].includes(order.orderStatus) && order.trackingId && (
                     <div className="rounded-xl bg-[#FAF8F5] border border-amber-200/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-9 h-9 rounded-full bg-[#8B1E3F]/10 text-[#8B1E3F] flex items-center justify-center shrink-0">

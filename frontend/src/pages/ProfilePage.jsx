@@ -19,6 +19,7 @@ import {
 import api, { getErrorMessage } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useNotifications } from '../context/NotificationContext';
 import {
   formatDateDDMMYYYY,
   formatINR,
@@ -48,6 +49,7 @@ const TABS = [
 export default function ProfilePage() {
   const { user, isAdmin, logout, updateProfile, saveAddress, changePassword } = useAuth();
   const { showToast } = useToast();
+  const { latestOrderUpdate, reconnectTick } = useNotifications();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -93,7 +95,9 @@ export default function ProfilePage() {
     api
       .get('/orders/my-orders')
       .then(({ data }) => {
-        if (active) setOrders(Array.isArray(data) ? data : []);
+        if (active) {
+          setOrders(data?.orders || (Array.isArray(data) ? data : []));
+        }
       })
       .catch(() => {
         if (active) setOrders([]);
@@ -104,7 +108,17 @@ export default function ProfilePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [reconnectTick]);
+
+  useEffect(() => {
+    const updatedOrder = latestOrderUpdate?.order;
+    if (!updatedOrder?._id) return;
+    setOrders((prev) =>
+      prev.map((ord) =>
+        String(ord._id) === String(updatedOrder._id) ? { ...ord, ...updatedOrder } : ord
+      )
+    );
+  }, [latestOrderUpdate]);
 
   const setActiveTab = (tabId) => {
     if (tabId === 'info') {
