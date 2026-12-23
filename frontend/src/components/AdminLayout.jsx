@@ -23,6 +23,7 @@ import {
   ChevronRight,
   Sparkles,
   ExternalLink,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -40,6 +41,7 @@ const SIDEBAR_ITEMS = [
   { label: 'Analytics & Reports', to: '/admin/analytics', icon: BarChart3 },
   { label: 'Inventory Management', to: '/admin/inventory', icon: Boxes },
   { label: 'Homepage Manager', to: '/admin/homepage-products', icon: Home },
+  { label: 'Homepage Hero Manager', to: '/admin/hero-banners', icon: ImageIcon },
   { label: 'Reels / Videos Manager', to: '/admin/reels', icon: Video },
   { label: 'Settings', to: '/admin/settings', icon: Settings },
 ];

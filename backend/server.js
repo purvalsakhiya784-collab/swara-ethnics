@@ -11,6 +11,7 @@ const orderRoutes = require('./routes/orderRoutes');
 const reviewRoutes = require('./routes/reviewRoutes');
 const wishlistRoutes = require('./routes/wishlistRoutes');
 const reelRoutes = require('./routes/reelRoutes');
+const heroBannerRoutes = require('./routes/heroBannerRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const { notFound, errorHandler } = require('./middleware/errorMiddleware');
 
@@ -53,6 +54,7 @@ const createApp = () => {
   app.use('/api/reviews', reviewRoutes);
   app.use('/api/wishlist', wishlistRoutes);
   app.use('/api/reels', reelRoutes);
+  app.use('/api/hero-banners', heroBannerRoutes);
   app.use('/api/admin', adminRoutes);
 
   app.use(notFound);

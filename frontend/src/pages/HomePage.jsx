@@ -156,6 +156,7 @@ export default function HomePage() {
   const [reels, setReels] = useState([]);
   const [reelsLoading, setReelsLoading] = useState(true);
   const [dynamicCategories, setDynamicCategories] = useState([]);
+  const [heroBanners, setHeroBanners] = useState([]);
   const [sectionsConfig, setSectionsConfig] = useState(DEFAULT_HOMEPAGE_SECTIONS);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
   const [fabricCareOpen, setFabricCareOpen] = useState(false);
@@ -165,20 +166,24 @@ export default function HomePage() {
   const [isPaused, setIsPaused] = useState(false);
   const touchStartX = useRef(null);
 
+  const activeHeroCount = heroBanners.length > 0 ? heroBanners.length : HERO_SLIDES.length;
+  const activeHeroAutoplay =
+    heroBanners.length > 0 ? heroBanners[activeSlide % heroBanners.length]?.autoplay !== false : true;
+
   useEffect(() => {
-    if (isPaused) return undefined;
+    if (isPaused || activeHeroCount <= 1 || !activeHeroAutoplay) return undefined;
     const timer = setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+      setActiveSlide((prev) => (prev + 1) % activeHeroCount);
     }, 4500);
     return () => clearInterval(timer);
-  }, [isPaused]);
+  }, [isPaused, activeHeroCount, activeHeroAutoplay]);
 
   const goToPrevSlide = () => {
-    setActiveSlide((prev) => (prev - 1 + HERO_SLIDES.length) % HERO_SLIDES.length);
+    setActiveSlide((prev) => (prev - 1 + activeHeroCount) % activeHeroCount);
   };
 
   const goToNextSlide = () => {
-    setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+    setActiveSlide((prev) => (prev + 1) % activeHeroCount);
   };
 
   const handleTouchStart = (e) => {
@@ -230,8 +235,9 @@ export default function HomePage() {
       api.get('/reels', { params: { limit: 8 } }).catch(() => null),
       api.get('/orders/config').catch(() => null),
       api.get('/products/categories', { params: { onlyWithProducts: 'true' } }).catch(() => null),
+      api.get('/hero-banners').catch(() => null),
     ])
-      .then(([reelsRes, cfgRes, catsRes]) => {
+      .then(([reelsRes, cfgRes, catsRes, heroRes]) => {
         if (!active) return;
         setReels(Array.isArray(reelsRes?.data?.reels) ? reelsRes.data.reels : []);
         if (cfgRes?.data?.homepageSections) {
@@ -242,6 +248,10 @@ export default function HomePage() {
         }
         if (Array.isArray(catsRes?.data?.categories) && catsRes.data.categories.length > 0) {
           setDynamicCategories(catsRes.data.categories);
+        }
+        if (Array.isArray(heroRes?.data?.banners) && heroRes.data.banners.length > 0) {
+          setHeroBanners(heroRes.data.banners);
+          setActiveSlide(0);
         }
       })
       .finally(() => {
@@ -265,7 +275,120 @@ export default function HomePage() {
           className="flex transition-transform duration-700 ease-in-out"
           style={{ transform: `translateX(-${activeSlide * 100}%)` }}
         >
-          {HERO_SLIDES.map((slide, idx) => (
+          {heroBanners.length > 0
+            ? heroBanners.map((banner, idx) => {
+                const deskImg = resolveImageUrl(banner.desktopImage);
+                const mobImg = resolveImageUrl(banner.mobileImage || banner.desktopImage);
+                const alignCls =
+                  banner.textAlign === 'center'
+                    ? 'text-center items-center mx-auto'
+                    : banner.textAlign === 'right'
+                    ? 'text-right items-end ml-auto'
+                    : 'text-left items-start';
+                const vCls =
+                  banner.verticalPosition === 'top'
+                    ? 'justify-start pt-12 pb-16'
+                    : banner.verticalPosition === 'bottom'
+                    ? 'justify-end pt-16 pb-16'
+                    : 'justify-center py-16';
+                return (
+                  <div key={banner._id || idx} className="w-full shrink-0 relative min-h-[500px] sm:min-h-[540px] flex">
+                    {deskImg && (
+                      <img
+                        src={deskImg}
+                        alt={banner.title}
+                        loading={idx === 0 ? 'eager' : 'lazy'}
+                        className="hidden md:block absolute inset-0 w-full h-full object-cover"
+                      />
+                    )}
+                    {mobImg && (
+                      <img
+                        src={mobImg}
+                        alt={banner.title}
+                        loading={idx === 0 ? 'eager' : 'lazy'}
+                        className="block md:hidden absolute inset-0 w-full h-full object-cover"
+                      />
+                    )}
+                    <div
+                      className="absolute inset-0"
+                      style={{
+                        backgroundColor: banner.overlayColor || '#4A0E20',
+                        opacity: banner.overlayOpacity ?? 0.65,
+                      }}
+                    />
+                    <div className={`relative z-10 max-w-7xl w-full mx-auto px-5 sm:px-10 lg:px-14 flex flex-col ${vCls}`}>
+                      <div className={`max-w-2xl flex flex-col ${alignCls} space-y-4 sm:space-y-5`}>
+                        {banner.subtitle && (
+                          <div
+                            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-xs font-semibold tracking-wide"
+                            style={{ color: banner.subtitleColor || '#FDE68A' }}
+                          >
+                            <Sparkles className="w-3.5 h-3.5" />
+                            {banner.subtitle}
+                          </div>
+                        )}
+                        <h1
+                          className="font-display text-3xl sm:text-5xl lg:text-6xl font-bold leading-tight"
+                          style={{ color: banner.headingColor || '#FFFBEB' }}
+                        >
+                          {banner.title}
+                        </h1>
+                        {banner.description && (
+                          <p
+                            className="text-sm sm:text-lg leading-relaxed"
+                            style={{ color: banner.descriptionColor || '#FEF3C7' }}
+                          >
+                            {banner.description}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap gap-3 pt-1">
+                          {banner.buttonText && (
+                            banner.buttonUrl?.startsWith('http') ? (
+                              <a
+                                href={banner.buttonUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[#D97706] hover:bg-amber-500 text-white font-semibold text-sm shadow-lg transition-all"
+                              >
+                                {banner.buttonText}
+                                <ArrowRight className="w-4 h-4" />
+                              </a>
+                            ) : (
+                              <Link
+                                to={banner.buttonUrl || '/shop'}
+                                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[#D97706] hover:bg-amber-500 text-white font-semibold text-sm shadow-lg transition-all"
+                              >
+                                {banner.buttonText}
+                                <ArrowRight className="w-4 h-4" />
+                              </Link>
+                            )
+                          )}
+                          {banner.secondaryButtonText && (
+                            banner.secondaryButtonUrl?.startsWith('http') ? (
+                              <a
+                                href={banner.secondaryButtonUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-amber-200/40 text-amber-50 font-semibold text-sm transition-all"
+                              >
+                                {banner.secondaryButtonText}
+                              </a>
+                            ) : (
+                              <Link
+                                to={banner.secondaryButtonUrl || '/shop'}
+                                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-amber-200/40 text-amber-50 font-semibold text-sm transition-all"
+                              >
+                                {banner.secondaryButtonText}
+                              </Link>
+                            )
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            : HERO_SLIDES.map((slide, idx) => (
             <div key={idx} className="w-full shrink-0">
               <div className="max-w-7xl mx-auto px-5 sm:px-10 lg:px-14 pt-12 pb-16 sm:py-20 min-h-[520px] sm:min-h-[500px] grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
                 <div className="lg:col-span-7 space-y-5 sm:space-y-6">
@@ -354,39 +477,43 @@ export default function HomePage() {
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={goToPrevSlide}
-          aria-label="Previous slide"
-          className="hidden sm:flex items-center justify-center absolute left-3 lg:left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-amber-400/15 hover:bg-[#D97706] border border-amber-300/40 text-amber-100 backdrop-blur-sm transition-all shadow-md"
-        >
-          <ChevronLeft className="w-5 h-5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={goToNextSlide}
-          aria-label="Next slide"
-          className="hidden sm:flex items-center justify-center absolute right-3 lg:right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-amber-400/15 hover:bg-[#D97706] border border-amber-300/40 text-amber-100 backdrop-blur-sm transition-all shadow-md"
-        >
-          <ChevronRight className="w-5 h-5" />
-        </button>
-
-        <div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-2.5 z-10">
-          {HERO_SLIDES.map((_, idx) => (
+        {activeHeroCount > 1 && (
+          <>
             <button
-              key={idx}
               type="button"
-              onClick={() => setActiveSlide(idx)}
-              aria-label={`Go to slide ${idx + 1}`}
-              className={`h-2.5 rounded-full transition-all ${
-                activeSlide === idx
-                  ? 'w-7 bg-[#D97706] ring-2 ring-amber-200/60'
-                  : 'w-2.5 bg-amber-200/40 hover:bg-amber-200/70'
-              }`}
-            />
-          ))}
-        </div>
+              onClick={goToPrevSlide}
+              aria-label="Previous slide"
+              className="hidden sm:flex items-center justify-center absolute left-3 lg:left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-amber-400/15 hover:bg-[#D97706] border border-amber-300/40 text-amber-100 backdrop-blur-sm transition-all shadow-md z-20"
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={goToNextSlide}
+              aria-label="Next slide"
+              className="hidden sm:flex items-center justify-center absolute right-3 lg:right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-amber-400/15 hover:bg-[#D97706] border border-amber-300/40 text-amber-100 backdrop-blur-sm transition-all shadow-md z-20"
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+
+            <div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-2.5 z-20">
+              {Array.from({ length: activeHeroCount }).map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setActiveSlide(idx)}
+                  aria-label={`Go to slide ${idx + 1}`}
+                  className={`h-2.5 rounded-full transition-all ${
+                    activeSlide === idx
+                      ? 'w-7 bg-[#D97706] ring-2 ring-amber-200/60'
+                      : 'w-2.5 bg-amber-200/40 hover:bg-amber-200/70'
+                  }`}
+                />
+              ))}
+            </div>
+          </>
+        )}
       </section>
 
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">

@@ -22,6 +22,7 @@ import RegisterPage from './pages/RegisterPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 import AdminProductsPage from './pages/AdminProductsPage';
 import AdminHomepageProductsPage from './pages/AdminHomepageProductsPage';
+import AdminHeroManagerPage from './pages/AdminHeroManagerPage';
 import AdminOrdersPage from './pages/AdminOrdersPage';
 import AdminCustomersPage from './pages/AdminCustomersPage';
 import AdminCouponsPage from './pages/AdminCouponsPage';
@@ -109,6 +110,14 @@ function AppShell() {
             element={
               <ProtectedRoute adminOnly>
                 <AdminHomepageProductsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/hero-banners"
+            element={
+              <ProtectedRoute adminOnly>
+                <AdminHeroManagerPage />
               </ProtectedRoute>
             }
           />
