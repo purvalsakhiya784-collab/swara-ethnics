@@ -129,7 +129,7 @@ const HERO_SLIDES = [
     },
     secondaryCta: {
       label: 'WhatsApp Sizing Help',
-      href: 'https://wa.me/919876543210?text=Namaste!%20I%20need%20help%20choosing%20the%20right%20size%20for%20a%20Kids%20Chaniya%20Choli.',
+      href: 'https://wa.me/919925917011?text=Namaste!%20I%20need%20help%20choosing%20the%20right%20size%20for%20a%20Kids%20Chaniya%20Choli.',
     },
     cards: [
       {

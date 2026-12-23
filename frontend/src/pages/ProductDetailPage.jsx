@@ -47,7 +47,7 @@ export default function ProductDetailPage() {
   const [quantity, setQuantity] = useState(1);
   const [sizeChartOpen, setSizeChartOpen] = useState(false);
   const [productReels, setProductReels] = useState([]);
-  const [whatsappNumber, setWhatsappNumber] = useState('919876543210');
+  const [whatsappNumber, setWhatsappNumber] = useState('919925917011');
 
   useEffect(() => {
     let active = true;

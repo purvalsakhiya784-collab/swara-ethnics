@@ -29,7 +29,7 @@ export default function CheckoutPage() {
   const [storeConfig, setStoreConfig] = useState({
     razorpayEnabled: false,
     razorpayKeyId: '',
-    storeWhatsappNumber: '919876543210',
+    storeWhatsappNumber: '919925917011',
     storeName: 'SwaraEthnics',
   });
 

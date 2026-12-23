@@ -104,7 +104,7 @@ const getStoreConfig = async (req, res) => {
   res.json({
     razorpayEnabled: isRazorpayEnabled(),
     razorpayKeyId: isRazorpayEnabled() ? process.env.RAZORPAY_KEY_ID : '',
-    storeWhatsappNumber: process.env.STORE_WHATSAPP_NUMBER || '919876543210',
+    storeWhatsappNumber: process.env.STORE_WHATSAPP_NUMBER || '919925917011',
     storeName: process.env.STORE_NAME || 'SwaraEthnics',
     homepageSections,
   });

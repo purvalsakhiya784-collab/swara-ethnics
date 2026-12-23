@@ -70,11 +70,11 @@ export default function Footer() {
             </li>
             <li className="flex items-center gap-2">
               <Phone className="w-4 h-4 text-amber-400 shrink-0" />
-              <span>+91 98765 43210</span>
+              <span>+91 99259 17011</span>
             </li>
             <li>
               <a
-                href="https://wa.me/919876543210?text=Namaste!%20I%20have%20a%20question%20about%20Kids%20Chaniya%20Choli%20sizing."
+                href="https://wa.me/919925917011?text=Namaste!%20I%20have%20a%20question%20about%20Kids%20Chaniya%20Choli%20sizing."
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 mt-1 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors"

@@ -68,7 +68,7 @@ const DEFAULT_BANNERS = [
     buttonUrl: '/shop?category=Navratri+Special',
     secondaryButtonText: 'WhatsApp Sizing Help',
     secondaryButtonUrl:
-      'https://wa.me/919876543210?text=Namaste!%20I%20need%20help%20choosing%20the%20right%20size%20for%20a%20Kids%20Chaniya%20Choli.',
+      'https://wa.me/919925917011?text=Namaste!%20I%20need%20help%20choosing%20the%20right%20size%20for%20a%20Kids%20Chaniya%20Choli.',
     desktopImage: '/uploads/samples/coord-floral-pink-1.jpg',
     mobileImage: '/uploads/samples/coord-floral-pink-1.jpg',
     productImageBadge: 'Personalised Sizing Care',

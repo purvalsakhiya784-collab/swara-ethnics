@@ -97,7 +97,7 @@ export const COLOR_SWATCHES = [
 ];
 
 export const buildWhatsAppOrderUrl = ({
-  phone = '919876543210',
+  phone = '919925917011',
   productName,
   ageGroup,
   price,

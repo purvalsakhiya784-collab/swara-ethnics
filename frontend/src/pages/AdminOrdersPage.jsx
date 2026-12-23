@@ -361,7 +361,7 @@ export default function AdminOrdersPage() {
                 <p className="text-xs text-stone-500 mt-1">
                   14 Heritage Cloth Market, CG Road, Ahmedabad, Gujarat 380009
                 </p>
-                <p className="text-xs text-stone-500">Phone: +91 98765 43210</p>
+                <p className="text-xs text-stone-500">Phone: +91 99259 17011</p>
               </div>
               <div className="text-right">
                 <span className="text-xs font-bold uppercase tracking-wider text-stone-400">
