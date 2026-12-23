@@ -30,24 +30,23 @@ export default function TermsPopupModal({ isOpen, policy, onClose }) {
   const handleAccept = async () => {
     setAccepting(true);
     try {
-      const localRecord = {
-        accepted: true,
-        version: policy.version,
-        policyId: policy._id,
-        acceptedAt: new Date().toISOString(),
-      };
-
       if (isAuthenticated) {
         const { data } = await api.post('/terms/accept');
         if (data?.termsAcceptance) {
           syncUserProfile({ termsAcceptance: data.termsAcceptance });
         }
-      }
-
-      try {
-        localStorage.setItem(GUEST_TERMS_STORAGE_KEY, JSON.stringify(localRecord));
-      } catch {
-        // ignore storage errors
+      } else {
+        const guestRecord = {
+          accepted: true,
+          version: policy.version,
+          policyId: policy._id,
+          acceptedAt: new Date().toISOString(),
+        };
+        try {
+          localStorage.setItem(GUEST_TERMS_STORAGE_KEY, JSON.stringify(guestRecord));
+        } catch {
+          // ignore storage errors
+        }
       }
 
       showToast(`Terms & Conditions v${policy.version} accepted`);

@@ -5,30 +5,13 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import api, { getErrorMessage } from '../utils/api';
 import GoogleAuthButton from './GoogleAuthButton';
-import TermsPopupModal, { GUEST_TERMS_STORAGE_KEY } from './TermsPopupModal';
+import TermsPopupModal from './TermsPopupModal';
 
 const LOGIN_SESSION_KEY = 'swara_login_popup_seen';
 const TERMS_SESSION_KEY = 'swara_terms_popup_seen';
 
-const hasAcceptedPolicy = (user, isAuthenticated, publishedVersion) => {
-  if (!publishedVersion) return false;
-  if (isAuthenticated && user?.termsAcceptance?.accepted) {
-    return user.termsAcceptance.version === publishedVersion;
-  }
-  try {
-    const raw = localStorage.getItem(GUEST_TERMS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return Boolean(parsed?.accepted && parsed?.version === publishedVersion);
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return false;
-};
-
 export default function DelayedLoginModal() {
-  const { user, isAuthenticated, login, loading } = useAuth();
+  const { isAuthenticated, login, loading } = useAuth();
   const { showToast } = useToast();
   const location = useLocation();
 
@@ -73,10 +56,6 @@ export default function DelayedLoginModal() {
         const { data } = await api.get('/terms/published');
         const policy = data?.policy;
         if (!policy) return;
-        if (hasAcceptedPolicy(user, isAuthenticated, policy.version)) {
-          sessionStorage.setItem(TERMS_SESSION_KEY, 'true');
-          return;
-        }
         sessionStorage.setItem(TERMS_SESSION_KEY, 'true');
         setPublishedPolicy(policy);
         setTermsOpen(true);
