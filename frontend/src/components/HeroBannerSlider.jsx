@@ -56,16 +56,20 @@ export default function HeroBannerSlider({
 
   if (slideCount === 0) return null;
 
+  const containerHeightClass = forceMobile
+    ? 'h-[660px]'
+    : 'h-[660px] sm:h-[680px] lg:h-[540px]';
+
   return (
     <section
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => setIsPaused(false)}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className="relative overflow-hidden bg-gradient-to-br from-[#5E1128] via-[#8B1E3F] to-[#4A0E20] text-white"
+      className={`relative w-full overflow-hidden bg-gradient-to-br from-[#5E1128] via-[#8B1E3F] to-[#4A0E20] text-white ${containerHeightClass}`}
     >
       <div
-        className="flex transition-transform duration-700 ease-in-out"
+        className="flex h-full w-full transition-transform duration-700 ease-in-out"
         style={{ transform: `translateX(-${safeIdx * 100}%)` }}
       >
         {banners.map((slide, idx) => {
@@ -101,7 +105,7 @@ export default function HeroBannerSlider({
           return (
             <div
               key={slide._id || idx}
-              className="w-full shrink-0 relative"
+              className="w-full h-full shrink-0 relative overflow-hidden"
               style={slide.bgColor ? { backgroundColor: slide.bgColor } : undefined}
             >
               {slide.overlayOpacity > 0 && (
@@ -115,29 +119,31 @@ export default function HeroBannerSlider({
               )}
 
               <div
-                className={`relative z-10 max-w-7xl mx-auto px-5 sm:px-10 lg:px-14 pt-12 pb-16 sm:py-20 min-h-[520px] sm:min-h-[500px] grid ${
+                className={`relative z-10 max-w-7xl mx-auto h-full px-4 sm:px-10 lg:px-14 pt-6 pb-12 sm:py-10 lg:py-12 grid ${
                   forceMobile ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'
-                } gap-8 lg:gap-10 ${vPosCls}`}
+                } gap-4 sm:gap-6 lg:gap-10 ${vPosCls}`}
               >
                 <div
                   className={`${
                     forceMobile ? '' : 'lg:col-span-7'
-                  } flex flex-col ${alignCls} space-y-5 sm:space-y-6`}
+                  } min-w-0 flex flex-col ${alignCls} space-y-3 sm:space-y-4 lg:space-y-5`}
                 >
                   {slide.subtitle && (
                     <div
-                      className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-xs font-semibold tracking-wide"
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-[11px] sm:text-xs font-semibold tracking-wide max-w-full truncate"
                       style={{ color: slide.subtitleColor || '#FDE68A' }}
                     >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      {slide.subtitle}
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{slide.subtitle}</span>
                     </div>
                   )}
 
                   <h1
                     className={`font-display ${
-                      forceMobile ? 'text-3xl' : 'text-3xl sm:text-5xl lg:text-6xl'
-                    } font-bold leading-tight`}
+                      forceMobile
+                        ? 'text-2xl sm:text-3xl'
+                        : 'text-2xl sm:text-4xl lg:text-5xl xl:text-[3.4rem]'
+                    } font-bold leading-tight line-clamp-3`}
                     style={{ color: slide.headingColor || '#FFFBEB' }}
                   >
                     {slide.title}{' '}
@@ -150,43 +156,43 @@ export default function HeroBannerSlider({
 
                   {slide.description && (
                     <p
-                      className="text-sm sm:text-lg max-w-xl leading-relaxed"
+                      className="text-xs sm:text-base lg:text-lg max-w-xl leading-relaxed line-clamp-3"
                       style={{ color: slide.descriptionColor || '#FEF3C7' }}
                     >
                       {slide.description}
                     </p>
                   )}
 
-                  <div className="flex flex-wrap gap-3 pt-1">
+                  <div className="flex flex-wrap gap-2.5 sm:gap-3 pt-0.5">
                     {slide.buttonText &&
                       (previewMode ? (
-                        <span className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[#D97706] text-white font-semibold text-sm shadow-lg">
+                        <span className="inline-flex items-center gap-1.5 px-4 py-2.5 sm:px-6 sm:py-3.5 rounded-full bg-[#D97706] text-white font-semibold text-xs sm:text-sm shadow-lg">
                           {slide.buttonText}
-                          <ArrowRight className="w-4 h-4" />
+                          <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                         </span>
                       ) : String(slide.buttonUrl || '').startsWith('http') ? (
                         <a
                           href={slide.buttonUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[#D97706] hover:bg-amber-500 text-white font-semibold text-sm shadow-lg transition-all"
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 sm:px-6 sm:py-3.5 rounded-full bg-[#D97706] hover:bg-amber-500 text-white font-semibold text-xs sm:text-sm shadow-lg transition-all"
                         >
                           {slide.buttonText}
-                          <ArrowRight className="w-4 h-4" />
+                          <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                         </a>
                       ) : (
                         <Link
                           to={slide.buttonUrl || '/shop'}
-                          className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-[#D97706] hover:bg-amber-500 text-white font-semibold text-sm shadow-lg transition-all"
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 sm:px-6 sm:py-3.5 rounded-full bg-[#D97706] hover:bg-amber-500 text-white font-semibold text-xs sm:text-sm shadow-lg transition-all"
                         >
                           {slide.buttonText}
-                          <ArrowRight className="w-4 h-4" />
+                          <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                         </Link>
                       ))}
 
                     {slide.secondaryButtonText &&
                       (previewMode ? (
-                        <span className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-white/10 border border-amber-200/40 text-amber-50 font-semibold text-sm">
+                        <span className="inline-flex items-center gap-1.5 px-4 py-2.5 sm:px-6 sm:py-3.5 rounded-full bg-white/10 border border-amber-200/40 text-amber-50 font-semibold text-xs sm:text-sm">
                           {slide.secondaryButtonText}
                         </span>
                       ) : String(slide.secondaryButtonUrl || '').startsWith('http') ? (
@@ -194,14 +200,14 @@ export default function HeroBannerSlider({
                           href={slide.secondaryButtonUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-amber-200/40 text-amber-50 font-semibold text-sm transition-all"
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 sm:px-6 sm:py-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-amber-200/40 text-amber-50 font-semibold text-xs sm:text-sm transition-all"
                         >
                           {slide.secondaryButtonText}
                         </a>
                       ) : (
                         <Link
                           to={slide.secondaryButtonUrl || '/shop'}
-                          className="inline-flex items-center gap-2 px-6 py-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-amber-200/40 text-amber-50 font-semibold text-sm transition-all"
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 sm:px-6 sm:py-3.5 rounded-full bg-white/10 hover:bg-white/20 border border-amber-200/40 text-amber-50 font-semibold text-xs sm:text-sm transition-all"
                         >
                           {slide.secondaryButtonText}
                         </Link>
@@ -209,28 +215,31 @@ export default function HeroBannerSlider({
                   </div>
                 </div>
 
-                {/* Exact Right-Side Promotional Layout: 4:5 Portrait + 2 Offer Cards */}
+                {/* Fixed-Dimension Right Promotional Area */}
                 <div
                   className={`${
                     forceMobile ? '' : 'lg:col-span-5'
-                  } grid grid-cols-12 gap-3 sm:gap-4 items-stretch`}
+                  } min-w-0 grid grid-cols-12 gap-2.5 sm:gap-3.5 items-stretch ${
+                    forceMobile ? 'h-[230px]' : 'h-[230px] sm:h-[260px] lg:h-[380px]'
+                  }`}
                 >
-                  <div className="col-span-7 relative rounded-2xl overflow-hidden border-2 border-amber-300/50 shadow-2xl aspect-[4/5] bg-[#4A0E20]">
+                  <div className="col-span-7 relative h-full rounded-2xl overflow-hidden border-2 border-amber-300/50 shadow-2xl bg-[#4A0E20]">
                     <img
                       src={portraitImg}
                       alt={slide.highlightedText || slide.title}
                       loading={idx === 0 ? 'eager' : 'lazy'}
+                      fetchPriority={idx === 0 ? 'high' : 'auto'}
                       className={`w-full h-full object-cover ${imgPosCls}`}
                     />
                     {(slide.productImageBadge || slide.productImageCaption) && (
-                      <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/80 to-transparent">
+                      <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 bg-gradient-to-t from-black/85 to-transparent">
                         {slide.productImageBadge && (
-                          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#D97706] text-white text-[10px] font-bold uppercase tracking-wider">
+                          <span className="inline-block px-2 py-0.5 rounded-full bg-[#D97706] text-white text-[9px] sm:text-[10px] font-bold uppercase tracking-wider">
                             {slide.productImageBadge}
                           </span>
                         )}
                         {slide.productImageCaption && (
-                          <p className="font-display text-xs sm:text-sm font-bold text-amber-50 mt-1 line-clamp-1">
+                          <p className="font-display text-[11px] sm:text-sm font-bold text-amber-50 mt-0.5 line-clamp-1">
                             {slide.productImageCaption}
                           </p>
                         )}
@@ -238,28 +247,28 @@ export default function HeroBannerSlider({
                     )}
                   </div>
 
-                  <div className="col-span-5 flex flex-col gap-3">
-                    <div className="flex-1 bg-white/10 backdrop-blur-sm border border-amber-200/25 rounded-2xl p-3.5 flex flex-col justify-center space-y-1">
-                      <p className="text-[10px] uppercase tracking-wider text-amber-300 font-semibold">
+                  <div className="col-span-5 h-full flex flex-col gap-2 sm:gap-3 min-w-0">
+                    <div className="flex-1 min-h-0 bg-white/10 backdrop-blur-sm border border-amber-200/25 rounded-2xl p-2.5 sm:p-3.5 flex flex-col justify-center space-y-0.5 sm:space-y-1 overflow-hidden">
+                      <p className="text-[9px] sm:text-[10px] uppercase tracking-wider text-amber-300 font-semibold truncate">
                         {slide.offerCard1Eyebrow || 'Pure Comfort'}
                       </p>
-                      <p className="font-display text-base sm:text-lg font-bold leading-snug">
+                      <p className="font-display text-xs sm:text-base lg:text-lg font-bold leading-snug line-clamp-1">
                         {slide.offerCard1Title || '100% Cotton Inner'}
                       </p>
-                      <p className="text-[11px] text-amber-100/80 line-clamp-3">
+                      <p className="text-[10px] sm:text-[11px] text-amber-100/80 line-clamp-2 sm:line-clamp-3">
                         {slide.offerCard1Body ||
                           'Zero itch lining gentle on delicate skin for long Garba nights.'}
                       </p>
                     </div>
 
-                    <div className="flex-1 bg-white/10 backdrop-blur-sm border border-amber-200/25 rounded-2xl p-3.5 flex flex-col justify-center space-y-1">
-                      <p className="text-[10px] uppercase tracking-wider text-amber-300 font-semibold">
+                    <div className="flex-1 min-h-0 bg-white/10 backdrop-blur-sm border border-amber-200/25 rounded-2xl p-2.5 sm:p-3.5 flex flex-col justify-center space-y-0.5 sm:space-y-1 overflow-hidden">
+                      <p className="text-[9px] sm:text-[10px] uppercase tracking-wider text-amber-300 font-semibold truncate">
                         {slide.offerCard2Eyebrow || 'Age-Wise Fit'}
                       </p>
-                      <p className="font-display text-base sm:text-lg font-bold leading-snug">
+                      <p className="font-display text-xs sm:text-base lg:text-lg font-bold leading-snug line-clamp-1">
                         {slide.offerCard2Title || '1 to 12 Yrs'}
                       </p>
-                      <p className="text-[11px] text-amber-100/80 line-clamp-3">
+                      <p className="text-[10px] sm:text-[11px] text-amber-100/80 line-clamp-2 sm:line-clamp-3">
                         {slide.offerCard2Body ||
                           'Adjustable drawstring waist & exact lehenga lengths in inches.'}
                       </p>
@@ -292,17 +301,17 @@ export default function HeroBannerSlider({
             <ChevronRight className="w-5 h-5" />
           </button>
 
-          <div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-2.5 z-20">
+          <div className="absolute bottom-3.5 sm:bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-2 z-20">
             {banners.map((_, idx) => (
               <button
                 key={idx}
                 type="button"
                 onClick={() => setActiveSlide(idx)}
                 aria-label={`Go to slide ${idx + 1}`}
-                className={`h-2.5 rounded-full transition-all ${
+                className={`h-2 rounded-full transition-all ${
                   safeIdx === idx
                     ? 'w-7 bg-[#D97706] ring-2 ring-amber-200/60'
-                    : 'w-2.5 bg-amber-200/40 hover:bg-amber-200/70'
+                    : 'w-2 bg-amber-200/40 hover:bg-amber-200/70'
                 }`}
               />
             ))}
