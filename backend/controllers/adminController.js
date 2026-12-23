@@ -9,6 +9,7 @@ const InventoryLog = require('../models/InventoryLog');
 const Category = require('../models/Category');
 const Reel = require('../models/Reel');
 const StoreSetting = require('../models/StoreSetting');
+const AdminActivity = require('../models/AdminActivity');
 const {
   productMatchesCategory,
   syncCategoriesFromProductsIfEmpty,
@@ -1152,6 +1153,289 @@ const updateSettingsAdmin = async (req, res, next) => {
   }
 };
 
+// Admin Profile & Account Security
+const ADMIN_PERMISSIONS = [
+  'Manage Products & Inventory',
+  'Manage Categories & Homepage',
+  'Manage Orders & Refunds',
+  'Manage Customers & Reviews',
+  'Manage Coupons & Hero Banners',
+  'View Store Analytics',
+];
+
+const formatAdminProfile = (user) => ({
+  _id: user._id,
+  name: user.name,
+  email: user.email,
+  phone: user.phone || '',
+  avatar: user.avatar || '',
+  role: user.role,
+  permissions: ADMIN_PERMISSIONS,
+  isActive: user.isActive !== false,
+  lastLoginAt: user.lastLoginAt || null,
+  createdAt: user.createdAt,
+  updatedAt: user.updatedAt,
+  loginHistory: (user.loginHistory || []).slice(0, 20),
+  notificationPreferences: {
+    newOrders: user.notificationPreferences?.newOrders !== false,
+    lowStockAlerts: user.notificationPreferences?.lowStockAlerts !== false,
+    customerReviews: user.notificationPreferences?.customerReviews !== false,
+    securityAlerts: user.notificationPreferences?.securityAlerts !== false,
+  },
+});
+
+const getAdminProfile = async (req, res, next) => {
+  try {
+    const [admin, activities, recentProducts, recentOrders] = await Promise.all([
+      User.findById(req.user._id).select('-password').lean(),
+      AdminActivity.find({ adminId: req.user._id })
+        .sort({ createdAt: -1 })
+        .limit(20)
+        .lean(),
+      Product.find()
+        .select('name updatedAt createdAt')
+        .sort({ updatedAt: -1 })
+        .limit(5)
+        .lean(),
+      Order.find()
+        .select('orderId orderStatus updatedAt')
+        .sort({ updatedAt: -1 })
+        .limit(5)
+        .lean(),
+    ]);
+
+    if (!admin) {
+      res.status(404);
+      return next(new Error('Admin account not found'));
+    }
+
+    const derivedActions = [
+      ...activities.map((a) => ({
+        _id: a._id,
+        action: a.action,
+        details: a.details,
+        timestamp: a.createdAt,
+      })),
+      ...recentProducts.map((p) => ({
+        _id: `prod-${p._id}`,
+        action: 'Product Updated',
+        details: p.name,
+        timestamp: p.updatedAt || p.createdAt,
+      })),
+      ...recentOrders.map((o) => ({
+        _id: `ord-${o._id}`,
+        action: `Order ${o.orderStatus}`,
+        details: o.orderId,
+        timestamp: o.updatedAt,
+      })),
+    ]
+      .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
+      .slice(0, 20);
+
+    res.json({
+      profile: formatAdminProfile(admin),
+      activities: derivedActions,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const updateAdminProfile = async (req, res, next) => {
+  try {
+    const admin = await User.findById(req.user._id).select('+password');
+    if (!admin) {
+      res.status(404);
+      return next(new Error('Admin account not found'));
+    }
+
+    const { name, email, phone, currentPassword, removeAvatar } = req.body;
+    const changedFields = [];
+
+    if (name !== undefined) {
+      if (!String(name).trim()) {
+        res.status(400);
+        return next(new Error('Full name is required'));
+      }
+      if (String(name).trim() !== admin.name) {
+        admin.name = String(name).trim();
+        changedFields.push('Name');
+      }
+    }
+
+    if (phone !== undefined) {
+      const cleaned = String(phone).trim();
+      if (cleaned && !/^\d{10}$/.test(cleaned)) {
+        res.status(400);
+        return next(new Error('Please enter a valid 10-digit mobile number'));
+      }
+      if (cleaned !== (admin.phone || '')) {
+        admin.phone = cleaned;
+        changedFields.push('Mobile');
+      }
+    }
+
+    if (email !== undefined) {
+      const normalized = String(email).toLowerCase().trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+        res.status(400);
+        return next(new Error('Please enter a valid email address'));
+      }
+      if (normalized !== admin.email) {
+        if (!currentPassword || !(await admin.matchPassword(currentPassword))) {
+          res.status(401);
+          return next(new Error('Current password is required to change your email address'));
+        }
+        const exists = await User.findOne({ email: normalized, _id: { $ne: admin._id } }).lean();
+        if (exists) {
+          res.status(400);
+          return next(new Error('This email address is already in use'));
+        }
+        admin.email = normalized;
+        changedFields.push('Email');
+      }
+    }
+
+    const oldAvatarPublicId = admin.avatarPublicId || '';
+    let shouldDeleteOldAvatar = false;
+
+    if (req.file) {
+      const [uploaded] = await uploadProductImages([req.file], req);
+      if (uploaded) {
+        admin.avatar = uploaded.url;
+        admin.avatarPublicId = uploaded.public_id || '';
+        shouldDeleteOldAvatar = Boolean(
+          oldAvatarPublicId && oldAvatarPublicId !== admin.avatarPublicId
+        );
+        changedFields.push('Profile Photo');
+      }
+    } else if (removeAvatar === true || removeAvatar === 'true') {
+      admin.avatar = '';
+      admin.avatarPublicId = '';
+      shouldDeleteOldAvatar = Boolean(oldAvatarPublicId);
+      changedFields.push('Removed Profile Photo');
+    }
+
+    await admin.save();
+
+    if (shouldDeleteOldAvatar && oldAvatarPublicId) {
+      await deleteProductImage(oldAvatarPublicId).catch(() => {});
+    }
+
+    if (changedFields.length > 0) {
+      await AdminActivity.create({
+        adminId: admin._id,
+        action: 'Profile Updated',
+        details: `Updated: ${changedFields.join(', ')}`,
+      }).catch(() => {});
+    }
+
+    res.json({ profile: formatAdminProfile(admin) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const changeAdminPassword = async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword) {
+      res.status(400);
+      return next(new Error('Current password and new password are required'));
+    }
+    if (String(newPassword).length < 6) {
+      res.status(400);
+      return next(new Error('New password must be at least 6 characters'));
+    }
+
+    const admin = await User.findById(req.user._id).select('+password');
+    if (!admin || !(await admin.matchPassword(currentPassword))) {
+      res.status(401);
+      return next(new Error('Current password is incorrect'));
+    }
+
+    admin.password = newPassword;
+    await admin.save();
+
+    await AdminActivity.create({
+      adminId: admin._id,
+      action: 'Password Changed',
+      details: 'Admin account password was updated',
+    }).catch(() => {});
+
+    res.json({ message: 'Password updated successfully' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const logoutAllAdminSessions = async (req, res, next) => {
+  try {
+    const admin = await User.findById(req.user._id);
+    if (!admin) {
+      res.status(404);
+      return next(new Error('Admin account not found'));
+    }
+    admin.tokenVersion = (admin.tokenVersion || 0) + 1;
+    await admin.save();
+
+    await AdminActivity.create({
+      adminId: admin._id,
+      action: 'Logged Out All Devices',
+      details: 'Invalidated all active admin JWT sessions',
+    }).catch(() => {});
+
+    res.json({ message: 'Logged out from all devices. Please sign in again.' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const updateAdminPreferences = async (req, res, next) => {
+  try {
+    const admin = await User.findById(req.user._id);
+    if (!admin) {
+      res.status(404);
+      return next(new Error('Admin account not found'));
+    }
+
+    const prefs = req.body || {};
+    admin.notificationPreferences = {
+      newOrders:
+        prefs.newOrders !== undefined
+          ? Boolean(prefs.newOrders)
+          : admin.notificationPreferences?.newOrders !== false,
+      lowStockAlerts:
+        prefs.lowStockAlerts !== undefined
+          ? Boolean(prefs.lowStockAlerts)
+          : admin.notificationPreferences?.lowStockAlerts !== false,
+      customerReviews:
+        prefs.customerReviews !== undefined
+          ? Boolean(prefs.customerReviews)
+          : admin.notificationPreferences?.customerReviews !== false,
+      securityAlerts:
+        prefs.securityAlerts !== undefined
+          ? Boolean(prefs.securityAlerts)
+          : admin.notificationPreferences?.securityAlerts !== false,
+    };
+
+    await admin.save();
+
+    await AdminActivity.create({
+      adminId: admin._id,
+      action: 'Notification Preferences Updated',
+      details: 'Updated admin notification settings',
+    }).catch(() => {});
+
+    res.json({
+      notificationPreferences: admin.notificationPreferences,
+      message: 'Preferences saved',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 module.exports = {
   getAdminDashboard,
   getCustomersAdmin,
@@ -1179,4 +1463,9 @@ module.exports = {
   deleteReelAdmin,
   getSettingsAdmin,
   updateSettingsAdmin,
+  getAdminProfile,
+  updateAdminProfile,
+  changeAdminPassword,
+  logoutAllAdminSessions,
+  updateAdminPreferences,
 };

@@ -30,6 +30,7 @@ import AdminInventoryPage from './pages/AdminInventoryPage';
 import AdminAnalyticsPage from './pages/AdminAnalyticsPage';
 import AdminReelsPage from './pages/AdminReelsPage';
 import AdminCategoriesPage from './pages/AdminCategoriesPage';
+import AdminProfilePage from './pages/AdminProfilePage';
 import {
   AdminReviewsPage,
   AdminWishlistInsightsPage,
@@ -206,6 +207,14 @@ function AppShell() {
             element={
               <ProtectedRoute adminOnly>
                 <AdminSettingsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/profile"
+            element={
+              <ProtectedRoute adminOnly>
+                <AdminProfilePage />
               </ProtectedRoute>
             }
           />

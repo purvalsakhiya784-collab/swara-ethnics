@@ -4,10 +4,22 @@ const User = require('../models/User');
 
 const googleClient = new OAuth2Client();
 
-const generateToken = (id) =>
-  jwt.sign({ id }, process.env.JWT_SECRET, {
+const generateToken = (id, tokenVersion = 0) =>
+  jwt.sign({ id, tv: tokenVersion }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || '30d',
   });
+
+const recordUserLogin = async (user, req, method = 'Password') => {
+  user.lastLoginAt = new Date();
+  const entry = {
+    timestamp: user.lastLoginAt,
+    userAgent: String(req?.headers?.['user-agent'] || 'Browser').slice(0, 180),
+    ip: String(req?.ip || '').slice(0, 64),
+    method,
+  };
+  user.loginHistory = [entry, ...(user.loginHistory || [])].slice(0, 20);
+  await user.save().catch(() => {});
+};
 
 const formatUserResponse = (user, includeToken = false) => {
   const payload = {
@@ -21,7 +33,7 @@ const formatUserResponse = (user, includeToken = false) => {
     createdAt: user.createdAt,
   };
   if (includeToken) {
-    payload.token = generateToken(user._id);
+    payload.token = generateToken(user._id, user.tokenVersion || 0);
   }
   return payload;
 };
@@ -77,6 +89,7 @@ const loginUser = async (req, res, next) => {
       return next(new Error('Invalid email or password'));
     }
 
+    await recordUserLogin(user, req, 'Password');
     res.json(formatUserResponse(user, true));
   } catch (err) {
     next(err);
@@ -123,6 +136,7 @@ const googleLogin = async (req, res, next) => {
         dirty = true;
       }
       if (dirty) await user.save();
+      await recordUserLogin(user, req, 'Google');
     } else {
       user = await User.create({
         name: payload.name || normalizedEmail.split('@')[0],
@@ -131,6 +145,7 @@ const googleLogin = async (req, res, next) => {
         avatar: payload.picture || '',
         role: 'customer',
       });
+      await recordUserLogin(user, req, 'Google');
     }
 
     res.json(formatUserResponse(user, true));

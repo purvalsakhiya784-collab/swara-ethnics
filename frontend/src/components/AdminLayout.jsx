@@ -16,6 +16,7 @@ import {
   Home,
   Video,
   Settings,
+  UserCheck,
   LogOut,
   Menu,
   X,
@@ -44,6 +45,7 @@ const SIDEBAR_ITEMS = [
   { label: 'Homepage Hero Manager', to: '/admin/hero-banners', icon: ImageIcon },
   { label: 'Reels / Videos Manager', to: '/admin/reels', icon: Video },
   { label: 'Settings', to: '/admin/settings', icon: Settings },
+  { label: 'Admin Profile', to: '/admin/profile', icon: UserCheck },
 ];
 
 export default function AdminLayout({ title, subtitle, actions, children }) {
@@ -231,7 +233,11 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
               >
                 <Bell className="w-4 h-4" />
               </Link>
-              <div className="hidden sm:flex items-center gap-2 pl-2 pr-3 py-1 rounded-full bg-[#FAF8F5] border border-amber-200">
+              <Link
+                to="/admin/profile"
+                className="hidden sm:flex items-center gap-2 pl-2 pr-3 py-1 rounded-full bg-[#FAF8F5] border border-amber-200 hover:border-[#8B1E3F] transition-colors"
+                title="Admin Profile"
+              >
                 <span className="w-7 h-7 rounded-full bg-[#8B1E3F] text-white text-xs font-bold flex items-center justify-center">
                   {(user?.name || 'A')[0].toUpperCase()}
                 </span>
@@ -241,7 +247,7 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
                   </p>
                   <p className="text-[10px] text-[#D97706] font-semibold">Owner</p>
                 </div>
-              </div>
+              </Link>
             </div>
           </div>
         </header>

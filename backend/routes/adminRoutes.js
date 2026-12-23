@@ -26,6 +26,11 @@ const {
   deleteReelAdmin,
   getSettingsAdmin,
   updateSettingsAdmin,
+  getAdminProfile,
+  updateAdminProfile,
+  changeAdminPassword,
+  logoutAllAdminSessions,
+  updateAdminPreferences,
 } = require('../controllers/adminController');
 const { protect, adminOnly } = require('../middleware/authMiddleware');
 const { uploadReel, upload } = require('../middleware/uploadMiddleware');
@@ -79,5 +84,11 @@ router.delete('/reels/:id', deleteReelAdmin);
 
 router.get('/settings', getSettingsAdmin);
 router.put('/settings', updateSettingsAdmin);
+
+router.get('/profile', getAdminProfile);
+router.put('/profile', upload.single('avatar'), updateAdminProfile);
+router.put('/profile/password', changeAdminPassword);
+router.post('/profile/logout-all', logoutAllAdminSessions);
+router.put('/profile/preferences', updateAdminPreferences);
 
 module.exports = router;
