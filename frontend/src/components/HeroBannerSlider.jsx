@@ -237,7 +237,7 @@ export default function HeroBannerSlider({
                         alt={slide.highlightedText || slide.title}
                         loading={idx === 0 ? 'eager' : 'lazy'}
                         fetchPriority={idx === 0 ? 'high' : 'auto'}
-                        className={`w-full h-full object-contain ${imgPosCls}`}
+                        className={`block w-full h-full object-cover ${imgPosCls}`}
                       />
                     </picture>
                     {(slide.productImageBadge || slide.productImageCaption) && (
