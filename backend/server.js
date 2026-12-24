@@ -16,6 +16,7 @@ const reelRoutes = require('./routes/reelRoutes');
 const heroBannerRoutes = require('./routes/heroBannerRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const termsRoutes = require('./routes/termsRoutes');
+const analyticsRoutes = require('./routes/analyticsRoutes');
 const { notFound, errorHandler } = require('./middleware/errorMiddleware');
 
 const createApp = () => {
@@ -60,6 +61,7 @@ const createApp = () => {
   app.use('/api/hero-banners', heroBannerRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/terms', termsRoutes);
+  app.use('/api/analytics', analyticsRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

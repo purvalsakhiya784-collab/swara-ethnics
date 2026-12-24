@@ -16,6 +16,12 @@ import {
   X,
   Activity,
   ExternalLink,
+  Repeat,
+  UserPlus,
+  MousePointerClick,
+  ShoppingCart,
+  Percent,
+  Globe,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -690,6 +696,412 @@ export default function AdminDashboardPage() {
               )}
             </div>
           </div>
+
+          {/* 1. Customer Retention Analytics */}
+          <section className="bg-white rounded-3xl border border-amber-200/80 p-5 sm:p-6 shadow-xs space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-widest text-[#D97706]">
+                  Loyalty &amp; Lifetime Value
+                </p>
+                <h2 className="font-display text-xl font-bold text-[#8B1E3F]">
+                  Customer Retention Analytics
+                </h2>
+                <p className="text-xs text-stone-500">
+                  Calculated from verified paid orders (excludes cancelled, rejected &amp; refunded)
+                </p>
+              </div>
+              <span className="px-3 py-1 rounded-full bg-[#FCE4EC] text-[#8B1E3F] text-xs font-bold">
+                Total Purchasing Customers:{' '}
+                {data.retentionAnalytics?.kpis?.totalPurchasingCustomers || 0}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="rounded-2xl border border-amber-200/70 bg-[#FAF8F5] p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-stone-500">
+                    First-time Customers
+                  </span>
+                  <UserPlus className="w-4 h-4 text-[#8B1E3F]" />
+                </div>
+                <p className="font-display text-2xl font-bold text-stone-900 mt-1.5">
+                  {data.retentionAnalytics?.kpis?.firstTimeCustomers || 0}
+                </p>
+                <p className="text-[11px] text-stone-500 mt-0.5">
+                  First successful order in range
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-amber-200/70 bg-[#FAF8F5] p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-stone-500">
+                    Repeat Customers
+                  </span>
+                  <Repeat className="w-4 h-4 text-[#8B1E3F]" />
+                </div>
+                <p className="font-display text-2xl font-bold text-stone-900 mt-1.5">
+                  {data.retentionAnalytics?.kpis?.repeatCustomers || 0}
+                </p>
+                <p className="text-[11px] text-stone-500 mt-0.5">
+                  Unique customers with 2+ orders
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-amber-200/70 bg-[#FAF8F5] p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-stone-500">
+                    Repeat Purchase Rate
+                  </span>
+                  <Percent className="w-4 h-4 text-[#D97706]" />
+                </div>
+                <div className="flex items-baseline gap-2 mt-1.5">
+                  <p className="font-display text-2xl font-bold text-[#8B1E3F]">
+                    {data.retentionAnalytics?.kpis?.repeatPurchaseRate ?? 0}%
+                  </p>
+                  {typeof data.retentionAnalytics?.kpis?.repeatRateChangePct ===
+                    'number' && (
+                    <span
+                      className={`text-[11px] font-bold ${
+                        data.retentionAnalytics.kpis.repeatRateChangePct >= 0
+                          ? 'text-emerald-700'
+                          : 'text-red-600'
+                      }`}
+                    >
+                      {data.retentionAnalytics.kpis.repeatRateChangePct >= 0 ? '+' : ''}
+                      {data.retentionAnalytics.kpis.repeatRateChangePct}% vs prev
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-stone-500 mt-0.5">
+                  Repeat / Purchasing Customers
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-amber-200/70 bg-[#FCE4EC]/40 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-stone-600">
+                    Average Customer LTV
+                  </span>
+                  <IndianRupee className="w-4 h-4 text-[#8B1E3F]" />
+                </div>
+                <p className="font-display text-2xl font-bold text-[#8B1E3F] mt-1.5">
+                  {formatINR(data.retentionAnalytics?.kpis?.averageClv || 0)}
+                </p>
+                <p className="text-[11px] text-stone-600 mt-0.5">
+                  Lifetime Revenue:{' '}
+                  <strong>
+                    {formatINR(data.retentionAnalytics?.kpis?.totalLifetimeRevenue || 0)}
+                  </strong>
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div className="lg:col-span-5 rounded-2xl border border-stone-200 p-4">
+                <h3 className="font-display text-base font-bold text-[#8B1E3F] mb-1">
+                  First-time vs Repeat Customers
+                </h3>
+                <p className="text-xs text-stone-500 mb-3">
+                  Unique purchasing customers in selected range
+                </p>
+                {(data.retentionAnalytics?.kpis?.purchasingCustomers || 0) === 0 ? (
+                  <div className="h-52 flex items-center justify-center text-xs text-stone-400">
+                    No Data Available
+                  </div>
+                ) : (
+                  <div className="h-56 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={data.retentionAnalytics?.charts?.firstVsRepeat || []}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f1e9da" />
+                        <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                        <Tooltip />
+                        <Bar dataKey="count" fill="#8B1E3F" radius={[8, 8, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </div>
+
+              <div className="lg:col-span-7 rounded-2xl border border-stone-200 p-4">
+                <h3 className="font-display text-base font-bold text-[#8B1E3F] mb-1">
+                  Customer Growth &amp; Repeat Purchase Trend
+                </h3>
+                <p className="text-xs text-stone-500 mb-3">
+                  Daily first-time vs repeat customers
+                </p>
+                {(data.retentionAnalytics?.charts?.retentionTrend || []).length === 0 ? (
+                  <div className="h-52 flex items-center justify-center text-xs text-stone-400">
+                    No Data Available
+                  </div>
+                ) : (
+                  <div className="h-56 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={data.retentionAnalytics.charts.retentionTrend}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f1e9da" />
+                        <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                        <Tooltip />
+                        <Area
+                          type="monotone"
+                          dataKey="firstTime"
+                          name="First-time"
+                          stroke="#D97706"
+                          fill="#FCE4EC"
+                        />
+                        <Area
+                          type="monotone"
+                          dataKey="repeat"
+                          name="Repeat"
+                          stroke="#8B1E3F"
+                          fill="#EFA4BC"
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* 2. Store Performance Analytics */}
+          <section className="bg-white rounded-3xl border border-amber-200/80 p-5 sm:p-6 shadow-xs space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-widest text-[#D97706]">
+                  First-Party Traffic &amp; Funnel
+                </p>
+                <h2 className="font-display text-xl font-bold text-[#8B1E3F]">
+                  Store Performance Analytics
+                </h2>
+                <p className="text-xs text-stone-500">
+                  Privacy-conscious visitor, product view, add-to-cart, and conversion tracking
+                </p>
+              </div>
+              <span className="px-3 py-1 rounded-full bg-[#FCE4EC] text-[#8B1E3F] text-xs font-bold">
+                Sessions: {data.storePerformance?.kpis?.totalSessions || 0}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="rounded-2xl border border-amber-200/70 bg-[#FAF8F5] p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-stone-500">
+                    Website Visitors
+                  </span>
+                  <Globe className="w-4 h-4 text-[#8B1E3F]" />
+                </div>
+                <p className="font-display text-2xl font-bold text-stone-900 mt-1.5">
+                  {data.storePerformance?.kpis?.uniqueVisitors || 0}
+                </p>
+                <p className="text-[11px] text-stone-500 mt-0.5">
+                  Total Sessions: {data.storePerformance?.kpis?.totalSessions || 0}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-amber-200/70 bg-[#FAF8F5] p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-stone-500">
+                    Product Views
+                  </span>
+                  <MousePointerClick className="w-4 h-4 text-[#8B1E3F]" />
+                </div>
+                <p className="font-display text-2xl font-bold text-stone-900 mt-1.5">
+                  {data.storePerformance?.kpis?.totalProductViews || 0}
+                </p>
+                <p className="text-[11px] text-stone-500 mt-0.5">
+                  Unique Views: {data.storePerformance?.kpis?.uniqueProductViews || 0}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-amber-200/70 bg-[#FAF8F5] p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-stone-500">Add to Cart</span>
+                  <ShoppingCart className="w-4 h-4 text-[#D97706]" />
+                </div>
+                <p className="font-display text-2xl font-bold text-stone-900 mt-1.5">
+                  {data.storePerformance?.kpis?.totalAddToCart || 0}
+                </p>
+                <p className="text-[11px] text-stone-500 mt-0.5">
+                  Cart Abandonment: {data.storePerformance?.kpis?.cartAbandonmentRate ?? 0}%
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-amber-200/70 bg-[#FCE4EC]/40 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-stone-600">
+                    Conversion Rate
+                  </span>
+                  <TrendingUp className="w-4 h-4 text-[#8B1E3F]" />
+                </div>
+                <p className="font-display text-2xl font-bold text-[#8B1E3F] mt-1.5">
+                  {data.storePerformance?.kpis?.conversionRate ?? 0}%
+                </p>
+                <p className="text-[11px] text-stone-600 mt-0.5">
+                  Purchasing Customers / Visitors
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div className="lg:col-span-7 rounded-2xl border border-stone-200 p-4">
+                <h3 className="font-display text-base font-bold text-[#8B1E3F] mb-1">
+                  Website Traffic &amp; Product Views Trend
+                </h3>
+                <p className="text-xs text-stone-500 mb-3">
+                  Unique visitors, product views, and add-to-cart activity
+                </p>
+                {(data.storePerformance?.trafficTrend || []).length === 0 ? (
+                  <div className="h-52 flex items-center justify-center text-xs text-stone-400">
+                    No Data Available
+                  </div>
+                ) : (
+                  <div className="h-56 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={data.storePerformance.trafficTrend}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#f1e9da" />
+                        <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                        <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                        <Tooltip />
+                        <Area
+                          type="monotone"
+                          dataKey="visitors"
+                          name="Visitors"
+                          stroke="#8B1E3F"
+                          fill="#FCE4EC"
+                        />
+                        <Area
+                          type="monotone"
+                          dataKey="productViews"
+                          name="Product Views"
+                          stroke="#D97706"
+                          fill="#FEF3C7"
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </div>
+
+              <div className="lg:col-span-5 rounded-2xl border border-stone-200 p-4">
+                <h3 className="font-display text-base font-bold text-[#8B1E3F] mb-1">
+                  Traffic Sources
+                </h3>
+                <p className="text-xs text-stone-500 mb-3">
+                  Based on UTM parameters &amp; referrer
+                </p>
+                {(data.storePerformance?.trafficSources || []).length === 0 ? (
+                  <div className="h-52 flex items-center justify-center text-xs text-stone-400">
+                    No Data Available
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <div className="h-40 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={data.storePerformance.trafficSources}
+                            dataKey="visitors"
+                            nameKey="source"
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={35}
+                            outerRadius={65}
+                            paddingAngle={3}
+                          >
+                            {data.storePerformance.trafficSources.map((_, idx) => (
+                              <Cell
+                                key={idx}
+                                fill={CHART_COLORS[idx % CHART_COLORS.length]}
+                              />
+                            ))}
+                          </Pie>
+                          <Tooltip />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 text-xs">
+                      {data.storePerformance.trafficSources.map((src, idx) => (
+                        <div
+                          key={src.source}
+                          className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-[#FAF8F5] border border-stone-200"
+                        >
+                          <span className="truncate font-medium text-stone-700">
+                            <span
+                              className="inline-block w-2 h-2 rounded-full mr-1.5"
+                              style={{
+                                backgroundColor: CHART_COLORS[idx % CHART_COLORS.length],
+                              }}
+                            />
+                            {src.source}
+                          </span>
+                          <strong className="text-[#8B1E3F]">{src.visitors}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div className="rounded-2xl border border-stone-200 p-4">
+                <h3 className="font-display text-base font-bold text-[#8B1E3F] mb-2">
+                  Most Viewed Products
+                </h3>
+                {(data.storePerformance?.mostViewedProducts || []).length === 0 ? (
+                  <p className="text-xs text-stone-400 py-6 text-center">
+                    No Data Available
+                  </p>
+                ) : (
+                  <div className="divide-y divide-stone-100 text-xs">
+                    {data.storePerformance.mostViewedProducts.map((p) => (
+                      <div
+                        key={p.productId}
+                        className="py-2 flex items-center justify-between gap-2"
+                      >
+                        <span className="font-semibold text-stone-800 truncate">
+                          {p.productName}
+                        </span>
+                        <span className="text-stone-600 shrink-0">
+                          <strong className="text-[#8B1E3F]">{p.views}</strong> views (
+                          {p.uniqueViews} unique)
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-2xl border border-stone-200 p-4">
+                <h3 className="font-display text-base font-bold text-[#8B1E3F] mb-2">
+                  Most Added to Cart
+                </h3>
+                {(data.storePerformance?.mostAddedProducts || []).length === 0 ? (
+                  <p className="text-xs text-stone-400 py-6 text-center">
+                    No Data Available
+                  </p>
+                ) : (
+                  <div className="divide-y divide-stone-100 text-xs">
+                    {data.storePerformance.mostAddedProducts.map((p) => (
+                      <div
+                        key={p.productId}
+                        className="py-2 flex items-center justify-between gap-2"
+                      >
+                        <span className="font-semibold text-stone-800 truncate">
+                          {p.productName}
+                        </span>
+                        <span className="font-bold text-[#D97706] shrink-0">
+                          {p.count} adds
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
         </div>
       )}
 

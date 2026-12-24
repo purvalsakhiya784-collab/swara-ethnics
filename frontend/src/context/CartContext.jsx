@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import api from '../utils/api';
+import { trackAddToCart } from '../utils/analytics';
 import { useAuth } from './AuthContext';
 import { useTerms } from './TermsContext';
 
@@ -154,6 +155,10 @@ export function CartProvider({ children }) {
         },
       ];
     });
+
+    if (result.ok) {
+      trackAddToCart(product);
+    }
 
     return result;
   },

@@ -12,6 +12,11 @@ const StoreSetting = require('../models/StoreSetting');
 const AdminActivity = require('../models/AdminActivity');
 const Notification = require('../models/Notification');
 const TermsAcceptance = require('../models/TermsAcceptance');
+const AnalyticsEvent = require('../models/AnalyticsEvent');
+const {
+  computeCustomerRetentionAnalytics,
+  computeStorePerformanceAnalytics,
+} = require('../utils/analyticsHelpers');
 const { ensureDefaultPublishedTerms } = require('./termsController');
 const {
   productMatchesCategory,
@@ -76,6 +81,7 @@ const getAdminDashboard = async (req, res, next) => {
       recentUsers,
       recentWishlists,
       recentReviews,
+      periodAnalyticsEvents,
     ] = await Promise.all([
       Order.find().sort({ createdAt: -1 }).lean(),
       Product.find().lean(),
@@ -95,6 +101,9 @@ const getAdminDashboard = async (req, res, next) => {
         .limit(8)
         .lean(),
       Review.find().sort({ createdAt: -1 }).limit(8).lean(),
+      AnalyticsEvent.find({ createdAt: { $gte: start, $lte: end } })
+        .select('eventType visitorId sessionId productId productName trafficSource createdAt')
+        .lean(),
     ]);
 
     const currentOrders = allOrders.filter((o) => {
@@ -299,6 +308,17 @@ const getAdminDashboard = async (req, res, next) => {
     }
     activities.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
 
+    const retentionAnalytics = computeCustomerRetentionAnalytics(allOrders, {
+      start,
+      end,
+      prevStart,
+      prevEnd,
+    });
+    const storePerformance = computeStorePerformanceAnalytics(
+      periodAnalyticsEvents,
+      retentionAnalytics.kpis.purchasingCustomers
+    );
+
     res.json({
       kpis: {
         totalOrders,
@@ -327,6 +347,8 @@ const getAdminDashboard = async (req, res, next) => {
       lowStockAlerts,
       recentOrders: allOrders.slice(0, 25),
       recentActivity: activities.slice(0, 15),
+      retentionAnalytics,
+      storePerformance,
     });
   } catch (err) {
     next(err);

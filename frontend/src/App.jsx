@@ -1,5 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { useEffect } from 'react';
 import ErrorBoundary from './components/ErrorBoundary';
+import { trackPageView } from './utils/analytics';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { WishlistProvider } from './context/WishlistContext';
@@ -46,6 +48,12 @@ import {
 function AppShell() {
   const location = useLocation();
   const isAdminRoute = location.pathname.startsWith('/admin');
+
+  useEffect(() => {
+    if (!isAdminRoute) {
+      trackPageView(location.pathname);
+    }
+  }, [isAdminRoute, location.pathname]);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F5]">

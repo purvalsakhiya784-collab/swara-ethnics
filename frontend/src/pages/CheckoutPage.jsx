@@ -10,6 +10,7 @@ import {
   Lock,
 } from 'lucide-react';
 import api, { getErrorMessage } from '../utils/api';
+import { trackCheckoutStart } from '../utils/analytics';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
@@ -72,6 +73,9 @@ export default function CheckoutPage() {
         if (data?.policy?.version) setPublishedTermsVersion(data.policy.version);
       })
       .catch(() => { });
+    if (items.length > 0) {
+      trackCheckoutStart();
+    }
   }, []);
 
   useEffect(() => {

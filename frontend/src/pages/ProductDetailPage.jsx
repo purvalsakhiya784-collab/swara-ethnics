@@ -15,6 +15,7 @@ import {
   Heart,
 } from 'lucide-react';
 import api, { getErrorMessage } from '../utils/api';
+import { trackProductView } from '../utils/analytics';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { useToast } from '../context/ToastContext';
@@ -68,6 +69,7 @@ export default function ProductDetailPage() {
           return;
         }
         setProduct(p);
+        trackProductView(p);
         const firstInStock =
           (p.variants || []).find((v) => v.stock > 0) || p.variants?.[0] || null;
         setSelectedVariant(firstInStock);
