@@ -96,7 +96,7 @@ export default function AdPopupBanner() {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative bg-white rounded-3xl max-w-md w-full border border-[#EFA4BC] shadow-2xl overflow-hidden"
+        className="relative bg-white rounded-3xl max-w-md sm:max-w-lg w-full max-h-[90dvh] border border-[#EFA4BC] shadow-2xl overflow-y-auto flex flex-col"
       >
         <button
           type="button"
@@ -108,11 +108,22 @@ export default function AdPopupBanner() {
         </button>
 
         {(popupAd.desktopImage || popupAd.mobileImage) && (
-          <img
-            src={resolveImageUrl(popupAd.mobileImage || popupAd.desktopImage)}
-            alt={popupAd.title}
-            className="w-full max-h-56 object-cover"
-          />
+          <div className="w-full bg-[#FAF8F5] border-b border-[#FCE4EC] flex items-center justify-center p-2.5 sm:p-3 shrink-0">
+            <img
+              src={resolveImageUrl(popupAd.desktopImage || popupAd.mobileImage)}
+              alt={popupAd.title}
+              className={`${
+                popupAd.mobileImage && popupAd.desktopImage ? 'hidden sm:block' : 'block'
+              } max-w-full max-h-[48vh] w-auto h-auto object-contain object-center mx-auto rounded-xl`}
+            />
+            {popupAd.mobileImage && popupAd.desktopImage && (
+              <img
+                src={resolveImageUrl(popupAd.mobileImage)}
+                alt={popupAd.title}
+                className="sm:hidden max-w-full max-h-[42vh] w-auto h-auto object-contain object-center mx-auto rounded-xl"
+              />
+            )}
+          </div>
         )}
 
         <div className="p-6 text-center space-y-3">
