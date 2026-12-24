@@ -49,6 +49,7 @@ export default function CheckoutPage() {
   const [publishedTermsVersion, setPublishedTermsVersion] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState(null);
+  const [upiId, setUpiId] = useState('');
 
   useEffect(() => {
     api
@@ -169,8 +170,15 @@ export default function CheckoutPage() {
         rzp.open();
       } else {
         clearCart();
+        if (data.storeWhatsappNumber) {
+          setStoreConfig((prev) => ({
+            ...prev,
+            storeWhatsappNumber: data.storeWhatsappNumber,
+          }));
+        }
+        if (data.upiId) setUpiId(data.upiId);
         setConfirmedOrder(data.order);
-        showToast(`Order ${data.order.orderId} placed successfully!`);
+        showToast(`Order ${data.order.orderId} placed! Complete payment on WhatsApp.`);
       }
     } catch (err) {
       showToast(getErrorMessage(err, 'Unable to place order'), 'error');
@@ -180,28 +188,24 @@ export default function CheckoutPage() {
   };
 
   if (confirmedOrder) {
-    const itemsSummary = (confirmedOrder.items || [])
-      .map((i) => `${i.name} (${i.ageGroup}) x${i.quantity}`)
-      .join(', ');
     const waUrl = buildWhatsAppOrderUrl({
       phone: storeConfig.storeWhatsappNumber,
-      orderId: confirmedOrder.orderId,
-      itemsSummary,
-      price: confirmedOrder.totalAmount,
+      order: confirmedOrder,
+      upiId,
     });
 
     return (
       <div className="max-w-2xl mx-auto px-4 py-14">
         <div className="bg-white rounded-3xl p-8 border border-amber-200 shadow-sm text-center space-y-5">
-          <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
-            <CheckCircle2 className="w-9 h-9" />
+          <div className="w-16 h-16 rounded-full bg-amber-100 text-[#D97706] flex items-center justify-center mx-auto">
+            <MessageCircle className="w-9 h-9" />
           </div>
           <div>
             <p className="text-xs uppercase tracking-widest text-[#D97706] font-bold">
-              Order Confirmed
+              Payment Pending • Waiting for Admin Confirmation
             </p>
             <h1 className="font-display text-3xl font-bold text-stone-900 mt-1">
-              Thank You for Your Order!
+              Order Placed — Complete Payment
             </h1>
             <p className="text-sm text-stone-600 mt-2">
               Order ID:{' '}
@@ -216,7 +220,13 @@ export default function CheckoutPage() {
               <span className="font-semibold">{confirmedOrder.paymentMethod}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-stone-500">Total Amount</span>
+              <span className="text-stone-500">Payment Status</span>
+              <span className="px-2 py-0.5 rounded-full bg-amber-100 text-[#8B1E3F] text-xs font-bold">
+                {confirmedOrder.paymentStatus || 'Pending'}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-stone-500">Final Payable Amount</span>
               <span className="font-bold text-[#8B1E3F] tabular-nums">
                 {formatINR(confirmedOrder.totalAmount)}
               </span>
@@ -228,6 +238,12 @@ export default function CheckoutPage() {
               {confirmedOrder.shippingAddress?.pincode}
             </div>
           </div>
+
+          <p className="text-xs text-stone-500 leading-relaxed">
+            Click below to open WhatsApp with your pre-filled order summary (please press{' '}
+            <strong>Send</strong> in WhatsApp). After completing UPI/GPay payment, submit your
+            UTR / screenshot in <strong>My Orders</strong> for Admin verification.
+          </p>
 
           <div className="flex flex-col sm:flex-row gap-3 justify-center pt-2">
             {confirmedOrder.paymentMethod === 'WhatsApp' && (
@@ -243,10 +259,10 @@ export default function CheckoutPage() {
             )}
             {isAuthenticated ? (
               <button
-                onClick={() => navigate('/orders')}
+                onClick={() => navigate(`/orders?submitPayment=${confirmedOrder._id}`)}
                 className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-sm font-semibold"
               >
-                Track My Order
+                Submit Payment Proof
                 <ArrowRight className="w-4 h-4" />
               </button>
             ) : (

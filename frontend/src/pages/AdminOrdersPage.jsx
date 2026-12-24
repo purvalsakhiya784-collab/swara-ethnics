@@ -6,6 +6,9 @@ import {
   Plus,
   Truck,
   MessageCircle,
+  CheckCircle2,
+  XCircle,
+  ShieldCheck,
 } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
 import api, { getErrorMessage } from '../utils/api';
@@ -14,6 +17,7 @@ import {
   AGE_GROUPS,
   formatINR,
   formatDateDDMMYYYY,
+  resolveImageUrl,
   sanitizePhoneInput,
 } from '../utils/formatters';
 
@@ -33,6 +37,7 @@ const buildWhatsAppTrackingUrl = (order, trackingForm) => {
 };
 
 const ORDER_STATUSES = [
+  'Pending',
   'Placed',
   'Confirmed',
   'Processing',
@@ -41,12 +46,20 @@ const ORDER_STATUSES = [
   'Out for Delivery',
   'Delivered',
   'Cancelled',
+  'Payment Failed',
   'Return Requested',
   'Returned',
   'Refunded',
 ];
 
-const PAYMENT_STATUSES = ['Pending', 'Paid', 'Failed', 'Refunded'];
+const PAYMENT_STATUSES = [
+  'Pending',
+  'Under Review',
+  'Paid',
+  'Rejected',
+  'Failed',
+  'Refunded',
+];
 
 export default function AdminOrdersPage() {
   const { showToast } = useToast();
@@ -66,6 +79,9 @@ export default function AdminOrdersPage() {
 
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [savingManual, setSavingManual] = useState(false);
+  const [verifyOrder, setVerifyOrder] = useState(null);
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [verifyingPayment, setVerifyingPayment] = useState(false);
   const [manualForm, setManualForm] = useState({
     fullName: '',
     phone: '',
@@ -116,6 +132,45 @@ export default function AdminOrdersPage() {
       showToast(`Order updated (${field}: ${value})`);
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to update order'), 'error');
+    }
+  };
+
+  const handleApprovePayment = async (orderId) => {
+    setVerifyingPayment(true);
+    try {
+      const { data } = await api.put(`/orders/admin/${orderId}/approve-payment`);
+      setOrders((prev) =>
+        prev.map((o) => (o._id === orderId ? { ...o, ...data.order } : o))
+      );
+      setVerifyOrder(data.order);
+      showToast('Payment approved & order confirmed!');
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to approve payment'), 'error');
+    } finally {
+      setVerifyingPayment(false);
+    }
+  };
+
+  const handleRejectPayment = async (orderId) => {
+    if (!rejectionReason.trim()) {
+      showToast('Please enter a rejection reason', 'error');
+      return;
+    }
+    setVerifyingPayment(true);
+    try {
+      const { data } = await api.put(`/orders/admin/${orderId}/reject-payment`, {
+        reason: rejectionReason.trim(),
+      });
+      setOrders((prev) =>
+        prev.map((o) => (o._id === orderId ? { ...o, ...data.order } : o))
+      );
+      setVerifyOrder(data.order);
+      setRejectionReason('');
+      showToast('Payment rejected and customer notified', 'info');
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to reject payment'), 'error');
+    } finally {
+      setVerifyingPayment(false);
     }
   };
 
@@ -327,6 +382,21 @@ export default function AdminOrdersPage() {
                       <div className="inline-flex flex-col sm:flex-row items-end sm:items-center gap-1.5">
                         <button
                           type="button"
+                          onClick={() => {
+                            setVerifyOrder(ord);
+                            setRejectionReason(ord.paymentRejectionReason || '');
+                          }}
+                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border text-xs font-semibold ${
+                            ord.paymentStatus === 'Under Review'
+                              ? 'border-amber-400 bg-amber-100 text-[#8B1E3F] hover:bg-amber-200'
+                              : 'border-stone-200 bg-white text-stone-700 hover:border-[#8B1E3F] hover:text-[#8B1E3F]'
+                          }`}
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          {ord.paymentStatus === 'Under Review' ? 'Verify Proof' : 'Details'}
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => openTrackingModal(ord)}
                           className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-xs font-semibold text-[#8B1E3F]"
                         >
@@ -346,6 +416,189 @@ export default function AdminOrdersPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {verifyOrder && (
+        <div
+          onClick={() => setVerifyOrder(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 overflow-y-auto no-print"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-2xl w-full border border-amber-200 shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+          >
+            <div className="bg-[#8B1E3F] text-white px-6 py-4 flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-lg font-bold">
+                  Order &amp; Payment Verification — {verifyOrder.orderId}
+                </h3>
+                <p className="text-xs text-amber-100/85">
+                  {verifyOrder.shippingAddress?.fullName} •{' '}
+                  {verifyOrder.shippingAddress?.phone}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVerifyOrder(null)}
+                className="p-1.5 rounded-full hover:bg-white/15"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-5 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#FAF8F5] rounded-2xl p-4 border border-stone-200 text-xs">
+                <div className="space-y-1">
+                  <p className="font-bold text-[#8B1E3F] uppercase tracking-wider">
+                    Payment Info
+                  </p>
+                  <p>
+                    Method: <strong>{verifyOrder.paymentMethod}</strong>
+                  </p>
+                  <p>
+                    Payment Status:{' '}
+                    <strong className="text-[#8B1E3F]">{verifyOrder.paymentStatus}</strong>
+                  </p>
+                  <p>
+                    Order Status: <strong>{verifyOrder.orderStatus}</strong>
+                  </p>
+                  <p>
+                    Transaction ID / UTR:{' '}
+                    <strong className="font-mono">
+                      {verifyOrder.transactionId || 'Not submitted'}
+                    </strong>
+                  </p>
+                  {verifyOrder.paymentReference && (
+                    <p>
+                      Reference: <strong>{verifyOrder.paymentReference}</strong>
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <p className="font-bold text-[#8B1E3F] uppercase tracking-wider">
+                    Amount Breakdown
+                  </p>
+                  <p>
+                    Subtotal:{' '}
+                    <strong>
+                      {formatINR(
+                        verifyOrder.subtotalAmount ||
+                          Number(verifyOrder.totalAmount) +
+                            Number(verifyOrder.discountAmount || 0)
+                      )}
+                    </strong>
+                  </p>
+                  <p>
+                    Discount: <strong>-{formatINR(verifyOrder.discountAmount || 0)}</strong>
+                  </p>
+                  <p>
+                    Shipping:{' '}
+                    <strong>
+                      {verifyOrder.shippingAmount
+                        ? formatINR(verifyOrder.shippingAmount)
+                        : 'FREE'}
+                    </strong>
+                  </p>
+                  <p className="text-sm font-bold text-[#8B1E3F]">
+                    Final Total: {formatINR(verifyOrder.totalAmount)}
+                  </p>
+                </div>
+              </div>
+
+              {verifyOrder.paymentScreenshot && (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-stone-600">
+                    Uploaded Payment Screenshot
+                  </p>
+                  <a
+                    href={resolveImageUrl(verifyOrder.paymentScreenshot)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block rounded-2xl border border-stone-200 bg-stone-50 p-2 text-center"
+                  >
+                    <img
+                      src={resolveImageUrl(verifyOrder.paymentScreenshot)}
+                      alt="Payment proof"
+                      className="max-h-60 mx-auto rounded-xl object-contain"
+                    />
+                  </a>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-stone-600">
+                  Order Items ({verifyOrder.items?.length || 0})
+                </p>
+                <div className="divide-y divide-stone-100 border border-stone-200 rounded-2xl overflow-hidden">
+                  {(verifyOrder.items || []).map((item, idx) => (
+                    <div
+                      key={idx}
+                      className="p-3 flex items-center justify-between gap-3 text-xs bg-white"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        {item.image && (
+                          <img
+                            src={resolveImageUrl(item.image)}
+                            alt={item.name}
+                            className="w-10 h-12 rounded-lg object-cover border shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <p className="font-bold text-stone-900 truncate">{item.name}</p>
+                          <p className="text-stone-500">
+                            Size: {item.ageGroup} • Qty: {item.quantity} ×{' '}
+                            {formatINR(item.price)}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="font-bold text-stone-900 shrink-0">
+                        {formatINR(item.price * item.quantity)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {verifyOrder.paymentStatus !== 'Paid' && (
+                <div className="rounded-2xl border border-amber-200 bg-[#FAF8F5] p-4 space-y-3">
+                  <p className="text-xs font-bold text-[#8B1E3F] uppercase tracking-wider">
+                    Manual Payment Verification
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={verifyingPayment}
+                      onClick={() => handleApprovePayment(verifyOrder._id)}
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-500 disabled:bg-stone-400 text-white text-xs font-semibold"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      Approve Payment (Mark Paid &amp; Confirm)
+                    </button>
+                  </div>
+                  <div className="pt-2 border-t border-amber-200/70 flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={rejectionReason}
+                      onChange={(e) => setRejectionReason(e.target.value)}
+                      placeholder="Rejection reason (required to reject)..."
+                      className="flex-1 px-3 py-2 text-xs bg-white border border-stone-300 rounded-xl focus:border-[#8B1E3F] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={verifyingPayment}
+                      onClick={() => handleRejectPayment(verifyOrder._id)}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-red-600 hover:bg-red-500 disabled:bg-stone-400 text-white text-xs font-semibold shrink-0"
+                    >
+                      <XCircle className="w-4 h-4" />
+                      Reject Payment
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

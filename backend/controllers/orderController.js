@@ -6,6 +6,7 @@ const InventoryLog = require('../models/InventoryLog');
 const Notification = require('../models/Notification');
 const { ensureDefaultPublishedTerms } = require('./termsController');
 const { emitToAdmins, emitToUser } = require('../socket');
+const { uploadProductImages } = require('../middleware/uploadMiddleware');
 const StoreSetting = require('../models/StoreSetting');
 const { isRazorpayEnabled, getRazorpayInstance } = require('../config/razorpay');
 
@@ -231,7 +232,8 @@ const createOrder = async (req, res, next) => {
       }
     }
 
-    const finalAmount = Math.max(0, totalAmount - discountAmount);
+    const shippingAmount = 0;
+    const finalAmount = Math.max(0, totalAmount - discountAmount + shippingAmount);
     const orderId = await generateReadableOrderId();
     let razorpayOrder = null;
 
@@ -251,13 +253,15 @@ const createOrder = async (req, res, next) => {
       user: req.user ? req.user._id : null,
       shippingAddress,
       items: orderItems,
+      subtotalAmount: totalAmount,
+      shippingAmount,
       totalAmount: finalAmount,
       couponCode: appliedCoupon ? appliedCoupon.code : '',
       discountAmount,
       paymentMethod,
       paymentStatus: 'Pending',
       razorpayOrderId: razorpayOrder ? razorpayOrder.id : '',
-      orderStatus: 'Placed',
+      orderStatus: 'Pending',
       termsAcceptance: {
         accepted: true,
         version: activePolicy?.version || '1.0',
@@ -298,6 +302,8 @@ const createOrder = async (req, res, next) => {
 
     res.status(201).json({
       order,
+      storeWhatsappNumber: process.env.STORE_WHATSAPP_NUMBER || '919925917011',
+      upiId: process.env.STORE_UPI_ID || '',
       razorpayOrder,
       razorpayKeyId: isRazorpayEnabled() ? process.env.RAZORPAY_KEY_ID : '',
     });
@@ -512,6 +518,17 @@ const updateOrderStatusAdmin = async (req, res, next) => {
     const previousStatus = order.orderStatus;
 
     if (orderStatus) {
+      if (
+        ['Confirmed', 'Processing', 'Packed', 'Shipped', 'Out for Delivery', 'Delivered'].includes(
+          orderStatus
+        ) &&
+        order.paymentStatus !== 'Paid'
+      ) {
+        res.status(400);
+        return next(
+          new Error('Order cannot be confirmed or shipped before payment is verified as Paid')
+        );
+      }
       order.orderStatus = orderStatus;
       if (orderStatus === 'Shipped' && !order.shippedAt) {
         order.shippedAt = new Date();
@@ -542,8 +559,10 @@ const updateOrderStatusAdmin = async (req, res, next) => {
 
     if (
       ['Cancelled', 'Returned'].includes(orderStatus) &&
+      !order.stockReleased &&
       !['Cancelled', 'Returned'].includes(previousStatus)
     ) {
+      order.stockReleased = true;
       await rollbackStock(
         order.items
           .filter((item) => item.product)
@@ -583,14 +602,204 @@ const updateOrderStatusAdmin = async (req, res, next) => {
   }
 };
 
+const submitOrderPayment = async (req, res, next) => {
+  try {
+    const order = await Order.findById(req.params.id);
+    if (!order) {
+      res.status(404);
+      return next(new Error('Order not found'));
+    }
+
+    if (!order.user || String(order.user) !== String(req.user._id)) {
+      res.status(403);
+      return next(new Error('You are not authorized to submit payment for this order'));
+    }
+
+    if (order.paymentStatus === 'Paid') {
+      res.status(400);
+      return next(new Error('Payment for this order is already verified and Paid'));
+    }
+
+    if (order.orderStatus === 'Cancelled') {
+      res.status(400);
+      return next(new Error('Cannot submit payment for a cancelled order'));
+    }
+
+    const transactionId = String(req.body.transactionId || '').trim();
+    const paymentReference = String(req.body.paymentReference || '').trim();
+
+    if (!transactionId && !paymentReference && !req.file) {
+      res.status(400);
+      return next(
+        new Error('Please enter a UPI Transaction ID / UTR, reference number, or upload a screenshot')
+      );
+    }
+
+    if (req.file) {
+      const [uploaded] = await uploadProductImages([req.file], req);
+      if (uploaded) {
+        order.paymentScreenshot = uploaded.url;
+        order.paymentScreenshotPublicId = uploaded.public_id || '';
+      }
+    }
+
+    order.transactionId = transactionId || order.transactionId;
+    order.paymentReference = paymentReference || order.paymentReference;
+    order.paymentStatus = 'Under Review';
+    order.orderStatus = 'Pending';
+    order.paymentSubmittedAt = new Date();
+    order.paymentRejectionReason = '';
+
+    const updated = await order.save();
+
+    try {
+      const notif = await Notification.create({
+        recipientRole: 'admin',
+        type: 'order',
+        title: `Payment Proof Submitted: ${order.orderId}`,
+        description: `UTR/Ref: ${transactionId || paymentReference || 'Screenshot'} • ₹${order.totalAmount}`,
+        link: '/admin/orders',
+        orderId: order._id,
+        eventKey: `order:${order._id}:payment:${Date.now()}`,
+      });
+      emitToAdmins('admin:notification', { notification: notif });
+    } catch {
+      // ignore non-blocking notification failure
+    }
+
+    res.json({
+      order: updated,
+      message: 'Payment details submitted! Waiting for Admin Confirmation.',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getOrderPaymentStatus = async (req, res, next) => {
+  try {
+    const order = await Order.findById(req.params.id).lean();
+    if (!order) {
+      res.status(404);
+      return next(new Error('Order not found'));
+    }
+
+    const isOwner = order.user && String(order.user) === String(req.user._id);
+    if (!isOwner && req.user.role !== 'admin') {
+      res.status(403);
+      return next(new Error('Not authorized to view this payment status'));
+    }
+
+    res.json({
+      orderId: order.orderId,
+      paymentMethod: order.paymentMethod,
+      paymentStatus: order.paymentStatus,
+      orderStatus: order.orderStatus,
+      transactionId: order.transactionId || '',
+      paymentReference: order.paymentReference || '',
+      paymentScreenshot: order.paymentScreenshot || '',
+      paymentSubmittedAt: order.paymentSubmittedAt,
+      paymentVerifiedAt: order.paymentVerifiedAt,
+      paymentRejectionReason: order.paymentRejectionReason || '',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const approveOrderPaymentAdmin = async (req, res, next) => {
+  try {
+    const order = await Order.findById(req.params.id);
+    if (!order) {
+      res.status(404);
+      return next(new Error('Order not found'));
+    }
+
+    if (order.paymentStatus === 'Paid') {
+      res.status(400);
+      return next(new Error('Order payment has already been verified as Paid'));
+    }
+
+    if (order.orderStatus === 'Cancelled') {
+      res.status(400);
+      return next(new Error('Cannot approve payment for a cancelled order'));
+    }
+
+    const previousStatus = order.orderStatus;
+    order.paymentStatus = 'Paid';
+    order.orderStatus = 'Confirmed';
+    order.paymentVerifiedAt = new Date();
+    order.paymentVerifiedBy = req.user._id;
+    order.paymentRejectionReason = '';
+
+    const updated = await order.save();
+
+    if (updated.user) {
+      emitToUser(updated.user, 'order:statusUpdated', {
+        order: updated,
+        previousStatus,
+      });
+    }
+
+    res.json({ order: updated, message: 'Payment approved and order confirmed' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const rejectOrderPaymentAdmin = async (req, res, next) => {
+  try {
+    const reason = String(req.body.reason || '').trim();
+    if (!reason) {
+      res.status(400);
+      return next(new Error('Please provide a reason for rejecting the payment'));
+    }
+
+    const order = await Order.findById(req.params.id);
+    if (!order) {
+      res.status(404);
+      return next(new Error('Order not found'));
+    }
+
+    if (order.paymentStatus === 'Paid') {
+      res.status(400);
+      return next(new Error('Cannot reject an already verified Paid order'));
+    }
+
+    const previousStatus = order.orderStatus;
+    order.paymentStatus = 'Rejected';
+    order.orderStatus = 'Payment Failed';
+    order.paymentRejectionReason = reason;
+    order.paymentVerifiedAt = new Date();
+    order.paymentVerifiedBy = req.user._id;
+
+    const updated = await order.save();
+
+    if (updated.user) {
+      emitToUser(updated.user, 'order:statusUpdated', {
+        order: updated,
+        previousStatus,
+      });
+    }
+
+    res.json({ order: updated, message: 'Payment rejected and customer notified' });
+  } catch (err) {
+    next(err);
+  }
+};
+
 module.exports = {
   getStoreConfig,
   validateCouponPublic,
   createOrder,
   verifyRazorpayPayment,
   getMyOrders,
+  submitOrderPayment,
+  getOrderPaymentStatus,
   getAllOrdersAdmin,
   getAdminDashboardStats,
   createManualOrderAdmin,
   updateOrderStatusAdmin,
+  approveOrderPaymentAdmin,
+  rejectOrderPaymentAdmin,
 };

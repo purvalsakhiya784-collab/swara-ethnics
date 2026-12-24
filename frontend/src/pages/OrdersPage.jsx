@@ -1,6 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Package, Check, MapPin, Trash2, Plus, Truck, Copy, ExternalLink } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  Package,
+  Check,
+  MapPin,
+  Trash2,
+  Plus,
+  Truck,
+  Copy,
+  ExternalLink,
+  Upload,
+  X,
+  Clock,
+  CheckCircle2,
+  AlertTriangle,
+} from 'lucide-react';
 import api, { getErrorMessage } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -31,9 +45,16 @@ export default function OrdersPage() {
   const { user, saveAddress } = useAuth();
   const { showToast } = useToast();
   const { latestOrderUpdate, reconnectTick } = useNotifications();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showAddressForm, setShowAddressForm] = useState(false);
+  const [paymentModalOrder, setPaymentModalOrder] = useState(null);
+  const [transactionId, setTransactionId] = useState('');
+  const [paymentReference, setPaymentReference] = useState('');
+  const [screenshotFile, setScreenshotFile] = useState(null);
+  const [screenshotPreview, setScreenshotPreview] = useState('');
+  const [submittingPayment, setSubmittingPayment] = useState(false);
   const [newAddress, setNewAddress] = useState({
     fullName: '',
     phone: '',
@@ -60,6 +81,78 @@ export default function OrdersPage() {
       )
     );
   }, [latestOrderUpdate]);
+
+  useEffect(() => {
+    const targetId = searchParams.get('submitPayment');
+    if (!targetId || orders.length === 0) return;
+    const match = orders.find((o) => String(o._id) === String(targetId));
+    if (match && match.paymentStatus !== 'Paid') {
+      openPaymentModal(match);
+      setSearchParams({});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, searchParams]);
+
+  const openPaymentModal = (order) => {
+    setPaymentModalOrder(order);
+    setTransactionId(order.transactionId || '');
+    setPaymentReference(order.paymentReference || '');
+    setScreenshotFile(null);
+    if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
+    setScreenshotPreview('');
+  };
+
+  const handleScreenshotSelect = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (
+      !['image/jpeg', 'image/jpg', 'image/png', 'image/webp'].includes(file.type) ||
+      file.size > 5 * 1024 * 1024
+    ) {
+      showToast('Please select a JPG, PNG, or WEBP image (max 5MB)', 'error');
+      return;
+    }
+    if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
+    setScreenshotFile(file);
+    setScreenshotPreview(URL.createObjectURL(file));
+  };
+
+  const handleSubmitPaymentProof = async (e) => {
+    e.preventDefault();
+    if (!paymentModalOrder) return;
+    if (!transactionId.trim() && !paymentReference.trim() && !screenshotFile) {
+      showToast('Please enter your UPI Transaction ID / UTR or upload a screenshot', 'error');
+      return;
+    }
+    setSubmittingPayment(true);
+    try {
+      const fd = new FormData();
+      if (transactionId.trim()) fd.append('transactionId', transactionId.trim());
+      if (paymentReference.trim()) fd.append('paymentReference', paymentReference.trim());
+      if (screenshotFile) fd.append('screenshot', screenshotFile);
+
+      const { data } = await api.post(
+        `/orders/${paymentModalOrder._id}/submit-payment`,
+        fd,
+        { headers: { 'Content-Type': 'multipart/form-data' } }
+      );
+      if (data?.order) {
+        setOrders((prev) =>
+          prev.map((o) => (o._id === data.order._id ? { ...o, ...data.order } : o))
+        );
+      }
+      showToast('Payment details submitted! Waiting for Admin Confirmation.');
+      if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
+      setScreenshotFile(null);
+      setScreenshotPreview('');
+      setPaymentModalOrder(null);
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to submit payment details'), 'error');
+    } finally {
+      setSubmittingPayment(false);
+    }
+  };
 
   const handleAddAddress = async (e) => {
     e.preventDefault();
@@ -173,6 +266,64 @@ export default function OrdersPage() {
                       </span>
                     </div>
                   </div>
+
+                  {order.paymentStatus === 'Rejected' || order.orderStatus === 'Payment Failed' ? (
+                    <div className="px-4 py-3 rounded-xl bg-red-50 border border-red-200 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-start gap-2.5 text-xs text-red-800">
+                        <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+                        <div>
+                          <p className="font-bold">Payment Rejected</p>
+                          <p className="text-red-700 mt-0.5">
+                            {order.paymentRejectionReason ||
+                              'Verification failed. Please submit corrected payment details.'}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openPaymentModal(order)}
+                        className="px-4 py-2 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-xs font-semibold shrink-0"
+                      >
+                        Resubmit Payment Details
+                      </button>
+                    </div>
+                  ) : order.paymentStatus === 'Under Review' ? (
+                    <div className="px-4 py-3 rounded-xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-3 text-xs text-[#8B1E3F]">
+                      <div className="flex items-center gap-2 font-semibold">
+                        <Clock className="w-4 h-4 text-[#D97706] shrink-0" />
+                        <span>
+                          Payment Verification in Progress — Waiting for Admin Confirmation
+                        </span>
+                      </div>
+                      {order.transactionId && (
+                        <span className="font-mono text-[11px] bg-white px-2.5 py-1 rounded-full border border-amber-200">
+                          UTR: {order.transactionId}
+                        </span>
+                      )}
+                    </div>
+                  ) : order.paymentStatus === 'Pending' && !isCancelled ? (
+                    <div className="px-4 py-3 rounded-xl bg-amber-50/80 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 text-xs text-stone-700">
+                        <Clock className="w-4 h-4 text-[#D97706] shrink-0" />
+                        <span>
+                          <strong>Payment Pending</strong> — Waiting for Admin Confirmation.
+                          Already paid via UPI/GPay?
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openPaymentModal(order)}
+                        className="px-4 py-2 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-xs font-semibold shrink-0"
+                      >
+                        Submit Payment Details
+                      </button>
+                    </div>
+                  ) : order.orderStatus === 'Confirmed' ? (
+                    <div className="px-4 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      Your Order Has Been Confirmed!
+                    </div>
+                  ) : null}
 
                   {isCancelled ? (
                     <div className="px-4 py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-semibold">
@@ -407,6 +558,102 @@ export default function OrdersPage() {
           ))}
         </div>
       </section>
+
+      {paymentModalOrder && (
+        <div
+          onClick={() => setPaymentModalOrder(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-md w-full border border-amber-200 shadow-2xl overflow-hidden"
+          >
+            <div className="bg-[#8B1E3F] text-white px-6 py-4 flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-lg font-bold">Submit Payment Proof</h3>
+                <p className="text-xs text-amber-100/85">
+                  Order {paymentModalOrder.orderId} • {formatINR(paymentModalOrder.totalAmount)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPaymentModalOrder(null)}
+                className="p-1.5 rounded-full hover:bg-white/15"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitPaymentProof} className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  UPI Transaction ID / UTR Number *
+                </label>
+                <input
+                  type="text"
+                  value={transactionId}
+                  onChange={(e) => setTransactionId(e.target.value)}
+                  placeholder="e.g., 412345678901"
+                  className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-xl focus:border-[#8B1E3F] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  Payment Reference Note (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={paymentReference}
+                  onChange={(e) => setPaymentReference(e.target.value)}
+                  placeholder="e.g., Paid via GPay from 98765XXXXX"
+                  className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-xl focus:border-[#8B1E3F] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-stone-700 mb-1">
+                  Payment Screenshot (Optional, JPG/PNG/WEBP up to 5MB)
+                </label>
+                <label className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 border-dashed border-amber-300 bg-[#FAF8F5] hover:bg-amber-50 cursor-pointer text-xs font-semibold text-[#8B1E3F]">
+                  <Upload className="w-4 h-4" />
+                  {screenshotFile ? screenshotFile.name : 'Upload Payment Screenshot'}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/jpg,image/png,image/webp"
+                    onChange={handleScreenshotSelect}
+                    className="hidden"
+                  />
+                </label>
+                {screenshotPreview && (
+                  <img
+                    src={screenshotPreview}
+                    alt="Payment screenshot preview"
+                    className="mt-2.5 max-h-40 rounded-xl border border-stone-200 mx-auto object-contain"
+                  />
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPaymentModalOrder(null)}
+                  className="px-4 py-2 rounded-full border border-stone-300 text-xs font-semibold text-stone-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingPayment}
+                  className="px-5 py-2 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] disabled:bg-stone-400 text-white text-xs font-semibold"
+                >
+                  {submittingPayment ? 'Submitting...' : 'Submit for Verification'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

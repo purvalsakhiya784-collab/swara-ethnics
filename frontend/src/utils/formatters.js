@@ -102,10 +102,50 @@ export const buildWhatsAppOrderUrl = ({
   ageGroup,
   price,
   orderId,
+  order,
   itemsSummary,
+  upiId = '',
+  siteOrigin = '',
 }) => {
   let message = '';
-  if (orderId) {
+  if (order) {
+    const origin =
+      siteOrigin || (typeof window !== 'undefined' ? window.location.origin : '');
+    const itemLines = (order.items || []).map((item, idx) => {
+      const link =
+        item.product && origin ? ` (${origin}/product/${item.product})` : '';
+      return `${idx + 1}. ${item.name} | Size: ${item.ageGroup} | Qty: ${
+        item.quantity
+      } × ${formatINR(item.price)} = ${formatINR(
+        Number(item.price) * Number(item.quantity)
+      )}${link}`;
+    });
+    const subtotal =
+      Number(order.subtotalAmount) ||
+      Number(order.totalAmount) + Number(order.discountAmount || 0);
+    const discount = Number(order.discountAmount) || 0;
+    const shipping = Number(order.shippingAmount) || 0;
+
+    message = [
+      `Namaste Swara Ethnics! I have placed an order and would like to pay via UPI/WhatsApp.`,
+      ``,
+      `Order ID: ${order.orderId}`,
+      `Customer: ${order.shippingAddress?.fullName || ''} (${order.shippingAddress?.phone || ''})`,
+      ``,
+      `Items:`,
+      ...itemLines,
+      ``,
+      `Subtotal: ${formatINR(subtotal)}`,
+      discount > 0 ? `Discount: -${formatINR(discount)}` : null,
+      `Shipping: ${shipping > 0 ? formatINR(shipping) : 'FREE'}`,
+      `Final Payable Amount: ${formatINR(order.totalAmount)}`,
+      upiId
+        ? `Store UPI ID: ${upiId}`
+        : `Please share your UPI / QR details so I can complete payment and submit my UTR.`,
+    ]
+      .filter((line) => line !== null)
+      .join('\n');
+  } else if (orderId) {
     message = `Namaste! I placed an order on SwaraEthnics.\nOrder ID: ${orderId}\nItems: ${itemsSummary}\nTotal: ${formatINR(
       price
     )}\nPlease share payment/confirmation details.`;
@@ -114,5 +154,7 @@ export const buildWhatsAppOrderUrl = ({
       price
     )}\nPlease confirm availability.`;
   }
-  return `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
+  const digits = String(phone || '919925917011').replace(/\D/g, '');
+  const normalizedPhone = digits.length === 10 ? `91${digits}` : digits;
+  return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(message)}`;
 };

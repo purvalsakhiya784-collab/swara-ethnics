@@ -10,13 +10,21 @@ const ORDER_STATUSES = [
   'Out for Delivery',
   'Delivered',
   'Cancelled',
+  'Payment Failed',
   'Return Requested',
   'Returned',
   'Refunded',
 ];
 
 const PAYMENT_METHODS = ['COD', 'Razorpay', 'WhatsApp'];
-const PAYMENT_STATUSES = ['Pending', 'Paid', 'Failed', 'Refunded'];
+const PAYMENT_STATUSES = [
+  'Pending',
+  'Under Review',
+  'Paid',
+  'Rejected',
+  'Failed',
+  'Refunded',
+];
 
 const ORDER_SOURCES = ['Website', 'WhatsApp'];
 
@@ -56,14 +64,29 @@ const orderSchema = new mongoose.Schema(
         message: 'Order must contain at least one item',
       },
     },
+    subtotalAmount: { type: Number, min: 0, default: 0 },
+    shippingAmount: { type: Number, min: 0, default: 0 },
     totalAmount: { type: Number, required: true, min: 0 },
     couponCode: { type: String, trim: true, uppercase: true, default: '' },
     discountAmount: { type: Number, min: 0, default: 0 },
-    paymentMethod: { type: String, enum: PAYMENT_METHODS, default: 'COD' },
+    paymentMethod: { type: String, enum: PAYMENT_METHODS, default: 'WhatsApp' },
     paymentStatus: { type: String, enum: PAYMENT_STATUSES, default: 'Pending' },
     razorpayOrderId: { type: String, default: '' },
     razorpayPaymentId: { type: String, default: '' },
-    orderStatus: { type: String, enum: ORDER_STATUSES, default: 'Placed' },
+    transactionId: { type: String, trim: true, default: '' },
+    paymentReference: { type: String, trim: true, default: '' },
+    paymentScreenshot: { type: String, trim: true, default: '' },
+    paymentScreenshotPublicId: { type: String, trim: true, default: '' },
+    paymentSubmittedAt: { type: Date, default: null },
+    paymentVerifiedAt: { type: Date, default: null },
+    paymentVerifiedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    paymentRejectionReason: { type: String, trim: true, default: '' },
+    orderStatus: { type: String, enum: ORDER_STATUSES, default: 'Pending' },
+    stockReleased: { type: Boolean, default: false },
     orderSource: { type: String, enum: ORDER_SOURCES, default: 'Website' },
     courierName: { type: String, trim: true, default: '' },
     trackingId: { type: String, trim: true, default: '' },
