@@ -54,13 +54,13 @@ export default function CheckoutPage() {
     api
       .get('/orders/config')
       .then(({ data }) => setStoreConfig(data))
-      .catch(() => {});
+      .catch(() => { });
     api
       .get('/terms/published')
       .then(({ data }) => {
         if (data?.policy?.version) setPublishedTermsVersion(data.policy.version);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -105,7 +105,7 @@ export default function CheckoutPage() {
           (a) => a.street === address.street && a.pincode === address.pincode
         );
         if (!exists) {
-          await saveAddress({ address }).catch(() => {});
+          await saveAddress({ address }).catch(() => { });
         }
       }
 
@@ -288,11 +288,10 @@ export default function CheckoutPage() {
                     type="button"
                     key={saved._id}
                     onClick={() => selectSavedAddress(saved)}
-                    className={`text-left p-3 rounded-xl border text-xs transition-all ${
-                      address.street === saved.street && address.pincode === saved.pincode
-                        ? 'border-[#8B1E3F] bg-[#FDF2F5]'
-                        : 'border-stone-200 hover:border-[#8B1E3F]'
-                    }`}
+                    className={`text-left p-3 rounded-xl border text-xs transition-all ${address.street === saved.street && address.pincode === saved.pincode
+                      ? 'border-[#8B1E3F] bg-[#FDF2F5]'
+                      : 'border-stone-200 hover:border-[#8B1E3F]'
+                      }`}
                   >
                     <p className="font-bold text-stone-900">{saved.fullName}</p>
                     <p className="text-stone-600 mt-0.5">
@@ -417,17 +416,17 @@ export default function CheckoutPage() {
             </h2>
 
             <label
-              className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-all ${
-                paymentMethod === 'COD'
-                  ? 'border-[#8B1E3F] bg-[#FDF2F5]'
-                  : 'border-stone-200 hover:border-stone-300'
-              }`}
+              className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-all ${paymentMethod === 'COD'
+                ? 'border-[#8B1E3F] bg-[#FDF2F5]'
+                : 'border-stone-200 hover:border-stone-300'
+                }opacity-50 cursor-not-allowed`}
             >
               <input
                 type="radio"
                 name="paymentMethod"
                 value="COD"
                 checked={paymentMethod === 'COD'}
+                disabled={true}
                 onChange={(e) => setPaymentMethod(e.target.value)}
                 className="mt-1 accent-[#8B1E3F]"
               />
@@ -440,12 +439,12 @@ export default function CheckoutPage() {
               </div>
             </label>
 
+
             <label
-              className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-all ${
-                paymentMethod === 'WhatsApp'
-                  ? 'border-[#8B1E3F] bg-[#FDF2F5]'
-                  : 'border-stone-200 hover:border-stone-300'
-              }`}
+              className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-all ${paymentMethod === 'WhatsApp'
+                ? 'border-[#8B1E3F] bg-[#FDF2F5]'
+                : 'border-stone-200 hover:border-stone-300'
+                }`}
             >
               <input
                 type="radio"
@@ -455,26 +454,31 @@ export default function CheckoutPage() {
                 onChange={(e) => setPaymentMethod(e.target.value)}
                 className="mt-1 accent-[#8B1E3F]"
               />
+
               <MessageCircle className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+
               <div>
                 <p className="text-sm font-bold text-stone-900">
                   Confirm & Pay via WhatsApp
                 </p>
+
                 <p className="text-xs text-stone-500">
-                  Reserve your sizes now and complete UPI/GPay directly with our family store
-                  on WhatsApp.
+                  Reserve your sizes now and complete UPI/GPay directly with our family store on WhatsApp.
+                </p>
+
+                <p className="text-xs text-emerald-600 font-semibold mt-1">
+                  Available
                 </p>
               </div>
             </label>
 
             <label
-              className={`flex items-start gap-3 p-4 rounded-xl border transition-all ${
-                !storeConfig.razorpayEnabled
-                  ? 'border-stone-200 bg-stone-50 opacity-60 cursor-not-allowed'
-                  : paymentMethod === 'Razorpay'
+              className={`flex items-start gap-3 p-4 rounded-xl border transition-all ${!storeConfig.razorpayEnabled
+                ? 'border-stone-200 bg-stone-50 opacity-60 cursor-not-allowed'
+                : paymentMethod === 'Razorpay'
                   ? 'border-[#8B1E3F] bg-[#FDF2F5] cursor-pointer'
                   : 'border-stone-200 hover:border-stone-300 cursor-pointer'
-              }`}
+                }`}
             >
               <input
                 type="radio"

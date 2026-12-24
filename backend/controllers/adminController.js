@@ -11,6 +11,8 @@ const Reel = require('../models/Reel');
 const StoreSetting = require('../models/StoreSetting');
 const AdminActivity = require('../models/AdminActivity');
 const Notification = require('../models/Notification');
+const TermsAcceptance = require('../models/TermsAcceptance');
+const { ensureDefaultPublishedTerms } = require('./termsController');
 const {
   productMatchesCategory,
   syncCategoriesFromProductsIfEmpty,
@@ -341,9 +343,10 @@ const getCustomersAdmin = async (req, res, next) => {
       filter.$or = [{ name: regex }, { email: regex }, { phone: regex }];
     }
 
-    const [customers, orders] = await Promise.all([
+    const [customers, orders, publishedPolicy] = await Promise.all([
       User.find(filter).select('-password').sort({ createdAt: -1 }).lean(),
       Order.find().select('user totalAmount orderStatus paymentStatus').lean(),
+      ensureDefaultPublishedTerms(),
     ]);
 
     const statsMap = new Map();
@@ -360,19 +363,42 @@ const getCustomersAdmin = async (req, res, next) => {
 
     const enriched = customers.map((c) => {
       const st = statsMap.get(String(c._id)) || { totalOrders: 0, totalSpent: 0 };
+      const isActive = c.isActive !== false;
+      const termsAcceptance = c.termsAcceptance || {
+        accepted: false,
+        version: '',
+        acceptedAt: null,
+      };
+      const termsAcceptedLatest =
+        Boolean(termsAcceptance.accepted) &&
+        termsAcceptance.version === publishedPolicy.version;
+      const termsAccessStatus = c.termsAccessStatus || 'default';
+      const shoppingAccessAllowed =
+        isActive &&
+        termsAccessStatus !== 'blocked' &&
+        (termsAccessStatus === 'allowed' || termsAcceptedLatest);
+
       return {
         _id: c._id,
         name: c.name,
         email: c.email,
         phone: c.phone || '',
-        isActive: c.isActive !== false,
+        avatar: c.avatar || '',
+        isActive,
         createdAt: c.createdAt,
+        lastLoginAt: c.lastLoginAt || null,
         totalOrders: st.totalOrders,
         totalSpent: st.totalSpent,
+        termsAcceptance,
+        termsAcceptedLatest,
+        termsStatusLabel: termsAcceptedLatest ? 'Accepted' : 'Pending',
+        termsAccessStatus,
+        shoppingAccessAllowed,
+        publishedVersion: publishedPolicy.version,
       };
     });
 
-    res.json({ customers: enriched });
+    res.json({ customers: enriched, publishedVersion: publishedPolicy.version });
   } catch (err) {
     next(err);
   }
@@ -385,8 +411,33 @@ const getCustomerDetailsAdmin = async (req, res, next) => {
       res.status(404);
       return next(new Error('Customer not found'));
     }
-    const orders = await Order.find({ user: customer._id }).sort({ createdAt: -1 }).lean();
-    res.json({ customer, orders });
+
+    const [orders, wishlist, reviews, termsHistory, publishedPolicy] = await Promise.all([
+      Order.find({ user: customer._id }).sort({ createdAt: -1 }).lean(),
+      Wishlist.find({ userId: customer._id })
+        .populate('productId', 'name price images isActive')
+        .sort({ createdAt: -1 })
+        .lean(),
+      Review.find({ user: customer._id }).sort({ createdAt: -1 }).lean(),
+      TermsAcceptance.find({ userId: customer._id }).sort({ acceptedAt: -1 }).lean(),
+      ensureDefaultPublishedTerms(),
+    ]);
+
+    const totalOrders = orders.length;
+    const totalSpent = orders.reduce(
+      (sum, o) => (isVerifiedPaidOrder(o) ? sum + (Number(o.totalAmount) || 0) : sum),
+      0
+    );
+
+    res.json({
+      customer,
+      publishedVersion: publishedPolicy.version,
+      stats: { totalOrders, totalSpent },
+      orders,
+      wishlist,
+      reviews,
+      termsHistory,
+    });
   } catch (err) {
     next(err);
   }

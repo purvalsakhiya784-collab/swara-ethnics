@@ -1,16 +1,47 @@
 import { useEffect, useState } from 'react';
-import { Search, Eye, X, ShieldCheck, Ban } from 'lucide-react';
+import {
+  Search,
+  Eye,
+  X,
+  ShieldCheck,
+  Ban,
+  FileText,
+  Package,
+  Heart,
+  Star,
+  MapPin,
+  User,
+  ShieldAlert,
+  CheckCircle2,
+  Clock,
+} from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
+import UserAvatar from '../components/UserAvatar';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
-import { formatINR, formatDateDDMMYYYY } from '../utils/formatters';
+import {
+  formatINR,
+  formatDateDDMMYYYY,
+  resolveImageUrl,
+} from '../utils/formatters';
+
+const DETAIL_TABS = [
+  { id: 'overview', label: 'Profile & Access', icon: User },
+  { id: 'orders', label: 'Order History', icon: Package },
+  { id: 'wishlist', label: 'Wishlist', icon: Heart },
+  { id: 'reviews', label: 'Reviews', icon: Star },
+  { id: 'addresses', label: 'Addresses', icon: MapPin },
+  { id: 'terms', label: 'Terms History', icon: FileText },
+];
 
 export default function AdminCustomersPage() {
   const { showToast } = useToast();
   const [customers, setCustomers] = useState([]);
+  const [publishedVersion, setPublishedVersion] = useState('1.0');
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [detail, setDetail] = useState(null);
+  const [detailTab, setDetailTab] = useState('overview');
   const [detailLoading, setDetailLoading] = useState(false);
 
   const loadCustomers = async (q = search) => {
@@ -20,6 +51,7 @@ export default function AdminCustomersPage() {
         params: q.trim() ? { search: q.trim() } : {},
       });
       setCustomers(data.customers || []);
+      if (data.publishedVersion) setPublishedVersion(data.publishedVersion);
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to load customers'), 'error');
     } finally {
@@ -32,7 +64,8 @@ export default function AdminCustomersPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const openCustomerDetails = async (customerId) => {
+  const openCustomerDetails = async (customerId, initialTab = 'overview') => {
+    setDetailTab(initialTab);
     setDetailLoading(true);
     try {
       const { data } = await api.get(`/admin/customers/${customerId}`);
@@ -50,18 +83,65 @@ export default function AdminCustomersPage() {
         isActive: !cust.isActive,
       });
       setCustomers((prev) =>
-        prev.map((c) => (c._id === cust._id ? { ...c, isActive: data.isActive } : c))
+        prev.map((c) => {
+          if (c._id !== cust._id) return c;
+          const nextActive = data.isActive;
+          const nextAllowed =
+            nextActive &&
+            c.termsAccessStatus !== 'blocked' &&
+            (c.termsAccessStatus === 'allowed' || c.termsAcceptedLatest);
+          return { ...c, isActive: nextActive, shoppingAccessAllowed: nextAllowed };
+        })
       );
+      if (detail?.customer?._id === cust._id) {
+        setDetail((prev) => ({
+          ...prev,
+          customer: { ...prev.customer, isActive: data.isActive },
+        }));
+      }
       showToast(data.isActive ? 'Customer account activated' : 'Customer account deactivated');
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to update status'), 'error');
     }
   };
 
+  const updateShoppingAccess = async (cust, status) => {
+    try {
+      await api.put(`/terms/admin/customers/${cust._id}/access`, { status });
+      setCustomers((prev) =>
+        prev.map((c) => {
+          if (c._id !== cust._id) return c;
+          const nextAllowed =
+            c.isActive &&
+            status !== 'blocked' &&
+            (status === 'allowed' || c.termsAcceptedLatest);
+          return {
+            ...c,
+            termsAccessStatus: status,
+            shoppingAccessAllowed: nextAllowed,
+          };
+        })
+      );
+      if (detail?.customer?._id === cust._id) {
+        setDetail((prev) => ({
+          ...prev,
+          customer: { ...prev.customer, termsAccessStatus: status },
+        }));
+      }
+      showToast(
+        status === 'blocked'
+          ? 'Shopping access blocked for customer'
+          : 'Shopping access allowed for customer'
+      );
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to update shopping access'), 'error');
+    }
+  };
+
   return (
     <AdminLayout
       title="Customer Management"
-      subtitle="View registered customers, order history, and account status"
+      subtitle={`Manage customer accounts, orders, and Terms & Conditions acceptance (Latest: v${publishedVersion})`}
     >
       <form
         onSubmit={(e) => {
@@ -77,12 +157,12 @@ export default function AdminCustomersPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by name, email, or phone..."
-            className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-stone-300 rounded-xl"
+            className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-stone-300 rounded-xl focus:border-[#8B1E3F] focus:outline-none"
           />
         </div>
         <button
           type="submit"
-          className="px-4 py-2 rounded-xl bg-[#8B1E3F] text-white text-sm font-semibold"
+          className="px-4 py-2 rounded-xl bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-sm font-semibold transition-colors"
         >
           Search
         </button>
@@ -100,75 +180,163 @@ export default function AdminCustomersPage() {
                   <th className="px-4 py-3">Mobile</th>
                   <th className="px-4 py-3">Registered</th>
                   <th className="px-4 py-3">Orders</th>
-                  <th className="px-4 py-3">Total Spending</th>
-                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Spending</th>
+                  <th className="px-4 py-3">Account</th>
+                  <th className="px-4 py-3">Terms Status</th>
+                  <th className="px-4 py-3">Policy Version</th>
+                  <th className="px-4 py-3">Accepted On</th>
+                  <th className="px-4 py-3">Access</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
                 {customers.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-10 text-center text-stone-400">
+                    <td colSpan={11} className="py-10 text-center text-stone-400">
                       No customers found.
                     </td>
                   </tr>
                 ) : (
                   customers.map((c) => (
-                    <tr key={c._id} className="hover:bg-amber-50/30">
+                    <tr key={c._id} className="hover:bg-amber-50/30 align-middle">
                       <td className="px-4 py-3">
-                        <p className="font-semibold text-stone-900">{c.name}</p>
-                        <p className="text-xs text-stone-500">{c.email}</p>
+                        <div className="flex items-center gap-2.5">
+                          <UserAvatar user={c} size="sm" />
+                          <div className="min-w-0">
+                            <p className="font-semibold text-stone-900 truncate max-w-[150px]">
+                              {c.name}
+                            </p>
+                            <p className="text-xs text-stone-500 truncate max-w-[170px]">
+                              {c.email}
+                            </p>
+                          </div>
+                        </div>
                       </td>
-                      <td className="px-4 py-3 text-xs text-stone-700">
+                      <td className="px-4 py-3 text-xs text-stone-700 whitespace-nowrap">
                         {c.phone || '—'}
                       </td>
-                      <td className="px-4 py-3 text-xs text-stone-500">
+                      <td className="px-4 py-3 text-xs text-stone-500 whitespace-nowrap">
                         {formatDateDDMMYYYY(c.createdAt)}
                       </td>
                       <td className="px-4 py-3 font-semibold text-stone-800">
                         {c.totalOrders}
                       </td>
-                      <td className="px-4 py-3 font-bold text-[#8B1E3F]">
+                      <td className="px-4 py-3 font-bold text-[#8B1E3F] whitespace-nowrap">
                         {formatINR(c.totalSpent)}
                       </td>
                       <td className="px-4 py-3">
                         <span
-                          className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
                             c.isActive
                               ? 'bg-emerald-100 text-emerald-800'
                               : 'bg-red-100 text-red-700'
                           }`}
                         >
-                          {c.isActive ? 'Active' : 'Inactive'}
+                          {c.isActive ? 'Active' : 'Disabled'}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right space-x-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openCustomerDetails(c._id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-stone-200 hover:border-[#8B1E3F] text-xs font-semibold text-[#8B1E3F]"
-                        >
-                          <Eye className="w-3.5 h-3.5" /> History
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleStatus(c)}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${
-                            c.isActive
-                              ? 'border-red-200 text-red-700 hover:bg-red-50'
-                              : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                      <td className="px-4 py-3">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                            c.termsAcceptedLatest
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-amber-100 text-[#8B1E3F]'
                           }`}
                         >
-                          {c.isActive ? (
+                          {c.termsAcceptedLatest ? (
                             <>
-                              <Ban className="w-3.5 h-3.5" /> Disable
+                              <CheckCircle2 className="w-3 h-3" /> Accepted
                             </>
                           ) : (
                             <>
-                              <ShieldCheck className="w-3.5 h-3.5" /> Enable
+                              <Clock className="w-3 h-3" /> Pending
                             </>
                           )}
-                        </button>
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-xs font-semibold text-stone-700 whitespace-nowrap">
+                        {c.termsAcceptance?.version ? `v${c.termsAcceptance.version}` : '—'}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-stone-500 whitespace-nowrap">
+                        {c.termsAcceptance?.acceptedAt
+                          ? new Date(c.termsAcceptance.acceptedAt).toLocaleString()
+                          : '—'}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                            c.shoppingAccessAllowed
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-red-100 text-red-700'
+                          }`}
+                        >
+                          {c.shoppingAccessAllowed ? 'Allowed' : 'Restricted'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex flex-wrap justify-end gap-1.5 min-w-[260px]">
+                          <button
+                            type="button"
+                            onClick={() => openCustomerDetails(c._id, 'overview')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-stone-200 hover:border-[#8B1E3F] text-xs font-semibold text-[#8B1E3F]"
+                            title="View Profile"
+                          >
+                            <User className="w-3.5 h-3.5" /> Profile
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openCustomerDetails(c._id, 'orders')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-stone-200 hover:border-[#8B1E3F] text-xs font-semibold text-stone-700 hover:text-[#8B1E3F]"
+                            title="Order History"
+                          >
+                            <Eye className="w-3.5 h-3.5" /> Orders
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openCustomerDetails(c._id, 'terms')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-stone-200 hover:border-[#8B1E3F] text-xs font-semibold text-stone-700 hover:text-[#8B1E3F]"
+                            title="Terms Acceptance History"
+                          >
+                            <FileText className="w-3.5 h-3.5" /> Terms
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => toggleStatus(c)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-semibold ${
+                              c.isActive
+                                ? 'border-red-200 text-red-700 hover:bg-red-50'
+                                : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50'
+                            }`}
+                          >
+                            {c.isActive ? (
+                              <>
+                                <Ban className="w-3.5 h-3.5" /> Disable
+                              </>
+                            ) : (
+                              <>
+                                <ShieldCheck className="w-3.5 h-3.5" /> Enable
+                              </>
+                            )}
+                          </button>
+                          {c.termsAccessStatus !== 'allowed' && (
+                            <button
+                              type="button"
+                              onClick={() => updateShoppingAccess(c, 'allowed')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 text-emerald-700 hover:bg-emerald-50 text-xs font-semibold"
+                            >
+                              <ShieldCheck className="w-3.5 h-3.5" /> Allow
+                            </button>
+                          )}
+                          {c.termsAccessStatus !== 'blocked' && (
+                            <button
+                              type="button"
+                              onClick={() => updateShoppingAccess(c, 'blocked')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold"
+                            >
+                              <ShieldAlert className="w-3.5 h-3.5" /> Block
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -186,58 +354,335 @@ export default function AdminCustomersPage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl max-w-xl w-full p-6 border border-amber-200 shadow-2xl space-y-4 max-h-[85vh] overflow-y-auto"
+            className="bg-white rounded-3xl max-w-4xl w-full p-6 border border-amber-200 shadow-2xl space-y-5 max-h-[88vh] overflow-y-auto"
           >
             {detailLoading ? (
-              <p className="text-sm text-stone-500 py-8 text-center">Loading customer details...</p>
+              <p className="text-sm text-stone-500 py-12 text-center">
+                Loading customer details...
+              </p>
             ) : (
               <>
-                <div className="flex items-center justify-between border-b pb-3">
-                  <div>
-                    <h3 className="font-display text-xl font-bold text-[#8B1E3F]">
-                      {detail.customer.name}
-                    </h3>
-                    <p className="text-xs text-stone-500">
-                      {detail.customer.email} • {detail.customer.phone || 'No phone'}
-                    </p>
+                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-stone-200 pb-4">
+                  <div className="flex items-center gap-3.5">
+                    <UserAvatar user={detail.customer} size="md" />
+                    <div>
+                      <h3 className="font-display text-xl font-bold text-[#8B1E3F]">
+                        {detail.customer.name}
+                      </h3>
+                      <p className="text-xs text-stone-500">
+                        {detail.customer.email} • {detail.customer.phone || 'No phone'}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                            detail.customer.isActive !== false
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-red-100 text-red-700'
+                          }`}
+                        >
+                          Account: {detail.customer.isActive !== false ? 'Active' : 'Disabled'}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                            detail.customer.termsAcceptance?.accepted &&
+                            detail.customer.termsAcceptance?.version === detail.publishedVersion
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-amber-100 text-[#8B1E3F]'
+                          }`}
+                        >
+                          Terms:{' '}
+                          {detail.customer.termsAcceptance?.accepted &&
+                          detail.customer.termsAcceptance?.version === detail.publishedVersion
+                            ? `Accepted (v${detail.customer.termsAcceptance.version})`
+                            : 'Pending'}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                            detail.customer.termsAccessStatus === 'blocked'
+                              ? 'bg-red-100 text-red-700'
+                              : detail.customer.termsAccessStatus === 'allowed' ||
+                                (detail.customer.termsAcceptance?.accepted &&
+                                  detail.customer.termsAcceptance?.version === detail.publishedVersion)
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-red-100 text-red-700'
+                          }`}
+                        >
+                          Shopping:{' '}
+                          {detail.customer.termsAccessStatus === 'blocked'
+                            ? 'Blocked'
+                            : detail.customer.termsAccessStatus === 'allowed'
+                            ? 'Allowed (Admin)'
+                            : detail.customer.termsAcceptance?.accepted &&
+                              detail.customer.termsAcceptance?.version === detail.publishedVersion
+                            ? 'Allowed'
+                            : 'Restricted'}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <button type="button" onClick={() => setDetail(null)}>
+                  <button
+                    type="button"
+                    onClick={() => setDetail(null)}
+                    className="p-1.5 rounded-full hover:bg-stone-100"
+                  >
                     <X className="w-5 h-5 text-stone-500" />
                   </button>
                 </div>
 
-                <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-stone-500 mb-2">
-                    Order History ({detail.orders.length})
-                  </h4>
-                  {detail.orders.length === 0 ? (
-                    <p className="text-sm text-stone-400 py-4 text-center">
-                      No orders placed yet.
-                    </p>
-                  ) : (
-                    <div className="space-y-2">
-                      {detail.orders.map((ord) => (
+                <div className="flex flex-wrap gap-1.5 border-b border-stone-100 pb-3">
+                  {DETAIL_TABS.map((t) => {
+                    const Icon = t.icon;
+                    const active = detailTab === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setDetailTab(t.id)}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                          active
+                            ? 'bg-[#8B1E3F] text-white'
+                            : 'bg-[#FAF8F5] text-stone-700 hover:bg-amber-50'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {detailTab === 'overview' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                    <div className="rounded-2xl border border-stone-200 bg-[#FAF8F5] p-4 space-y-2">
+                      <h4 className="font-bold uppercase tracking-wider text-[#8B1E3F]">
+                        Personal &amp; Registration Details
+                      </h4>
+                      <p>
+                        <span className="text-stone-500">Full Name:</span>{' '}
+                        <strong className="text-stone-900">{detail.customer.name}</strong>
+                      </p>
+                      <p>
+                        <span className="text-stone-500">Email:</span>{' '}
+                        <strong className="text-stone-900">{detail.customer.email}</strong>
+                      </p>
+                      <p>
+                        <span className="text-stone-500">Mobile:</span>{' '}
+                        <strong className="text-stone-900">
+                          {detail.customer.phone || 'Not provided'}
+                        </strong>
+                      </p>
+                      <p>
+                        <span className="text-stone-500">Registered On:</span>{' '}
+                        <strong className="text-stone-900">
+                          {formatDateDDMMYYYY(detail.customer.createdAt)}
+                        </strong>
+                      </p>
+                      <p>
+                        <span className="text-stone-500">Last Login:</span>{' '}
+                        <strong className="text-stone-900">
+                          {detail.customer.lastLoginAt
+                            ? new Date(detail.customer.lastLoginAt).toLocaleString()
+                            : '—'}
+                        </strong>
+                      </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-stone-200 bg-[#FAF8F5] p-4 space-y-2">
+                      <h4 className="font-bold uppercase tracking-wider text-[#8B1E3F]">
+                        Shopping &amp; Access Summary
+                      </h4>
+                      <p>
+                        <span className="text-stone-500">Total Orders:</span>{' '}
+                        <strong className="text-stone-900">
+                          {detail.stats?.totalOrders ?? detail.orders.length}
+                        </strong>
+                      </p>
+                      <p>
+                        <span className="text-stone-500">Total Verified Spending:</span>{' '}
+                        <strong className="text-[#8B1E3F]">
+                          {formatINR(detail.stats?.totalSpent || 0)}
+                        </strong>
+                      </p>
+                      <p>
+                        <span className="text-stone-500">Saved Wishlist Items:</span>{' '}
+                        <strong className="text-stone-900">{detail.wishlist?.length || 0}</strong>
+                      </p>
+                      <p>
+                        <span className="text-stone-500">Product Reviews:</span>{' '}
+                        <strong className="text-stone-900">{detail.reviews?.length || 0}</strong>
+                      </p>
+                      <div className="pt-2 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => updateShoppingAccess(detail.customer, 'allowed')}
+                          className="px-3 py-1 rounded-full bg-emerald-600 text-white font-semibold"
+                        >
+                          Allow Shopping
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateShoppingAccess(detail.customer, 'blocked')}
+                          className="px-3 py-1 rounded-full bg-red-600 text-white font-semibold"
+                        >
+                          Block Shopping
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {detailTab === 'orders' && (
+                  <div className="space-y-2">
+                    {detail.orders.length === 0 ? (
+                      <p className="text-sm text-stone-400 py-8 text-center">
+                        No orders placed yet.
+                      </p>
+                    ) : (
+                      detail.orders.map((ord) => (
                         <div
                           key={ord._id}
-                          className="p-3 rounded-xl border border-stone-200 bg-[#FAF8F5] flex items-center justify-between text-xs"
+                          className="p-3.5 rounded-xl border border-stone-200 bg-[#FAF8F5] flex flex-wrap items-center justify-between gap-2 text-xs"
                         >
                           <div>
                             <p className="font-bold text-[#8B1E3F]">{ord.orderId}</p>
                             <p className="text-stone-500">
-                              {formatDateDDMMYYYY(ord.createdAt)} • {ord.orderStatus}
+                              {formatDateDDMMYYYY(ord.createdAt)} • {ord.orderStatus} •{' '}
+                              {ord.items?.length || 0} items
                             </p>
                           </div>
                           <div className="text-right">
                             <p className="font-bold text-stone-900">
                               {formatINR(ord.totalAmount)}
                             </p>
-                            <p className="text-stone-500">{ord.paymentStatus}</p>
+                            <p className="text-stone-500">
+                              {ord.paymentMethod} ({ord.paymentStatus})
+                            </p>
                           </div>
                         </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                      ))
+                    )}
+                  </div>
+                )}
+
+                {detailTab === 'wishlist' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {(detail.wishlist || []).length === 0 ? (
+                      <p className="col-span-full text-sm text-stone-400 py-8 text-center">
+                        No wishlist items saved.
+                      </p>
+                    ) : (
+                      detail.wishlist.map((w) => (
+                        <div
+                          key={w._id}
+                          className="p-3 rounded-xl border border-stone-200 bg-[#FAF8F5] flex items-center gap-3 text-xs"
+                        >
+                          {w.productId?.images?.[0]?.url && (
+                            <img
+                              src={resolveImageUrl(w.productId.images[0].url)}
+                              alt={w.productId?.name || 'Product'}
+                              className="w-12 h-14 rounded-lg object-cover border shrink-0"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-bold text-stone-900 truncate">
+                              {w.productId?.name || 'Product unavailable'}
+                            </p>
+                            <p className="text-[#8B1E3F] font-semibold">
+                              {formatINR(w.productId?.price || 0)}
+                            </p>
+                            <p className="text-stone-400">
+                              Saved {formatDateDDMMYYYY(w.createdAt)}
+                            </p>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+
+                {detailTab === 'reviews' && (
+                  <div className="space-y-2.5">
+                    {(detail.reviews || []).length === 0 ? (
+                      <p className="text-sm text-stone-400 py-8 text-center">
+                        No product reviews submitted.
+                      </p>
+                    ) : (
+                      detail.reviews.map((r) => (
+                        <div
+                          key={r._id}
+                          className="p-3.5 rounded-xl border border-stone-200 bg-[#FAF8F5] space-y-1 text-xs"
+                        >
+                          <div className="flex items-center justify-between">
+                            <p className="font-bold text-stone-900">
+                              {r.productName || 'Product'} • {r.rating}★
+                            </p>
+                            <span className="text-stone-500">
+                              {r.status || 'pending'} • {formatDateDDMMYYYY(r.createdAt)}
+                            </span>
+                          </div>
+                          <p className="font-semibold text-[#8B1E3F]">{r.title}</p>
+                          <p className="text-stone-600">{r.comment}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+
+                {detailTab === 'addresses' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {(detail.customer.addresses || []).length === 0 ? (
+                      <p className="col-span-full text-sm text-stone-400 py-8 text-center">
+                        No saved addresses.
+                      </p>
+                    ) : (
+                      detail.customer.addresses.map((addr, i) => (
+                        <div
+                          key={addr._id || i}
+                          className="p-3.5 rounded-xl border border-stone-200 bg-[#FAF8F5] text-xs space-y-1"
+                        >
+                          <p className="font-bold text-stone-900">
+                            {addr.fullName} {addr.isDefault ? '(Default)' : ''}
+                          </p>
+                          <p className="text-stone-600">{addr.street}</p>
+                          <p className="text-stone-600">
+                            {addr.city}, {addr.state} - {addr.pincode}
+                          </p>
+                          <p className="text-stone-500">Phone: {addr.phone}</p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
+
+                {detailTab === 'terms' && (
+                  <div className="space-y-2.5">
+                    {(detail.termsHistory || []).length === 0 ? (
+                      <p className="text-sm text-stone-400 py-8 text-center">
+                        Customer has not accepted any Terms &amp; Conditions version yet.
+                      </p>
+                    ) : (
+                      detail.termsHistory.map((h) => (
+                        <div
+                          key={h._id}
+                          className="p-3.5 rounded-xl border border-stone-200 bg-[#FAF8F5] flex items-center justify-between gap-3 text-xs"
+                        >
+                          <div>
+                            <p className="font-bold text-[#8B1E3F]">
+                              Policy Version v{h.version}
+                            </p>
+                            <p className="text-stone-500">
+                              Accepted on{' '}
+                              {h.acceptedAt ? new Date(h.acceptedAt).toLocaleString() : '—'}
+                            </p>
+                          </div>
+                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
+                            Recorded
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
               </>
             )}
           </div>
