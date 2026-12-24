@@ -43,6 +43,16 @@ export default function CheckoutPage() {
     state: '',
     pincode: '',
   });
+  const [billingSameAsShipping, setBillingSameAsShipping] = useState(true);
+  const [billingAddress, setBillingAddress] = useState({
+    fullName: user?.name || '',
+    phone: user?.phone || '',
+    email: user?.email || '',
+    street: '',
+    city: '',
+    state: '',
+    pincode: '',
+  });
   const [saveToProfile, setSaveToProfile] = useState(true);
   const [paymentMethod, setPaymentMethod] = useState('WhatsApp');
   const [termsAccepted, setTermsAccepted] = useState(false);
@@ -132,6 +142,8 @@ export default function CheckoutPage() {
 
       const payload = {
         shippingAddress: address,
+        billingSameAsShipping,
+        billingAddress: billingSameAsShipping ? undefined : billingAddress,
         items: items.map((i) => ({
           product: i.productId,
           ageGroup: i.ageGroup,
@@ -433,6 +445,134 @@ export default function CheckoutPage() {
                 Save this address to my account for faster checkout
               </label>
             )}
+
+            <div className="pt-3 border-t border-stone-100 space-y-3">
+              <label className="flex items-center gap-2 text-xs font-semibold text-stone-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={billingSameAsShipping}
+                  onChange={(e) => setBillingSameAsShipping(e.target.checked)}
+                  className="accent-[#8B1E3F]"
+                />
+                Billing address same as shipping address
+              </label>
+
+              {!billingSameAsShipping && (
+                <div className="rounded-2xl bg-[#FAF8F5] border border-amber-200/80 p-4 space-y-3">
+                  <h3 className="font-display text-base font-bold text-[#8B1E3F]">
+                    Billing Information
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-700 mb-1">
+                        Billing Name *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={billingAddress.fullName}
+                        onChange={(e) =>
+                          setBillingAddress({ ...billingAddress, fullName: e.target.value })
+                        }
+                        className="w-full px-3 py-2 text-sm bg-white border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-700 mb-1">
+                        Billing Phone *
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        inputMode="numeric"
+                        maxLength={10}
+                        pattern="\d{10}"
+                        value={billingAddress.phone}
+                        onChange={(e) =>
+                          setBillingAddress({
+                            ...billingAddress,
+                            phone: sanitizePhoneInput(e.target.value),
+                          })
+                        }
+                        className="w-full px-3 py-2 text-sm bg-white border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-700 mb-1">
+                        Billing Email
+                      </label>
+                      <input
+                        type="email"
+                        value={billingAddress.email}
+                        onChange={(e) =>
+                          setBillingAddress({ ...billingAddress, email: e.target.value })
+                        }
+                        className="w-full px-3 py-2 text-sm bg-white border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-700 mb-1">
+                      Billing Street Address *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={billingAddress.street}
+                      onChange={(e) =>
+                        setBillingAddress({ ...billingAddress, street: e.target.value })
+                      }
+                      className="w-full px-3 py-2 text-sm bg-white border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-700 mb-1">
+                        City *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={billingAddress.city}
+                        onChange={(e) =>
+                          setBillingAddress({ ...billingAddress, city: e.target.value })
+                        }
+                        className="w-full px-3 py-2 text-sm bg-white border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-700 mb-1">
+                        State *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={billingAddress.state}
+                        onChange={(e) =>
+                          setBillingAddress({ ...billingAddress, state: e.target.value })
+                        }
+                        className="w-full px-3 py-2 text-sm bg-white border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-stone-700 mb-1">
+                        PIN Code *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        pattern="[0-9]{6}"
+                        value={billingAddress.pincode}
+                        onChange={(e) =>
+                          setBillingAddress({ ...billingAddress, pincode: e.target.value })
+                        }
+                        className="w-full px-3 py-2 text-sm bg-white border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="bg-white rounded-2xl p-6 border border-stone-200 space-y-3">

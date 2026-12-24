@@ -106,9 +106,30 @@ export default function InvoiceModal({ order: initialOrder, onClose }) {
     order.paymentMethod === 'COD' ? Number(order.codCharges) || 0 : 0;
   const gstAmount = Number(order.gstAmount) || 0;
 
-  const customerName = order.user?.name || order.shippingAddress?.fullName || 'Customer';
-  const customerPhone = order.user?.phone || order.shippingAddress?.phone || '—';
-  const customerEmail = order.user?.email || '—';
+  const bill = order.billingAddress || {};
+  const ship = order.shippingAddress || {};
+  const hasSeparateBilling = Boolean(
+    bill.fullName || bill.phone || bill.street || bill.city
+  );
+
+  const billName = hasSeparateBilling
+    ? bill.fullName || '—'
+    : order.user?.name || ship.fullName || '—';
+  const billPhone = hasSeparateBilling
+    ? bill.phone || '—'
+    : order.user?.phone || ship.phone || '—';
+  const billEmail = bill.email || order.user?.email || '—';
+  const billStreet = hasSeparateBilling ? bill.street || '—' : ship.street || '—';
+  const billCity = hasSeparateBilling ? bill.city || '—' : ship.city || '—';
+  const billState = hasSeparateBilling ? bill.state || '—' : ship.state || '—';
+  const billPincode = hasSeparateBilling ? bill.pincode || '—' : ship.pincode || '—';
+
+  const shipName = ship.fullName || '—';
+  const shipPhone = ship.phone || '—';
+  const shipStreet = ship.street || '—';
+  const shipCity = ship.city || '—';
+  const shipState = ship.state || '—';
+  const shipPincode = ship.pincode || '—';
 
   const handleDownloadPdf = async () => {
     if (!sheetRef.current || downloadingPdf) return;
@@ -272,12 +293,12 @@ export default function InvoiceModal({ order: initialOrder, onClose }) {
                 Bill To
               </div>
               <div className="p-4 space-y-1 text-stone-700">
-                <p className="text-sm font-bold text-stone-900">{customerName}</p>
-                <p>Phone: {customerPhone}</p>
-                <p>Email: {customerEmail}</p>
-                <p className="text-stone-600 pt-1">
-                  {order.shippingAddress?.street}, {order.shippingAddress?.city},{' '}
-                  {order.shippingAddress?.state} – {order.shippingAddress?.pincode}
+                <p className="text-sm font-bold text-stone-900">{billName}</p>
+                <p>Phone: {billPhone}</p>
+                <p>Email: {billEmail}</p>
+                <p className="text-stone-600 pt-1">{billStreet}</p>
+                <p className="text-stone-600">
+                  {billCity}, {billState} – {billPincode}
                 </p>
               </div>
             </div>
@@ -287,16 +308,11 @@ export default function InvoiceModal({ order: initialOrder, onClose }) {
                 Ship To
               </div>
               <div className="p-4 space-y-1 text-stone-700">
-                <p className="text-sm font-bold text-stone-900">
-                  {order.shippingAddress?.fullName || customerName}
-                </p>
-                <p>Phone: {order.shippingAddress?.phone || customerPhone}</p>
-                <p className="text-stone-600 pt-1">
-                  {order.shippingAddress?.street}
-                </p>
+                <p className="text-sm font-bold text-stone-900">{shipName}</p>
+                <p>Phone: {shipPhone}</p>
+                <p className="text-stone-600 pt-1">{shipStreet}</p>
                 <p className="text-stone-600">
-                  {order.shippingAddress?.city}, {order.shippingAddress?.state} –{' '}
-                  {order.shippingAddress?.pincode}
+                  {shipCity}, {shipState} – {shipPincode}
                 </p>
               </div>
             </div>

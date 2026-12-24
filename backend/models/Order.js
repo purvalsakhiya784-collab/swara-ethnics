@@ -53,6 +53,19 @@ const shippingAddressSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const billingAddressSchema = new mongoose.Schema(
+  {
+    fullName: { type: String, trim: true, default: '' },
+    phone: { type: String, trim: true, default: '' },
+    email: { type: String, trim: true, default: '' },
+    street: { type: String, trim: true, default: '' },
+    city: { type: String, trim: true, default: '' },
+    state: { type: String, trim: true, default: '' },
+    pincode: { type: String, trim: true, default: '' },
+  },
+  { _id: false }
+);
+
 const orderSchema = new mongoose.Schema(
   {
     orderId: { type: String, unique: true, required: true },
@@ -60,6 +73,8 @@ const orderSchema = new mongoose.Schema(
     invoiceGeneratedAt: { type: Date, default: null },
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     shippingAddress: { type: shippingAddressSchema, required: true },
+    billingAddress: { type: billingAddressSchema, default: null },
+    billingSameAsShipping: { type: Boolean, default: true },
     items: {
       type: [orderItemSchema],
       validate: {

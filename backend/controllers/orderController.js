@@ -142,6 +142,8 @@ const createOrder = async (req, res, next) => {
   try {
     const {
       shippingAddress,
+      billingAddress,
+      billingSameAsShipping = true,
       items,
       paymentMethod,
       couponCode,
@@ -161,6 +163,45 @@ const createOrder = async (req, res, next) => {
     if (!/^\d{10}$/.test(String(shippingAddress.phone || '').trim())) {
       res.status(400);
       return next(new Error('Please enter a valid 10-digit mobile number'));
+    }
+
+    let resolvedBilling = null;
+    const sameAsShipping = billingSameAsShipping !== false && billingSameAsShipping !== 'false';
+    if (sameAsShipping) {
+      resolvedBilling = {
+        fullName: String(shippingAddress.fullName || '').trim(),
+        phone: String(shippingAddress.phone || '').trim(),
+        email: String(billingAddress?.email || req.user?.email || '').trim(),
+        street: String(shippingAddress.street || '').trim(),
+        city: String(shippingAddress.city || '').trim(),
+        state: String(shippingAddress.state || '').trim(),
+        pincode: String(shippingAddress.pincode || '').trim(),
+      };
+    } else {
+      if (
+        !billingAddress ||
+        !String(billingAddress.fullName || '').trim() ||
+        !String(billingAddress.street || '').trim() ||
+        !String(billingAddress.city || '').trim() ||
+        !String(billingAddress.state || '').trim() ||
+        !String(billingAddress.pincode || '').trim()
+      ) {
+        res.status(400);
+        return next(new Error('Complete billing address details are required'));
+      }
+      if (!/^\d{10}$/.test(String(billingAddress.phone || '').trim())) {
+        res.status(400);
+        return next(new Error('Please enter a valid 10-digit billing mobile number'));
+      }
+      resolvedBilling = {
+        fullName: String(billingAddress.fullName).trim(),
+        phone: String(billingAddress.phone).trim(),
+        email: String(billingAddress.email || req.user?.email || '').trim(),
+        street: String(billingAddress.street).trim(),
+        city: String(billingAddress.city).trim(),
+        state: String(billingAddress.state).trim(),
+        pincode: String(billingAddress.pincode).trim(),
+      };
     }
 
     if (paymentMethod !== 'WhatsApp') {
@@ -274,6 +315,8 @@ const createOrder = async (req, res, next) => {
       orderId,
       user: req.user ? req.user._id : null,
       shippingAddress,
+      billingAddress: resolvedBilling,
+      billingSameAsShipping: sameAsShipping,
       items: orderItems,
       subtotalAmount: totalAmount,
       shippingAmount,
