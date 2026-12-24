@@ -44,7 +44,7 @@ export default function CheckoutPage() {
     pincode: '',
   });
   const [saveToProfile, setSaveToProfile] = useState(true);
-  const [paymentMethod, setPaymentMethod] = useState('COD');
+  const [paymentMethod, setPaymentMethod] = useState('WhatsApp');
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [publishedTermsVersion, setPublishedTermsVersion] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -116,6 +116,15 @@ export default function CheckoutPage() {
 
       if (!termsAccepted) {
         showToast('Please accept the Terms & Conditions before placing your order', 'error');
+        setSubmitting(false);
+        return;
+      }
+
+      if (paymentMethod !== 'WhatsApp') {
+        showToast(
+          'Cash on Delivery is currently unavailable. Please select Confirm & Pay via WhatsApp.',
+          'error'
+        );
         setSubmitting(false);
         return;
       }
@@ -416,25 +425,28 @@ export default function CheckoutPage() {
             </h2>
 
             <label
-              className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-all ${paymentMethod === 'COD'
-                ? 'border-[#8B1E3F] bg-[#FDF2F5]'
-                : 'border-stone-200 hover:border-stone-300'
-                }opacity-50 cursor-not-allowed`}
+              aria-disabled="true"
+              onClick={(e) => e.preventDefault()}
+              className="flex items-start gap-3 p-4 rounded-xl border border-stone-200 bg-stone-50/70 opacity-50 cursor-not-allowed select-none transition-all"
             >
               <input
                 type="radio"
                 name="paymentMethod"
                 value="COD"
-                checked={paymentMethod === 'COD'}
-                disabled={true}
-                onChange={(e) => setPaymentMethod(e.target.value)}
-                className="mt-1 accent-[#8B1E3F]"
+                checked={false}
+                disabled
+                tabIndex={-1}
+                onChange={() => {}}
+                className="mt-1 accent-[#8B1E3F] pointer-events-none"
               />
               <Banknote className="w-5 h-5 text-[#8B1E3F] shrink-0 mt-0.5" />
               <div>
                 <p className="text-sm font-bold text-stone-900">Cash on Delivery (COD)</p>
                 <p className="text-xs text-stone-500">
                   Pay in cash or UPI upon delivery at your doorstep.
+                </p>
+                <p className="text-[11px] font-semibold text-red-600 mt-1">
+                  Currently Unavailable
                 </p>
               </div>
             </label>
@@ -451,7 +463,7 @@ export default function CheckoutPage() {
                 name="paymentMethod"
                 value="WhatsApp"
                 checked={paymentMethod === 'WhatsApp'}
-                onChange={(e) => setPaymentMethod(e.target.value)}
+                onChange={() => setPaymentMethod('WhatsApp')}
                 className="mt-1 accent-[#8B1E3F]"
               />
 
@@ -473,31 +485,27 @@ export default function CheckoutPage() {
             </label>
 
             <label
-              className={`flex items-start gap-3 p-4 rounded-xl border transition-all ${!storeConfig.razorpayEnabled
-                ? 'border-stone-200 bg-stone-50 opacity-60 cursor-not-allowed'
-                : paymentMethod === 'Razorpay'
-                  ? 'border-[#8B1E3F] bg-[#FDF2F5] cursor-pointer'
-                  : 'border-stone-200 hover:border-stone-300 cursor-pointer'
-                }`}
+              aria-disabled="true"
+              onClick={(e) => e.preventDefault()}
+              className="flex items-start gap-3 p-4 rounded-xl border border-stone-200 bg-stone-50 opacity-50 cursor-not-allowed select-none transition-all"
             >
               <input
                 type="radio"
                 name="paymentMethod"
                 value="Razorpay"
-                disabled={!storeConfig.razorpayEnabled}
-                checked={paymentMethod === 'Razorpay'}
-                onChange={(e) => setPaymentMethod(e.target.value)}
-                className="mt-1 accent-[#8B1E3F]"
+                disabled
+                tabIndex={-1}
+                checked={false}
+                onChange={() => {}}
+                className="mt-1 accent-[#8B1E3F] pointer-events-none"
               />
               <CreditCard className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
               <div>
                 <p className="text-sm font-bold text-stone-900">
                   Online Payment (Razorpay UPI / Cards)
-                  {!storeConfig.razorpayEnabled && (
-                    <span className="ml-2 text-[11px] font-medium text-stone-500">
-                      (Currently Disabled)
-                    </span>
-                  )}
+                  <span className="ml-2 text-[11px] font-medium text-stone-500">
+                    (Currently Unavailable)
+                  </span>
                 </p>
                 <p className="text-xs text-stone-500">
                   Instant payment via UPI, Debit/Credit Cards, or Netbanking.

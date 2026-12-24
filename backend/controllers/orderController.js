@@ -120,7 +120,7 @@ const createOrder = async (req, res, next) => {
     const {
       shippingAddress,
       items,
-      paymentMethod = 'COD',
+      paymentMethod,
       couponCode,
       termsAccepted,
     } = req.body;
@@ -140,10 +140,12 @@ const createOrder = async (req, res, next) => {
       return next(new Error('Please enter a valid 10-digit mobile number'));
     }
 
-    if (paymentMethod === 'Razorpay' && !isRazorpayEnabled()) {
+    if (paymentMethod !== 'WhatsApp') {
       res.status(400);
       return next(
-        new Error('Online payment is currently unavailable. Please select Cash on Delivery or WhatsApp.')
+        new Error(
+          'Cash on Delivery and online payments are currently unavailable. Only WhatsApp payment is accepted.'
+        )
       );
     }
 
