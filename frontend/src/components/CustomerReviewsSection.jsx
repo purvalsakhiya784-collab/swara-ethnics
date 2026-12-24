@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Star, CheckCircle2, PenLine, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Star, CheckCircle2, PenLine, X, ChevronLeft, ChevronRight, ArrowRight } from 'lucide-react';
 import api, { getErrorMessage } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import UserAvatar from './UserAvatar';
+import { formatDateDDMMYYYY } from '../utils/formatters';
 
 const DEFAULT_PRODUCT_OPTIONS = [
   'Navratri Mirror Work Chaniya Choli',
@@ -33,6 +35,13 @@ export default function CustomerReviewsSection({ products = [] }) {
   const [activeSlide, setActiveSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const touchStartX = useRef(null);
+  const carouselRef = useRef(null);
+  const hoverTimerRef = useRef(null);
+
+  const [hoveredPopup, setHoveredPopup] = useState(null); // { review, left, top }
+  const [mobilePopupReview, setMobilePopupReview] = useState(null);
+  const [allReviewsOpen, setAllReviewsOpen] = useState(false);
+  const [allReviewsFilter, setAllReviewsFilter] = useState('all'); // all | 5 | 4 | verified
 
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -90,12 +99,68 @@ export default function CustomerReviewsSection({ products = [] }) {
   }, [activeSlide, slides.length]);
 
   useEffect(() => {
-    if (isPaused || slides.length <= 1) return undefined;
+    if (isPaused || slides.length <= 1 || hoveredPopup || mobilePopupReview || allReviewsOpen) {
+      return undefined;
+    }
     const timer = setInterval(() => {
       setActiveSlide((prev) => (prev + 1) % slides.length);
     }, 5000);
     return () => clearInterval(timer);
-  }, [isPaused, slides.length]);
+  }, [isPaused, slides.length, hoveredPopup, mobilePopupReview, allReviewsOpen]);
+
+  useEffect(() => {
+    setHoveredPopup(null);
+  }, [activeSlide]);
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
+    };
+  }, []);
+
+  const clearHoverTimer = () => {
+    if (hoverTimerRef.current) {
+      clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  };
+
+  const openCardPopup = (review, cardEl) => {
+    clearHoverTimer();
+    if (!cardEl || !carouselRef.current) return;
+    if (typeof window !== 'undefined' && window.innerWidth < 768) return;
+
+    const containerRect = carouselRef.current.getBoundingClientRect();
+    const cardRect = cardEl.getBoundingClientRect();
+    const popupWidth = Math.min(340, containerRect.width - 16);
+    const rawCenter = cardRect.left - containerRect.left + cardRect.width / 2;
+    const clampedLeft = Math.max(
+      popupWidth / 2 + 8,
+      Math.min(rawCenter, containerRect.width - popupWidth / 2 - 8)
+    );
+
+    setHoveredPopup({
+      review,
+      left: clampedLeft,
+      top: cardRect.top - containerRect.top,
+      width: popupWidth,
+    });
+  };
+
+  const scheduleClosePopup = () => {
+    clearHoverTimer();
+    hoverTimerRef.current = setTimeout(() => {
+      setHoveredPopup(null);
+    }, 150);
+  };
+
+  const handleCardTap = (review, cardEl) => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setMobilePopupReview(review);
+    } else {
+      openCardPopup(review, cardEl);
+    }
+  };
 
   const handleTouchStart = (e) => {
     touchStartX.current = e.touches?.[0]?.clientX ?? null;
@@ -193,13 +258,114 @@ export default function CustomerReviewsSection({ products = [] }) {
         </div>
       ) : slides.length > 0 ? (
         <div
+          ref={carouselRef}
           onMouseEnter={() => setIsPaused(true)}
-          onMouseLeave={() => setIsPaused(false)}
+          onMouseLeave={() => {
+            setIsPaused(false);
+            scheduleClosePopup();
+          }}
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
           className="relative"
         >
-          <div className="overflow-hidden">
+          {/* Floating Desktop Hover Popup (outside overflow-hidden to avoid clipping) */}
+          {hoveredPopup && (
+            <div
+              role="dialog"
+              aria-label={`Full review by ${hoveredPopup.review.name}`}
+              onMouseEnter={clearHoverTimer}
+              onMouseLeave={scheduleClosePopup}
+              style={{
+                left: `${hoveredPopup.left}px`,
+                top: `${hoveredPopup.top}px`,
+                width: `${hoveredPopup.width}px`,
+                transform: 'translate(-50%, calc(-100% - 14px))',
+              }}
+              className="hidden md:block absolute z-40 rounded-2xl bg-white border border-[#EFA4BC] shadow-2xl p-4 sm:p-5 transition-all duration-200 ease-out motion-reduce:transition-none"
+            >
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <UserAvatar
+                      src={hoveredPopup.review.user?.avatar}
+                      name={hoveredPopup.review.name}
+                      size="sm"
+                      gradientClass="bg-gradient-to-br from-[#8B123D] to-[#EFA4BC] text-white"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-stone-900 truncate">
+                        {hoveredPopup.review.name}
+                        {hoveredPopup.review.city ? ` • ${hoveredPopup.review.city}` : ''}
+                      </p>
+                      <p className="text-[11px] text-stone-400">
+                        {formatDateDDMMYYYY(hoveredPopup.review.createdAt)}
+                      </p>
+                    </div>
+                  </div>
+                  {(hoveredPopup.review.isVerifiedPurchase ||
+                    hoveredPopup.review.verifiedPurchase) && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold shrink-0">
+                      <CheckCircle2 className="w-3 h-3" />
+                      Verified Buyer
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-0.5">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <Star
+                        key={n}
+                        className={`w-3.5 h-3.5 ${
+                          n <= hoveredPopup.review.rating
+                            ? 'text-[#D97706] fill-[#D97706]'
+                            : 'text-stone-300'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  {hoveredPopup.review.productName && (
+                    <span className="text-[11px] font-semibold text-[#8B123D] truncate max-w-[170px]">
+                      {hoveredPopup.review.productName}
+                    </span>
+                  )}
+                </div>
+
+                <p className="text-xs sm:text-[13px] text-stone-700 leading-relaxed max-h-36 overflow-y-auto pr-1">
+                  &ldquo;{hoveredPopup.review.comment}&rdquo;
+                </p>
+
+                <div className="pt-2 border-t border-[#FCE4EC] flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHoveredPopup(null);
+                      setAllReviewsOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#8B123D] hover:text-[#D97706] transition-colors"
+                  >
+                    View All Reviews
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHoveredPopup(null)}
+                    className="text-[11px] text-stone-400 hover:text-stone-700"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+
+              {/* Downward pointer arrow */}
+              <div
+                aria-hidden="true"
+                className="w-3.5 h-3.5 bg-white border-r border-b border-[#EFA4BC] rotate-45 absolute left-1/2 -bottom-2 -translate-x-1/2"
+              />
+            </div>
+          )}
+
+          <div className="overflow-hidden py-3 -my-3 px-1 -mx-1">
             <div
               className="flex transition-transform duration-700 ease-in-out"
               style={{ transform: `translateX(-${activeSlide * 100}%)` }}
@@ -207,57 +373,84 @@ export default function CustomerReviewsSection({ products = [] }) {
               {slides.map((page, pageIdx) => (
                 <div key={pageIdx} className="w-full shrink-0">
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                    {page.map((review) => (
-                      <article
-                        key={review._id}
-                        className="bg-white rounded-2xl p-6 border border-amber-200/70 shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between gap-4"
-                      >
-                        <div className="space-y-3">
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-0.5">
-                              {[1, 2, 3, 4, 5].map((n) => (
-                                <Star
-                                  key={n}
-                                  className={`w-4 h-4 ${
-                                    n <= review.rating
-                                      ? 'text-[#D97706] fill-[#D97706]'
-                                      : 'text-stone-300'
-                                  }`}
-                                />
-                              ))}
+                    {page.map((review) => {
+                      const isCardActive = hoveredPopup?.review?._id === review._id;
+                      const isVerified = Boolean(
+                        review.isVerifiedPurchase || review.verifiedPurchase
+                      );
+                      return (
+                        <article
+                          key={review._id}
+                          tabIndex={0}
+                          onMouseEnter={(e) => openCardPopup(review, e.currentTarget)}
+                          onMouseLeave={scheduleClosePopup}
+                          onFocus={(e) => openCardPopup(review, e.currentTarget)}
+                          onBlur={scheduleClosePopup}
+                          onClick={(e) => handleCardTap(review, e.currentTarget)}
+                          className={`bg-white rounded-2xl p-6 border cursor-pointer flex flex-col justify-between gap-4 transition-all duration-300 ease-out motion-reduce:transition-none motion-reduce:transform-none focus:outline-none ${
+                            isCardActive
+                              ? '-translate-y-2 scale-[1.02] border-[#EFA4BC] ring-2 ring-[#FCE4EC] shadow-xl'
+                              : 'border-amber-200/70 shadow-sm hover:-translate-y-2 hover:scale-[1.02] hover:border-[#EFA4BC] hover:shadow-xl'
+                          }`}
+                        >
+                          <div className="space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-0.5">
+                                {[1, 2, 3, 4, 5].map((n) => (
+                                  <Star
+                                    key={n}
+                                    className={`w-4 h-4 ${
+                                      n <= review.rating
+                                        ? 'text-[#D97706] fill-[#D97706]'
+                                        : 'text-stone-300'
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+                              {isVerified && (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold">
+                                  <CheckCircle2 className="w-3 h-3" />
+                                  Verified Buyer
+                                </span>
+                              )}
                             </div>
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-700 text-[11px] font-semibold">
-                              <CheckCircle2 className="w-3 h-3" />
-                              Verified Buyer
-                            </span>
+
+                            <p className="text-sm text-stone-700 leading-relaxed line-clamp-4">
+                              &ldquo;{review.comment}&rdquo;
+                            </p>
                           </div>
 
-                          <p className="text-sm text-stone-700 leading-relaxed">
-                            &ldquo;{review.comment}&rdquo;
-                          </p>
-                        </div>
-
-                        <div className="space-y-3">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#8B1E3F] to-[#D97706] text-white font-display font-bold text-xs flex items-center justify-center shrink-0">
-                              {getInitials(review.name)}
+                          <div className="space-y-3">
+                            <div className="flex items-center gap-3">
+                              <UserAvatar
+                                src={review.user?.avatar}
+                                name={review.name}
+                                size="sm"
+                                gradientClass="bg-gradient-to-br from-[#8B1E3F] to-[#D97706] text-white"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-sm font-bold text-stone-900 truncate">
+                                  {review.name}
+                                  {review.city ? ` — ${review.city}` : ''}
+                                </p>
+                                <p className="text-[11px] text-stone-400">
+                                  {formatDateDDMMYYYY(review.createdAt)}
+                                </p>
+                              </div>
                             </div>
-                            <div className="min-w-0">
-                              <p className="text-sm font-bold text-stone-900 truncate">
-                                {review.name} — {review.city}
+
+                            <div className="pt-3 border-t border-stone-100">
+                              <p className="text-xs text-stone-500 truncate">
+                                Purchased:{' '}
+                                <span className="font-medium text-stone-700">
+                                  {review.productName}
+                                </span>
                               </p>
                             </div>
                           </div>
-
-                          <div className="pt-3 border-t border-stone-100">
-                            <p className="text-xs text-stone-500 truncate">
-                              Purchased:{' '}
-                              <span className="font-medium text-stone-700">{review.productName}</span>
-                            </p>
-                          </div>
-                        </div>
-                      </article>
-                    ))}
+                        </article>
+                      );
+                    })}
                   </div>
                 </div>
               ))}
@@ -307,7 +500,7 @@ export default function CustomerReviewsSection({ products = [] }) {
         </div>
       )}
 
-      <div className="mt-6 text-center">
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         <button
           type="button"
           onClick={openModal}
@@ -316,7 +509,226 @@ export default function CustomerReviewsSection({ products = [] }) {
           <PenLine className="w-4 h-4" />
           Write a Review
         </button>
+        {reviews.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setAllReviewsOpen(true)}
+            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#FCE4EC] hover:bg-[#EFA4BC]/40 text-[#8B123D] border border-[#EFA4BC] text-sm font-semibold transition-colors"
+          >
+            View All Reviews ({reviews.length})
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        )}
       </div>
+
+      {/* Mobile Tap Review Detail Modal */}
+      {mobilePopupReview && (
+        <div
+          onClick={() => setMobilePopupReview(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 md:hidden"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-sm w-full border border-[#EFA4BC] shadow-2xl p-5 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <UserAvatar
+                  src={mobilePopupReview.user?.avatar}
+                  name={mobilePopupReview.name}
+                  size="sm"
+                  gradientClass="bg-gradient-to-br from-[#8B123D] to-[#EFA4BC] text-white"
+                />
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-stone-900 truncate">
+                    {mobilePopupReview.name}
+                    {mobilePopupReview.city ? ` • ${mobilePopupReview.city}` : ''}
+                  </p>
+                  <p className="text-[11px] text-stone-400">
+                    {formatDateDDMMYYYY(mobilePopupReview.createdAt)}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobilePopupReview(null)}
+                className="p-1 rounded-full text-stone-400 hover:text-stone-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-0.5">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <Star
+                    key={n}
+                    className={`w-4 h-4 ${
+                      n <= mobilePopupReview.rating
+                        ? 'text-[#D97706] fill-[#D97706]'
+                        : 'text-stone-300'
+                    }`}
+                  />
+                ))}
+              </div>
+              {(mobilePopupReview.isVerifiedPurchase ||
+                mobilePopupReview.verifiedPurchase) && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                  <CheckCircle2 className="w-3 h-3" />
+                  Verified Buyer
+                </span>
+              )}
+            </div>
+
+            <p className="text-sm text-stone-700 leading-relaxed">
+              &ldquo;{mobilePopupReview.comment}&rdquo;
+            </p>
+            <p className="text-xs text-stone-500">
+              Purchased:{' '}
+              <strong className="text-[#8B123D]">{mobilePopupReview.productName}</strong>
+            </p>
+
+            <div className="pt-2 border-t border-[#FCE4EC] flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobilePopupReview(null);
+                  setAllReviewsOpen(true);
+                }}
+                className="inline-flex items-center gap-1 text-xs font-bold text-[#8B123D]"
+              >
+                View All Reviews
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobilePopupReview(null)}
+                className="px-4 py-1.5 rounded-full bg-[#8B123D] text-white text-xs font-semibold"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* View All Reviews Modal */}
+      {allReviewsOpen && (
+        <div
+          onClick={() => setAllReviewsOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-3xl w-full border border-[#EFA4BC] shadow-2xl overflow-hidden max-h-[88vh] flex flex-col"
+          >
+            <div className="bg-[#8B123D] text-white px-6 py-4 flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-xl font-bold">
+                  All Family Reviews ({reviews.length})
+                </h3>
+                <p className="text-xs text-[#FCE4EC]">
+                  Authentic customer experiences across Swara Ethnics
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAllReviewsOpen(false)}
+                className="p-1.5 rounded-full hover:bg-white/15"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="px-6 py-3 bg-[#FCE4EC]/40 border-b border-[#EFA4BC]/50 flex flex-wrap items-center gap-2">
+              {[
+                { id: 'all', label: 'All Reviews' },
+                { id: '5', label: '5 ★' },
+                { id: '4', label: '4 ★' },
+                { id: 'verified', label: 'Verified Buyers' },
+              ].map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setAllReviewsFilter(f.id)}
+                  className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
+                    allReviewsFilter === f.id
+                      ? 'bg-[#8B123D] text-white border-[#8B123D]'
+                      : 'bg-white text-stone-700 border-[#EFA4BC]'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-3">
+              {reviews
+                .filter((r) => {
+                  if (allReviewsFilter === '5') return Number(r.rating) === 5;
+                  if (allReviewsFilter === '4') return Number(r.rating) === 4;
+                  if (allReviewsFilter === 'verified') {
+                    return Boolean(r.isVerifiedPurchase || r.verifiedPurchase);
+                  }
+                  return true;
+                })
+                .map((r) => {
+                  const isVerified = Boolean(r.isVerifiedPurchase || r.verifiedPurchase);
+                  return (
+                    <div
+                      key={r._id}
+                      className="rounded-2xl border border-[#EFA4BC]/60 bg-[#FAF8F5] p-4 space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <UserAvatar
+                            src={r.user?.avatar}
+                            name={r.name}
+                            size="xs"
+                            gradientClass="bg-gradient-to-br from-[#8B123D] to-[#EFA4BC] text-white"
+                          />
+                          <span className="text-sm font-bold text-stone-900">
+                            {r.name}
+                            {r.city ? ` • ${r.city}` : ''}
+                          </span>
+                          <span className="text-[11px] text-stone-400">
+                            {formatDateDDMMYYYY(r.createdAt)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-0.5">
+                            {[1, 2, 3, 4, 5].map((n) => (
+                              <Star
+                                key={n}
+                                className={`w-3.5 h-3.5 ${
+                                  n <= r.rating
+                                    ? 'text-[#D97706] fill-[#D97706]'
+                                    : 'text-stone-300'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          {isVerified && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                              <CheckCircle2 className="w-3 h-3" />
+                              Verified Buyer
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <p className="text-xs sm:text-sm text-stone-700 leading-relaxed">
+                        &ldquo;{r.comment}&rdquo;
+                      </p>
+                      <p className="text-[11px] text-stone-500">
+                        Purchased: <strong className="text-[#8B123D]">{r.productName}</strong>
+                      </p>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4 overflow-y-auto">
