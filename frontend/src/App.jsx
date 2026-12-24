@@ -12,6 +12,7 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import DelayedLoginModal from './components/DelayedLoginModal';
 import FloatingActionButtons from './components/FloatingActionButtons';
+import AdPopupBanner from './components/AdPopupBanner';
 import ProtectedRoute from './components/ProtectedRoute';
 import HomePage from './pages/HomePage';
 import ShopPage from './pages/ShopPage';
@@ -38,6 +39,7 @@ import AdminReelsPage from './pages/AdminReelsPage';
 import AdminCategoriesPage from './pages/AdminCategoriesPage';
 import AdminProfilePage from './pages/AdminProfilePage';
 import AdminTermsPage from './pages/AdminTermsPage';
+import AdminAdsPage from './pages/AdminAdsPage';
 import {
   AdminReviewsPage,
   AdminWishlistInsightsPage,
@@ -233,6 +235,14 @@ function AppShell() {
             }
           />
           <Route
+            path="/admin/ads"
+            element={
+              <ProtectedRoute adminOnly>
+                <AdminAdsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/admin/profile"
             element={
               <ProtectedRoute adminOnly>
@@ -247,6 +257,7 @@ function AppShell() {
       {!isAdminRoute && <Footer />}
       {!isAdminRoute && <FloatingActionButtons />}
       {!isAdminRoute && <DelayedLoginModal />}
+      {!isAdminRoute && <AdPopupBanner />}
     </div>
   );
 }

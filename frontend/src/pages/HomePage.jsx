@@ -15,6 +15,7 @@ import CustomerReviewsSection from '../components/CustomerReviewsSection';
 import ShoppableReelCard from '../components/ShoppableReelCard';
 import SizeChartModal from '../components/SizeChartModal';
 import HeroBannerSlider from '../components/HeroBannerSlider';
+import AdSlot from '../components/AdSlot';
 import { resolveImageUrl } from '../utils/formatters';
 import { DEFAULT_HOMEPAGE_SECTIONS } from '../utils/homepageSections';
 
@@ -248,6 +249,8 @@ export default function HomePage() {
         banners={heroBanners.length > 0 ? heroBanners : fallbackBanners}
         fallbackImage={featured?.[0]?.images?.[0]?.url || '/uploads/samples/coord-magenta-1.jpg'}
       />
+
+      <AdSlot targetPage="Homepage" position="Top" />
 
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="flex items-end justify-between mb-6">
@@ -628,6 +631,8 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+      <AdSlot targetPage="Homepage" position="Bottom" />
+
       <SizeChartModal
         isOpen={sizeGuideOpen}
         onClose={() => setSizeGuideOpen(false)}

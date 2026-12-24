@@ -26,6 +26,7 @@ import {
   ExternalLink,
   Image as ImageIcon,
   FileText,
+  Megaphone,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -40,6 +41,7 @@ const SIDEBAR_ITEMS = [
   { label: 'Customers', to: '/admin/customers', icon: Users },
   { label: 'Coupons', to: '/admin/coupons', icon: Ticket },
   { label: 'Offers & Discounts', to: '/admin/offers', icon: Percent },
+  { label: 'Ads Management', to: '/admin/ads', icon: Megaphone },
   { label: 'Reviews', to: '/admin/reviews', icon: Star },
   { label: 'Wishlist', to: '/admin/wishlist', icon: Heart },
   { label: 'Notifications', to: '/admin/notifications', icon: Bell },
