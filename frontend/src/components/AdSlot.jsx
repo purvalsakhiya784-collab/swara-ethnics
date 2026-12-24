@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, ChevronLeft, ChevronRight, Tag } from 'lucide-react';
 import api from '../utils/api';
@@ -49,6 +49,7 @@ export default function AdSlot({
   const [ads, setAds] = useState([]);
   const [activeSlide, setActiveSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
+  const touchStartX = useRef(null);
   const navigate = useNavigate();
 
   const overrideList = Array.isArray(adsOverride)
@@ -56,6 +57,9 @@ export default function AdSlot({
     : adOverride
     ? [adOverride]
     : null;
+  const overrideKey = overrideList
+    ? overrideList.map((a) => a?._id || '').join('|')
+    : '';
 
   useEffect(() => {
     if (overrideList) {
@@ -82,7 +86,8 @@ export default function AdSlot({
     return () => {
       active = false;
     };
-  }, [targetPage, position, adOverride, adsOverride]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetPage, position, overrideKey]);
 
   const isHeroTop = targetPage === 'Homepage' && position === 'Top';
   const renderedAds = overrideList || ads;
@@ -201,11 +206,26 @@ export default function AdSlot({
     );
   };
 
+  const handleTouchStart = (e) => {
+    touchStartX.current = e.touches?.[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e) => {
+    if (touchStartX.current === null || slideCount <= 1) return;
+    const endX = e.changedTouches?.[0]?.clientX ?? touchStartX.current;
+    const diff = touchStartX.current - endX;
+    if (diff > 40) setActiveSlide((prev) => (prev + 1) % slideCount);
+    else if (diff < -40) setActiveSlide((prev) => (prev - 1 + slideCount) % slideCount);
+    touchStartX.current = null;
+  };
+
   if (isHeroTop) {
     return (
       <section
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
         className="w-full max-w-[1920px] mx-auto px-3 sm:px-6 lg:px-8 pb-4"
       >
         <div className="relative">
