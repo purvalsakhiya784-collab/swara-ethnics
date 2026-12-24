@@ -157,6 +157,8 @@ export default function HomePage() {
   const [reelsLoading, setReelsLoading] = useState(true);
   const [dynamicCategories, setDynamicCategories] = useState([]);
   const [heroBanners, setHeroBanners] = useState([]);
+  const [activeHeroAd, setActiveHeroAd] = useState(null);
+  const [heroAdLoading, setHeroAdLoading] = useState(true);
   const [sectionsConfig, setSectionsConfig] = useState(DEFAULT_HOMEPAGE_SECTIONS);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
   const [fabricCareOpen, setFabricCareOpen] = useState(false);
@@ -191,13 +193,15 @@ export default function HomePage() {
   useEffect(() => {
     let active = true;
     setReelsLoading(true);
+    setHeroAdLoading(true);
     Promise.all([
       api.get('/reels', { params: { limit: 8 } }).catch(() => null),
       api.get('/orders/config').catch(() => null),
       api.get('/products/categories', { params: { onlyWithProducts: 'true' } }).catch(() => null),
       api.get('/hero-banners').catch(() => null),
+      api.get('/ads/active', { params: { targetPage: 'Homepage' } }).catch(() => null),
     ])
-      .then(([reelsRes, cfgRes, catsRes, heroRes]) => {
+      .then(([reelsRes, cfgRes, catsRes, heroRes, adsRes]) => {
         if (!active) return;
         setReels(Array.isArray(reelsRes?.data?.reels) ? reelsRes.data.reels : []);
         if (cfgRes?.data?.homepageSections) {
@@ -212,9 +216,23 @@ export default function HomePage() {
         if (Array.isArray(heroRes?.data?.banners) && heroRes.data.banners.length > 0) {
           setHeroBanners(heroRes.data.banners);
         }
+        const adsList = Array.isArray(adsRes?.data?.ads) ? adsRes.data.ads : [];
+        const heroCandidates = adsList
+          .filter((a) => a.adType === 'Homepage Hero Banner' || a.position === 'Top')
+          .sort((a, b) => {
+            const pDiff = (Number(b.priority) || 0) - (Number(a.priority) || 0);
+            if (pDiff !== 0) return pDiff;
+            const aHero = a.adType === 'Homepage Hero Banner' ? 1 : 0;
+            const bHero = b.adType === 'Homepage Hero Banner' ? 1 : 0;
+            return bHero - aHero;
+          });
+        setActiveHeroAd(heroCandidates[0] || null);
       })
       .finally(() => {
-        if (active) setReelsLoading(false);
+        if (active) {
+          setReelsLoading(false);
+          setHeroAdLoading(false);
+        }
       });
     return () => {
       active = false;
@@ -245,12 +263,23 @@ export default function HomePage() {
 
   return (
     <div>
-      <HeroBannerSlider
-        banners={heroBanners.length > 0 ? heroBanners : fallbackBanners}
-        fallbackImage={featured?.[0]?.images?.[0]?.url || '/uploads/samples/coord-magenta-1.jpg'}
-      />
-
-      <AdSlot targetPage="Homepage" position="Top" />
+      {heroAdLoading ? (
+        <section
+          aria-label="Loading homepage hero"
+          className="w-full h-[660px] sm:h-[680px] lg:h-[540px] bg-gradient-to-br from-[#5E1128] via-[#8B1E3F] to-[#4A0E20] animate-pulse"
+        />
+      ) : activeHeroAd ? (
+        <AdSlot
+          targetPage="Homepage"
+          position="Top"
+          adOverride={activeHeroAd}
+        />
+      ) : (
+        <HeroBannerSlider
+          banners={heroBanners.length > 0 ? heroBanners : fallbackBanners}
+          fallbackImage={featured?.[0]?.images?.[0]?.url || '/uploads/samples/coord-magenta-1.jpg'}
+        />
+      )}
 
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="flex items-end justify-between mb-6">

@@ -40,11 +40,20 @@ export const resolveAdDestination = (ad) => {
   return '/shop';
 };
 
-export default function AdSlot({ targetPage = 'Homepage', position = 'Top' }) {
+export default function AdSlot({
+  targetPage = 'Homepage',
+  position = 'Top',
+  adOverride = null,
+}) {
   const [ads, setAds] = useState([]);
   const navigate = useNavigate();
 
   useEffect(() => {
+    if (adOverride) {
+      setAds([adOverride]);
+      trackAdInteraction(adOverride._id, 'impression');
+      return undefined;
+    }
     let active = true;
     api
       .get('/ads/active', { params: { targetPage, position } })
@@ -60,7 +69,7 @@ export default function AdSlot({ targetPage = 'Homepage', position = 'Top' }) {
     return () => {
       active = false;
     };
-  }, [targetPage, position]);
+  }, [targetPage, position, adOverride]);
 
   if (ads.length === 0) return null;
 
@@ -75,6 +84,7 @@ export default function AdSlot({ targetPage = 'Homepage', position = 'Top' }) {
   };
 
   const isHeroTop = targetPage === 'Homepage' && position === 'Top';
+  const renderedAds = adOverride ? [adOverride] : ads;
 
   return (
     <section
@@ -84,7 +94,7 @@ export default function AdSlot({ targetPage = 'Homepage', position = 'Top' }) {
           : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-4'
       }
     >
-      {ads.map((ad) => {
+      {renderedAds.map((ad) => {
         const hasImage = Boolean(ad.desktopImage || ad.mobileImage);
         const isImageOnly = hasImage && ad.displayMode === 'image-only';
 
