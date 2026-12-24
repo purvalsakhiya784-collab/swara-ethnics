@@ -244,7 +244,12 @@ export default function AdminAdsPage() {
         'popupFrequency',
       ];
       for (const k of keys) {
-        fd.append(k, form[k] ?? '');
+        if ((k === 'startDate' || k === 'endDate') && form[k]) {
+          const parsed = new Date(form[k]);
+          fd.append(k, Number.isNaN(parsed.getTime()) ? form[k] : parsed.toISOString());
+        } else {
+          fd.append(k, form[k] ?? '');
+        }
       }
       if (desktopFile) fd.append('desktopImage', desktopFile);
       if (mobileFile) fd.append('mobileImage', mobileFile);
@@ -620,7 +625,15 @@ export default function AdminAdsPage() {
                   <label className="block font-semibold text-stone-700 mb-1">Ad Type</label>
                   <select
                     value={form.adType}
-                    onChange={(e) => setForm({ ...form, adType: e.target.value })}
+                    onChange={(e) => {
+                      const nextType = e.target.value;
+                      setForm((prev) => ({
+                        ...prev,
+                        adType: nextType,
+                        position:
+                          nextType === 'Popup Advertisement' ? 'Popup' : prev.position,
+                      }));
+                    }}
                     className="w-full px-3 py-2 border border-stone-300 rounded-xl bg-white"
                   >
                     {AD_TYPES.map((t) => (

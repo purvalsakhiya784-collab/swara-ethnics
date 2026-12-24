@@ -58,9 +58,19 @@ export default function AdPopupBanner() {
   useEffect(() => {
     if (isExcluded || termsModalOpen) return undefined;
 
+    let targetPage = '';
+    if (location.pathname === '/') targetPage = 'Homepage';
+    else if (location.pathname.startsWith('/shop')) targetPage = 'Shop All';
+    else if (location.pathname.startsWith('/product/')) targetPage = 'Product Page';
+
     const timer = setTimeout(() => {
       api
-        .get('/ads/active', { params: { position: 'Popup' } })
+        .get('/ads/active', {
+          params: {
+            position: 'Popup',
+            ...(targetPage ? { targetPage } : {}),
+          },
+        })
         .then(({ data }) => {
           const list = Array.isArray(data?.ads) ? data.ads : [];
           const eligible = list.find((ad) => shouldShowPopup(ad));
@@ -68,13 +78,17 @@ export default function AdPopupBanner() {
             markPopupSeen(eligible);
             setPopupAd(eligible);
             trackAdInteraction(eligible._id, 'impression');
+          } else if (list.length > 0) {
+            console.info('[AdPopupBanner] Active popup skipped by frequency control');
           }
         })
-        .catch(() => {});
-    }, 3500);
+        .catch((err) => {
+          console.error('[AdPopupBanner] Failed to fetch active popup:', err?.message);
+        });
+    }, 2500);
 
     return () => clearTimeout(timer);
-  }, [isExcluded, termsModalOpen]);
+  }, [isExcluded, termsModalOpen, location.pathname]);
 
   if (!popupAd || termsModalOpen || isExcluded) return null;
 
@@ -92,7 +106,7 @@ export default function AdPopupBanner() {
   return (
     <div
       onClick={() => setPopupAd(null)}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4"
+      className="fixed inset-0 z-[45] flex items-center justify-center bg-black/55 p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}

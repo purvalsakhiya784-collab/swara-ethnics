@@ -30,7 +30,11 @@ const getActiveAdsPublic = async (req, res, next) => {
     const { targetPage, position } = req.query;
     const filter = { status: { $in: ['Active', 'Scheduled'] } };
     if (targetPage) filter.targetPage = targetPage;
-    if (position) filter.position = position;
+    if (position === 'Popup') {
+      filter.$or = [{ position: 'Popup' }, { adType: 'Popup Advertisement' }];
+    } else if (position) {
+      filter.position = position;
+    }
 
     const candidates = await Advertisement.find(filter)
       .populate(
@@ -50,8 +54,17 @@ const getActiveAdsPublic = async (req, res, next) => {
         effectiveStatus: 'Active',
       }));
 
+    if (process.env.NODE_ENV !== 'test') {
+      console.log(
+        `[Ads] GET /api/ads/active targetPage=${targetPage || 'any'} position=${
+          position || 'any'
+        } candidates=${candidates.length} eligible=${ads.length}`
+      );
+    }
+
     res.json({ ads });
   } catch (err) {
+    console.error('[Ads] Error in getActiveAdsPublic:', err.message);
     next(err);
   }
 };
