@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Printer,
   Search,
@@ -69,6 +69,7 @@ export default function AdminOrdersPage() {
   const { latestAdminNotification } = useNotifications();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const hasLoadedOnce = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [statusFilter, setStatusFilter] = useState('All');
@@ -105,13 +106,14 @@ export default function AdminOrdersPage() {
   const loadOrders = async (status = statusFilter, q = search, { isManual = false } = {}) => {
     if (isManual && refreshing) return;
     if (isManual) setRefreshing(true);
-    else if (orders.length === 0) setLoading(true);
+    else if (!hasLoadedOnce.current) setLoading(true);
     try {
       const params = {};
       if (status && status !== 'All') params.status = status;
       if (q.trim()) params.search = q.trim();
       const { data } = await api.get('/orders/admin/all', { params });
       setOrders(data.orders || []);
+      hasLoadedOnce.current = true;
       setLastUpdated(new Date());
       if (isManual) showToast('Orders & payment proofs refreshed');
     } catch (err) {

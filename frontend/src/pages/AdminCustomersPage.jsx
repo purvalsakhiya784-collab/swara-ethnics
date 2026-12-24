@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Search,
   Eye,
@@ -44,6 +44,7 @@ export default function AdminCustomersPage() {
   const [customers, setCustomers] = useState([]);
   const [publishedVersion, setPublishedVersion] = useState('1.0');
   const [loading, setLoading] = useState(true);
+  const hasLoadedOnce = useRef(false);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [search, setSearch] = useState('');
@@ -59,13 +60,14 @@ export default function AdminCustomersPage() {
   ) => {
     if (isManual && refreshing) return;
     if (isManual) setRefreshing(true);
-    else if (customers.length === 0) setLoading(true);
+    else if (!hasLoadedOnce.current) setLoading(true);
     try {
       const params = {};
       if (q.trim()) params.search = q.trim();
       if (st && st !== 'all') params.status = st;
       const { data } = await api.get('/admin/customers', { params });
       setCustomers(data.customers || []);
+      hasLoadedOnce.current = true;
       if (data.publishedVersion) setPublishedVersion(data.publishedVersion);
       setLastUpdated(new Date());
       if (isManual) showToast('Customer list refreshed');

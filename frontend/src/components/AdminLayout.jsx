@@ -68,7 +68,7 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
   };
 
   const renderNavItems = (isMobile = false) => (
-    <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden scroll-smooth admin-sidebar-scroll py-3 px-2.5 space-y-1">
+    <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden admin-sidebar-scroll py-3 px-2.5 space-y-1">
       {SIDEBAR_ITEMS.map((item) => {
         const Icon = item.icon;
         return (
@@ -292,7 +292,7 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
           </div>
         </header>
 
-        <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden scroll-smooth admin-main-scroll p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden admin-main-scroll p-4 sm:p-6 lg:p-8">
           <div className="max-w-[1600px] w-full mx-auto">{children}</div>
         </main>
       </div>

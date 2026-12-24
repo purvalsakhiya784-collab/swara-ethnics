@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Plus,
   Pencil,
@@ -59,6 +59,7 @@ export default function AdminCategoriesPage() {
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
+  const hasLoadedOnce = useRef(false);
 
   const loadCategories = async (
     q = search,
@@ -68,7 +69,7 @@ export default function AdminCategoriesPage() {
   ) => {
     if (isManual && refreshing) return;
     if (isManual) setRefreshing(true);
-    else if (categories.length === 0) setLoading(true);
+    else if (!hasLoadedOnce.current) setLoading(true);
     try {
       const params = {};
       if (q.trim()) params.search = q.trim();
@@ -76,6 +77,7 @@ export default function AdminCategoriesPage() {
       if (tp !== 'all') params.type = tp;
       const { data } = await api.get('/admin/categories', { params });
       setCategories(data.categories || []);
+      hasLoadedOnce.current = true;
       setLastUpdated(new Date());
       if (isManual) showToast('Categories refreshed');
     } catch (err) {

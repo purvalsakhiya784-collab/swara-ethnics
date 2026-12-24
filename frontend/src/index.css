@@ -54,6 +54,8 @@
 }
 
 .admin-sidebar-scroll {
+  overflow-anchor: none;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: rgba(251, 191, 36, 0.45) rgba(74, 14, 32, 0.4);
 }
@@ -72,8 +74,13 @@
 }
 
 .admin-main-scroll {
+  overflow-anchor: none;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: rgba(139, 30, 63, 0.4) #FAF8F5;
+}
+.admin-print-root .overflow-y-auto {
+  overflow-anchor: none;
 }
 .admin-main-scroll::-webkit-scrollbar {
   width: 7px;
