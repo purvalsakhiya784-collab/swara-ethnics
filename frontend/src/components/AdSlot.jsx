@@ -150,8 +150,12 @@ export default function AdSlot({
           <div
             className={
               hasImage
-                ? 'w-full bg-[#FFFDF9]/95 border-t border-[#FCE4EC] px-4 py-4 sm:px-7 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-5'
-                : 'p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4'
+                ? `w-full bg-[#FFFDF9]/95 border-t border-[#FCE4EC] px-4 pt-4 sm:px-7 sm:pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-5 ${
+                    isHeroTop && slideCount > 1 ? 'pb-12 sm:pb-14' : 'pb-4 sm:pb-5'
+                  }`
+                : `p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                    isHeroTop && slideCount > 1 ? 'pb-12 sm:pb-14' : ''
+                  }`
             }
           >
             <div className="space-y-1.5 max-w-2xl">
