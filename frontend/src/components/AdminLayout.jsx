@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, Link, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -55,20 +55,58 @@ const SIDEBAR_ITEMS = [
   { label: 'Admin Profile', to: '/admin/profile', icon: UserCheck },
 ];
 
+let savedSidebarScrollTop = 0;
+let savedSidebarCollapsed = false;
+
 export default function AdminLayout({ title, subtitle, actions, children }) {
   const { user, logout } = useAuth();
   const { unreadCount, unreadBadge } = useNotifications();
   const navigate = useNavigate();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => savedSidebarCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const desktopNavRef = useRef(null);
+  const mobileNavRef = useRef(null);
+
+  useLayoutEffect(() => {
+    const el = desktopNavRef.current;
+    if (el && savedSidebarScrollTop > 0) {
+      el.scrollTop = savedSidebarScrollTop;
+    }
+    return () => {
+      if (el) {
+        savedSidebarScrollTop = el.scrollTop;
+      }
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (mobileOpen && mobileNavRef.current && savedSidebarScrollTop > 0) {
+      mobileNavRef.current.scrollTop = savedSidebarScrollTop;
+    }
+  }, [mobileOpen]);
+
+  const handleToggleCollapse = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      savedSidebarCollapsed = next;
+      return next;
+    });
+  };
 
   const handleLogout = () => {
+    savedSidebarScrollTop = 0;
     logout();
     navigate('/login');
   };
 
   const renderNavItems = (isMobile = false) => (
-    <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden admin-sidebar-scroll py-3 px-2.5 space-y-1">
+    <div
+      ref={isMobile ? mobileNavRef : desktopNavRef}
+      onScroll={(e) => {
+        savedSidebarScrollTop = e.currentTarget.scrollTop;
+      }}
+      className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden admin-sidebar-scroll py-3 px-2.5 space-y-1"
+    >
       {SIDEBAR_ITEMS.map((item) => {
         const Icon = item.icon;
         return (
@@ -120,7 +158,7 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
           )}
           <button
             type="button"
-            onClick={() => setCollapsed((c) => !c)}
+            onClick={handleToggleCollapse}
             className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-amber-100 transition-colors mx-auto"
             aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
