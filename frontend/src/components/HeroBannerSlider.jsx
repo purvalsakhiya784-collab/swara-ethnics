@@ -297,18 +297,18 @@ export default function HeroBannerSlider({
             type="button"
             onClick={goToPrevSlide}
             aria-label="Previous slide"
-            className="hidden sm:flex items-center justify-center absolute left-3 lg:left-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-amber-400/15 hover:bg-[#D97706] border border-amber-300/40 text-amber-100 backdrop-blur-sm transition-all shadow-md z-20"
+            className="flex items-center justify-center absolute left-2 sm:left-3 lg:left-4 top-1/2 -translate-y-1/2 w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-amber-400/20 hover:bg-[#D97706] border border-amber-300/40 text-amber-100 backdrop-blur-sm transition-all shadow-md z-20"
           >
-            <ChevronLeft className="w-5 h-5" />
+            <ChevronLeft className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
 
           <button
             type="button"
             onClick={goToNextSlide}
             aria-label="Next slide"
-            className="hidden sm:flex items-center justify-center absolute right-3 lg:right-4 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-amber-400/15 hover:bg-[#D97706] border border-amber-300/40 text-amber-100 backdrop-blur-sm transition-all shadow-md z-20"
+            className="flex items-center justify-center absolute right-2 sm:right-3 lg:right-4 top-1/2 -translate-y-1/2 w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-amber-400/20 hover:bg-[#D97706] border border-amber-300/40 text-amber-100 backdrop-blur-sm transition-all shadow-md z-20"
           >
-            <ChevronRight className="w-5 h-5" />
+            <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
 
           {showIndicators && (
