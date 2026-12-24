@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
 import AdminRefreshButton from '../components/AdminRefreshButton';
+import InvoiceModal from '../components/InvoiceModal';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -628,122 +629,7 @@ export default function AdminOrdersPage() {
       )}
 
       {invoiceOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-8 shadow-2xl border border-stone-200">
-            <div className="flex justify-between items-start border-b border-stone-200 pb-5">
-              <div>
-                <h2 className="font-display text-2xl font-bold text-[#8B1E3F]">
-                  SwaraEthnics
-                </h2>
-                <p className="text-xs text-stone-500 mt-1">
-                  14 Heritage Cloth Market, CG Road, Ahmedabad, Gujarat 380009
-                </p>
-                <p className="text-xs text-stone-500">Phone: +91 99259 17011</p>
-              </div>
-              <div className="text-right">
-                <span className="text-xs font-bold uppercase tracking-wider text-stone-400">
-                  Retail Invoice
-                </span>
-                <p className="text-lg font-bold text-stone-900">{invoiceOrder.orderId}</p>
-                <p className="text-xs text-stone-500">
-                  Date: {formatDateDDMMYYYY(invoiceOrder.createdAt)}
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 py-5 text-sm border-b border-stone-200">
-              <div>
-                <p className="text-xs font-bold uppercase text-stone-400 mb-1">
-                  Billed & Shipped To
-                </p>
-                <p className="font-semibold text-stone-900">
-                  {invoiceOrder.shippingAddress?.fullName}
-                </p>
-                <p className="text-xs text-stone-600">
-                  {invoiceOrder.shippingAddress?.street}
-                </p>
-                <p className="text-xs text-stone-600">
-                  {invoiceOrder.shippingAddress?.city}, {invoiceOrder.shippingAddress?.state}{' '}
-                  - {invoiceOrder.shippingAddress?.pincode}
-                </p>
-                <p className="text-xs text-stone-600 mt-1">
-                  Phone: {invoiceOrder.shippingAddress?.phone}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-xs font-bold uppercase text-stone-400 mb-1">
-                  Payment & Status
-                </p>
-                <p className="text-xs text-stone-700">
-                  Method: <span className="font-semibold">{invoiceOrder.paymentMethod}</span>
-                </p>
-                <p className="text-xs text-stone-700">
-                  Payment:{' '}
-                  <span className="font-semibold">{invoiceOrder.paymentStatus}</span>
-                </p>
-                <p className="text-xs text-stone-700">
-                  Order Status:{' '}
-                  <span className="font-semibold">{invoiceOrder.orderStatus}</span>
-                </p>
-              </div>
-            </div>
-
-            <table className="w-full text-sm my-5">
-              <thead className="border-b border-stone-200 text-xs uppercase text-stone-500">
-                <tr>
-                  <th className="py-2 text-left">Item</th>
-                  <th className="py-2 text-left">Age Size</th>
-                  <th className="py-2 text-right">Qty</th>
-                  <th className="py-2 text-right">Unit Price</th>
-                  <th className="py-2 text-right">Total</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-stone-100">
-                {invoiceOrder.items.map((item, i) => (
-                  <tr key={i}>
-                    <td className="py-2.5 font-medium text-stone-900">{item.name}</td>
-                    <td className="py-2.5 text-stone-600">{item.ageGroup}</td>
-                    <td className="py-2.5 text-right">{item.quantity}</td>
-                    <td className="py-2.5 text-right tabular-nums">
-                      {formatINR(item.price)}
-                    </td>
-                    <td className="py-2.5 text-right font-semibold tabular-nums">
-                      {formatINR(item.price * item.quantity)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            <div className="flex justify-end border-t border-stone-200 pt-4">
-              <div className="text-right">
-                <span className="text-sm font-semibold text-stone-600 mr-4">
-                  Grand Total
-                </span>
-                <span className="text-2xl font-bold text-[#8B1E3F] tabular-nums">
-                  {formatINR(invoiceOrder.totalAmount)}
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-6 flex justify-end gap-3 no-print">
-              <button
-                onClick={() => setInvoiceOrder(null)}
-                className="inline-flex items-center gap-1 px-4 py-2 rounded-full border border-stone-300 text-xs font-semibold text-stone-700"
-              >
-                <X className="w-4 h-4" />
-                Close
-              </button>
-              <button
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-[#8B1E3F] text-white text-xs font-semibold hover:bg-[#6E1631]"
-              >
-                <Printer className="w-4 h-4" />
-                Print Invoice
-              </button>
-            </div>
-          </div>
-        </div>
+        <InvoiceModal order={invoiceOrder} onClose={() => setInvoiceOrder(null)} />
       )}
       {trackingOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto no-print">

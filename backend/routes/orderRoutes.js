@@ -5,6 +5,7 @@ const {
   createOrder,
   verifyRazorpayPayment,
   getMyOrders,
+  getOrderInvoice,
   submitOrderPayment,
   getOrderPaymentStatus,
   getAllOrdersAdmin,
@@ -25,6 +26,7 @@ router.post('/validate-coupon', optionalAuth, validateCouponPublic);
 router.post('/', optionalAuth, requireTermsAcceptance, createOrder);
 router.post('/razorpay/verify', optionalAuth, requireTermsAcceptance, verifyRazorpayPayment);
 router.get('/my-orders', protect, getMyOrders);
+router.get('/:id/invoice', protect, getOrderInvoice);
 router.post('/:id/submit-payment', protect, requireTermsAcceptance, upload.single('screenshot'), submitOrderPayment);
 router.get('/:id/payment-status', protect, getOrderPaymentStatus);
 router.get('/admin/stats', protect, adminOnly, getAdminDashboardStats);

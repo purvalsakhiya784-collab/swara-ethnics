@@ -35,6 +35,7 @@ const orderItemSchema = new mongoose.Schema(
     image: { type: String, default: '' },
     ageGroup: { type: String, required: true },
     price: { type: Number, required: true, min: 0 },
+    originalPrice: { type: Number, min: 0, default: 0 },
     quantity: { type: Number, required: true, min: 1 },
   },
   { _id: false }
@@ -55,6 +56,8 @@ const shippingAddressSchema = new mongoose.Schema(
 const orderSchema = new mongoose.Schema(
   {
     orderId: { type: String, unique: true, required: true },
+    invoiceNumber: { type: String, unique: true, sparse: true, trim: true },
+    invoiceGeneratedAt: { type: Date, default: null },
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     shippingAddress: { type: shippingAddressSchema, required: true },
     items: {
@@ -66,6 +69,8 @@ const orderSchema = new mongoose.Schema(
     },
     subtotalAmount: { type: Number, min: 0, default: 0 },
     shippingAmount: { type: Number, min: 0, default: 0 },
+    codCharges: { type: Number, min: 0, default: 0 },
+    gstAmount: { type: Number, min: 0, default: 0 },
     totalAmount: { type: Number, required: true, min: 0 },
     couponCode: { type: String, trim: true, uppercase: true, default: '' },
     discountAmount: { type: Number, min: 0, default: 0 },

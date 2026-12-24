@@ -7,6 +7,28 @@ const Notification = require('../models/Notification');
 const { ensureDefaultPublishedTerms } = require('./termsController');
 const { emitToAdmins, emitToUser } = require('../socket');
 const { uploadProductImages } = require('../middleware/uploadMiddleware');
+
+const generateUniqueInvoiceNumber = async () => {
+  const year = new Date().getFullYear();
+  const count = await Order.countDocuments({
+    invoiceNumber: { $exists: true, $nin: [null, ''] },
+  });
+  let seq = count + 1;
+  while (true) {
+    const candidate = `INV-${year}-${String(seq).padStart(4, '0')}`;
+    const exists = await Order.findOne({ invoiceNumber: candidate }).select('_id').lean();
+    if (!exists) return candidate;
+    seq += 1;
+  }
+};
+
+const ensureOrderInvoiceNumber = async (order) => {
+  if (!order || order.invoiceNumber) return order?.invoiceNumber || '';
+  order.invoiceNumber = await generateUniqueInvoiceNumber();
+  order.invoiceGeneratedAt = order.invoiceGeneratedAt || new Date();
+  await order.save();
+  return order.invoiceNumber;
+};
 const StoreSetting = require('../models/StoreSetting');
 const { isRazorpayEnabled, getRazorpayInstance } = require('../config/razorpay');
 
@@ -355,8 +377,52 @@ const verifyRazorpayPayment = async (req, res, next) => {
 
 const getMyOrders = async (req, res, next) => {
   try {
-    const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 });
+    const orders = await Order.find({ user: req.user._id })
+      .populate('user', 'name email phone')
+      .sort({ createdAt: -1 });
     res.json({ orders });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getOrderInvoice = async (req, res, next) => {
+  try {
+    const order = await Order.findById(req.params.id).populate(
+      'user',
+      'name email phone'
+    );
+    if (!order) {
+      res.status(404);
+      return next(new Error('Order not found'));
+    }
+
+    const ownerId = order.user?._id || order.user;
+    const isOwner = ownerId && String(ownerId) === String(req.user._id);
+    if (!isOwner && req.user.role !== 'admin') {
+      res.status(403);
+      return next(new Error('You are not authorized to access this invoice'));
+    }
+
+    if (order.orderStatus === 'Cancelled' && !order.invoiceNumber) {
+      res.status(400);
+      return next(new Error('Invoice is not available for cancelled unpaid orders'));
+    }
+
+    await ensureOrderInvoiceNumber(order);
+
+    const setting = await StoreSetting.findOne({ key: 'default' }).lean().catch(() => null);
+    res.json({
+      order,
+      store: {
+        storeName: setting?.storeName || process.env.STORE_NAME || 'Swara Ethnics',
+        tagline: setting?.tagline || 'Little Elegance, Big Traditions',
+        whatsappNumber: setting?.whatsappNumber || process.env.STORE_WHATSAPP_NUMBER || '919925917011',
+        supportEmail: setting?.supportEmail || 'support@swaraethnics.in',
+        gstin: (process.env.STORE_GSTIN || '').trim(),
+        websiteUrl: (process.env.CLIENT_URL || '').split(',')[0].trim() || 'https://swara-ethnics-frontend.onrender.com',
+      },
+    });
   } catch (err) {
     next(err);
   }
@@ -731,6 +797,10 @@ const approveOrderPaymentAdmin = async (req, res, next) => {
     order.paymentVerifiedAt = new Date();
     order.paymentVerifiedBy = req.user._id;
     order.paymentRejectionReason = '';
+    if (!order.invoiceNumber) {
+      order.invoiceNumber = await generateUniqueInvoiceNumber();
+      order.invoiceGeneratedAt = new Date();
+    }
 
     const updated = await order.save();
 
@@ -794,6 +864,7 @@ module.exports = {
   createOrder,
   verifyRazorpayPayment,
   getMyOrders,
+  getOrderInvoice,
   submitOrderPayment,
   getOrderPaymentStatus,
   getAllOrdersAdmin,

@@ -14,7 +14,9 @@ import {
   Clock,
   CheckCircle2,
   AlertTriangle,
+  FileText,
 } from 'lucide-react';
+import InvoiceModal from '../components/InvoiceModal';
 import api, { getErrorMessage } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -49,6 +51,7 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showAddressForm, setShowAddressForm] = useState(false);
+  const [invoiceOrder, setInvoiceOrder] = useState(null);
   const [paymentModalOrder, setPaymentModalOrder] = useState(null);
   const [transactionId, setTransactionId] = useState('');
   const [paymentReference, setPaymentReference] = useState('');
@@ -259,11 +262,24 @@ export default function OrdersPage() {
                         {order.orderStatus}
                       </span>
                     </div>
-                    <div className="text-right">
-                      <span className="text-xs text-stone-400 block">Total</span>
-                      <span className="text-lg font-bold text-stone-900 tabular-nums">
-                        {formatINR(order.totalAmount)}
-                      </span>
+                    <div className="text-right flex items-center gap-3">
+                      <div>
+                        <span className="text-xs text-stone-400 block">Total</span>
+                        <span className="text-lg font-bold text-stone-900 tabular-nums">
+                          {formatINR(order.totalAmount)}
+                        </span>
+                      </div>
+                      {(!isCancelled || order.invoiceNumber) && (
+                        <button
+                          type="button"
+                          onClick={() => setInvoiceOrder(order)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#EFA4BC] bg-[#FCE4EC]/60 hover:bg-[#FCE4EC] text-[#8B123D] text-xs font-semibold transition-colors"
+                          title="View or Download A4 Invoice PDF"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          Invoice
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -653,6 +669,9 @@ export default function OrdersPage() {
             </form>
           </div>
         </div>
+      )}
+      {invoiceOrder && (
+        <InvoiceModal order={invoiceOrder} onClose={() => setInvoiceOrder(null)} />
       )}
     </div>
   );
