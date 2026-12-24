@@ -8,6 +8,7 @@ export default function HeroBannerSlider({
   fallbackImage = '/uploads/samples/coord-magenta-1.jpg',
   previewMode = false,
   forceMobile = false,
+  showIndicators = true,
 }) {
   const [activeSlide, setActiveSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
@@ -310,21 +311,23 @@ export default function HeroBannerSlider({
             <ChevronRight className="w-5 h-5" />
           </button>
 
-          <div className="absolute bottom-3.5 sm:bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-2 z-20">
-            {banners.map((_, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setActiveSlide(idx)}
-                aria-label={`Go to slide ${idx + 1}`}
-                className={`h-2 rounded-full transition-all ${
-                  safeIdx === idx
-                    ? 'w-7 bg-[#D97706] ring-2 ring-amber-200/60'
-                    : 'w-2 bg-amber-200/40 hover:bg-amber-200/70'
-                }`}
-              />
-            ))}
-          </div>
+          {showIndicators && (
+            <div className="absolute bottom-3.5 sm:bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-2 z-20">
+              {banners.map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setActiveSlide(idx)}
+                  aria-label={`Go to slide ${idx + 1}`}
+                  className={`h-2 rounded-full transition-all ${
+                    safeIdx === idx
+                      ? 'w-7 bg-[#D97706] ring-2 ring-amber-200/60'
+                      : 'w-2 bg-amber-200/40 hover:bg-amber-200/70'
+                  }`}
+                />
+              ))}
+            </div>
+          )}
         </>
       )}
     </section>

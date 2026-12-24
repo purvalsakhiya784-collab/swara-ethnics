@@ -19,14 +19,6 @@ import AdSlot from '../components/AdSlot';
 import { resolveImageUrl } from '../utils/formatters';
 import { DEFAULT_HOMEPAGE_SECTIONS } from '../utils/homepageSections';
 
-const QUICK_AGE_GROUPS = [
-  { label: '1-2 Yrs', sub: 'Toddler Twirls', badge: '18" Length' },
-  { label: '3-4 Yrs', sub: 'Little Princess', badge: '22" Length' },
-  { label: '5-6 Yrs', sub: 'Garba Ready', badge: '26" Length' },
-  { label: '7-8 Yrs', sub: 'Festive Grace', badge: '30" Length' },
-  { label: '9-12 Yrs', sub: 'Junior Heritage', badge: '34"-37" Length' },
-];
-
 const OCCASION_CARDS = [
   {
     name: 'Navratri Special',
@@ -278,48 +270,12 @@ export default function HomePage() {
         <HeroBannerSlider
           banners={heroBanners.length > 0 ? heroBanners : fallbackBanners}
           fallbackImage={featured?.[0]?.images?.[0]?.url || '/uploads/samples/coord-magenta-1.jpg'}
+          showIndicators={false}
         />
       )}
 
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="flex items-end justify-between mb-6">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-[#D97706]">
-              Quick Size Finder
-            </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-stone-900 mt-1">
-              Shop by Age Group
-            </h2>
-          </div>
-          <Link
-            to="/shop"
-            className="text-sm font-semibold text-[#8B1E3F] hover:underline inline-flex items-center gap-1"
-          >
-            View All Sizes <ArrowRight className="w-4 h-4" />
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
-          {QUICK_AGE_GROUPS.map((age) => (
-            <Link
-              key={age.label}
-              to={`/shop?ageGroup=${encodeURIComponent(age.label)}`}
-              className="group bg-white rounded-2xl p-4 sm:p-5 border border-amber-200/80 hover:border-[#8B1E3F] hover:shadow-md transition-all text-center"
-            >
-              <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-50 text-[#D97706] text-[11px] font-semibold border border-amber-200 mb-2">
-                {age.badge}
-              </span>
-              <h3 className="font-display text-xl font-bold text-[#8B1E3F] group-hover:scale-105 transition-transform">
-                {age.label}
-              </h3>
-              <p className="text-xs text-stone-500 mt-1">{age.sub}</p>
-            </Link>
-          ))}
-        </div>
-      </section>
-
       {dynamicCategories.length > 0 && (
-        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-6">
           <div className="mb-6">
             <p className="text-xs font-bold uppercase tracking-widest text-[#D97706]">
               Curated Ethnic Styles
