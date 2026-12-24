@@ -336,8 +336,13 @@ const getAdminDashboard = async (req, res, next) => {
 // Customers Management (privacy-safe: never return password or tokens)
 const getCustomersAdmin = async (req, res, next) => {
   try {
-    const { search } = req.query;
+    const { search, status } = req.query;
     const filter = { role: 'customer' };
+    if (status === 'active') {
+      filter.isActive = { $ne: false };
+    } else if (status === 'deactivated') {
+      filter.isActive = false;
+    }
     if (search && search.trim()) {
       const regex = new RegExp(search.trim(), 'i');
       filter.$or = [{ name: regex }, { email: regex }, { phone: regex }];
@@ -414,9 +419,12 @@ const getCustomersAdmin = async (req, res, next) => {
         phone: c.phone || '',
         avatar: c.avatar || '',
         isActive,
+        deactivatedAt: c.deactivatedAt || null,
+        reactivatedAt: c.reactivatedAt || null,
         createdAt: c.createdAt,
         lastLoginAt: c.lastLoginAt || null,
         totalOrders: st.totalOrders,
+        hasOrders: st.totalOrders > 0,
         totalSpent: st.totalSpent,
         termsAccepted: rawAccepted,
         termsAcceptedAt: rawAcceptedAt,
@@ -477,14 +485,78 @@ const getCustomerDetailsAdmin = async (req, res, next) => {
 
 const toggleCustomerStatusAdmin = async (req, res, next) => {
   try {
-    const customer = await User.findById(req.params.id).select('-password');
+    const customer = await User.findOne({ _id: req.params.id, role: 'customer' }).select(
+      '-password'
+    );
     if (!customer) {
       res.status(404);
       return next(new Error('Customer not found'));
     }
-    customer.isActive = req.body.isActive !== undefined ? Boolean(req.body.isActive) : !customer.isActive;
+
+    const nextActive =
+      req.body.isActive !== undefined ? Boolean(req.body.isActive) : !customer.isActive;
+    const now = new Date();
+    customer.isActive = nextActive;
+
+    if (!nextActive) {
+      customer.deactivatedAt = now;
+      customer.deactivatedBy = req.user?._id || null;
+      customer.tokenVersion = (customer.tokenVersion || 0) + 1;
+    } else {
+      customer.reactivatedAt = now;
+      customer.reactivatedBy = req.user?._id || null;
+    }
+
     await customer.save();
-    res.json({ _id: customer._id, isActive: customer.isActive });
+
+    await AdminActivity.create({
+      adminId: req.user._id,
+      action: nextActive ? 'Customer Reactivated' : 'Customer Deactivated',
+      details: `${customer.name} (${customer.email})`,
+    }).catch(() => {});
+
+    res.json({
+      _id: customer._id,
+      isActive: customer.isActive,
+      deactivatedAt: customer.deactivatedAt,
+      reactivatedAt: customer.reactivatedAt,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const deleteCustomerAdmin = async (req, res, next) => {
+  try {
+    const customer = await User.findOne({ _id: req.params.id, role: 'customer' });
+    if (!customer) {
+      res.status(404);
+      return next(new Error('Customer not found'));
+    }
+
+    const orderCount = await Order.countDocuments({ user: customer._id });
+    if (orderCount > 0) {
+      res.status(400);
+      return next(
+        new Error(
+          'Cannot permanently delete a customer with existing order history. Deactivate the account instead.'
+        )
+      );
+    }
+
+    await Promise.all([
+      Wishlist.deleteMany({ userId: customer._id }).catch(() => {}),
+      TermsAcceptance.deleteMany({ userId: customer._id }).catch(() => {}),
+      customer.deleteOne(),
+    ]);
+
+    await AdminActivity.create({
+      adminId: req.user._id,
+      action: 'Customer Permanently Deleted',
+      details: `${customer.name} (${customer.email})`,
+    }).catch(() => {});
+
+    res.json({ message: 'Customer permanently deleted' });
   } catch (err) {
     next(err);
   }
@@ -1647,6 +1719,7 @@ module.exports = {
   getCustomersAdmin,
   getCustomerDetailsAdmin,
   toggleCustomerStatusAdmin,
+  deleteCustomerAdmin,
   getCouponsAdmin,
   createCouponAdmin,
   updateCouponAdmin,

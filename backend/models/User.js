@@ -57,6 +57,10 @@ const userSchema = new mongoose.Schema(
     avatarPublicId: { type: String, trim: true, default: '' },
     role: { type: String, enum: ['customer', 'admin'], default: 'customer' },
     isActive: { type: Boolean, default: true },
+    deactivatedAt: { type: Date, default: null },
+    deactivatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    reactivatedAt: { type: Date, default: null },
+    reactivatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     tokenVersion: { type: Number, default: 0 },
     lastLoginAt: { type: Date, default: null },
     loginHistory: [

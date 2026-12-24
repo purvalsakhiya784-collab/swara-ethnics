@@ -129,6 +129,10 @@ const loginUser = async (req, res, next) => {
       res.status(401);
       return next(new Error('Invalid email or password'));
     }
+    if (user.isActive === false) {
+      res.status(403);
+      return next(new Error('Your account has been deactivated. Please contact support.'));
+    }
 
     await reconcileUserTerms(user);
     await recordUserLogin(user, req, 'Password');
@@ -168,6 +172,10 @@ const googleLogin = async (req, res, next) => {
     let user = await User.findOne({ email: normalizedEmail });
 
     if (user) {
+      if (user.isActive === false) {
+        res.status(403);
+        return next(new Error('Your account has been deactivated. Please contact support.'));
+      }
       let dirty = false;
       if (!user.googleId && payload.sub) {
         user.googleId = payload.sub;

@@ -14,6 +14,8 @@ import {
   ShieldAlert,
   CheckCircle2,
   Clock,
+  Trash2,
+  RotateCcw,
 } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
 import AdminRefreshButton from '../components/AdminRefreshButton';
@@ -45,18 +47,24 @@ export default function AdminCustomersPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all'); // all | active | deactivated
   const [detail, setDetail] = useState(null);
   const [detailTab, setDetailTab] = useState('overview');
   const [detailLoading, setDetailLoading] = useState(false);
 
-  const loadCustomers = async (q = search, { isManual = false } = {}) => {
+  const loadCustomers = async (
+    q = search,
+    st = statusFilter,
+    { isManual = false } = {}
+  ) => {
     if (isManual && refreshing) return;
     if (isManual) setRefreshing(true);
     else if (customers.length === 0) setLoading(true);
     try {
-      const { data } = await api.get('/admin/customers', {
-        params: q.trim() ? { search: q.trim() } : {},
-      });
+      const params = {};
+      if (q.trim()) params.search = q.trim();
+      if (st && st !== 'all') params.status = st;
+      const { data } = await api.get('/admin/customers', { params });
       setCustomers(data.customers || []);
       if (data.publishedVersion) setPublishedVersion(data.publishedVersion);
       setLastUpdated(new Date());
@@ -70,13 +78,13 @@ export default function AdminCustomersPage() {
   };
 
   useEffect(() => {
-    loadCustomers('');
+    loadCustomers(search, statusFilter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [statusFilter]);
 
   useEffect(() => {
     if (lastCustomerSyncAt) {
-      loadCustomers(search);
+      loadCustomers(search, statusFilter);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastCustomerSyncAt]);
@@ -95,9 +103,17 @@ export default function AdminCustomersPage() {
   };
 
   const toggleStatus = async (cust) => {
+    const willActivate = !cust.isActive;
+    const confirmed = window.confirm(
+      willActivate
+        ? `Reactivate "${cust.name}" (${cust.email})? This will restore login and purchasing access.`
+        : `Deactivate "${cust.name}" (${cust.email})? They will be blocked from logging in or placing new orders, while all existing orders and invoices remain preserved.`
+    );
+    if (!confirmed) return;
+
     try {
       const { data } = await api.put(`/admin/customers/${cust._id}/status`, {
-        isActive: !cust.isActive,
+        isActive: willActivate,
       });
       setCustomers((prev) =>
         prev.map((c) => {
@@ -107,18 +123,58 @@ export default function AdminCustomersPage() {
             nextActive &&
             c.termsAccessStatus !== 'blocked' &&
             (c.termsAccessStatus === 'allowed' || c.termsAcceptedLatest);
-          return { ...c, isActive: nextActive, shoppingAccessAllowed: nextAllowed };
+          return {
+            ...c,
+            isActive: nextActive,
+            deactivatedAt: data.deactivatedAt || c.deactivatedAt,
+            reactivatedAt: data.reactivatedAt || c.reactivatedAt,
+            shoppingAccessAllowed: nextAllowed,
+          };
         })
       );
       if (detail?.customer?._id === cust._id) {
         setDetail((prev) => ({
           ...prev,
-          customer: { ...prev.customer, isActive: data.isActive },
+          customer: {
+            ...prev.customer,
+            isActive: data.isActive,
+            deactivatedAt: data.deactivatedAt || prev.customer.deactivatedAt,
+            reactivatedAt: data.reactivatedAt || prev.customer.reactivatedAt,
+          },
         }));
       }
-      showToast(data.isActive ? 'Customer account activated' : 'Customer account deactivated');
+      showToast(
+        data.isActive
+          ? 'Customer account reactivated'
+          : 'Customer account deactivated'
+      );
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to update status'), 'error');
+    }
+  };
+
+  const handlePermanentDelete = async (cust) => {
+    if (cust.totalOrders > 0) {
+      showToast(
+        'Customers with existing orders cannot be permanently deleted. Use Deactivate instead.',
+        'error'
+      );
+      return;
+    }
+    if (
+      !window.confirm(
+        `Permanently delete "${cust.name}" (${cust.email})? This action cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    try {
+      await api.delete(`/admin/customers/${cust._id}`);
+      setCustomers((prev) => prev.filter((c) => c._id !== cust._id));
+      if (detail?.customer?._id === cust._id) setDetail(null);
+      showToast('Customer permanently deleted', 'info');
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to delete customer'), 'error');
     }
   };
 
@@ -161,36 +217,59 @@ export default function AdminCustomersPage() {
       subtitle={`Manage customer accounts, orders, and Terms & Conditions acceptance (Latest: v${publishedVersion})`}
       actions={
         <AdminRefreshButton
-          onRefresh={() => loadCustomers(search, { isManual: true })}
+          onRefresh={() => loadCustomers(search, statusFilter, { isManual: true })}
           refreshing={refreshing}
           lastUpdated={lastUpdated}
         />
       }
     >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          loadCustomers(search);
-        }}
-        className="flex flex-wrap items-center gap-2 mb-5"
-      >
-        <div className="relative flex-1 max-w-sm">
-          <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, email, or phone..."
-            className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-stone-300 rounded-xl focus:border-[#8B1E3F] focus:outline-none"
-          />
-        </div>
-        <button
-          type="submit"
-          className="px-4 py-2 rounded-xl bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-sm font-semibold transition-colors"
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            loadCustomers(search, statusFilter);
+          }}
+          className="flex flex-wrap items-center gap-2 flex-1"
         >
-          Search
-        </button>
-      </form>
+          <div className="relative flex-1 max-w-sm">
+            <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by name, email, or phone..."
+              className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-stone-300 rounded-xl focus:border-[#8B1E3F] focus:outline-none"
+            />
+          </div>
+          <button
+            type="submit"
+            className="px-4 py-2 rounded-xl bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-sm font-semibold transition-colors"
+          >
+            Search
+          </button>
+        </form>
+
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { id: 'all', label: 'All Customers' },
+            { id: 'active', label: 'Active' },
+            { id: 'deactivated', label: 'Deactivated' },
+          ].map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setStatusFilter(f.id)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                statusFilter === f.id
+                  ? 'bg-[#8B1E3F] text-white border-[#8B1E3F]'
+                  : 'bg-white text-stone-700 border-stone-200 hover:bg-amber-50'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {loading ? (
         <div className="bg-white rounded-2xl p-8 border animate-pulse h-64" />
@@ -256,7 +335,7 @@ export default function AdminCustomersPage() {
                               : 'bg-red-100 text-red-700'
                           }`}
                         >
-                          {c.isActive ? 'Active' : 'Disabled'}
+                          {c.isActive ? 'Active' : 'Deactivated'}
                         </span>
                       </td>
                       <td className="px-4 py-3">
@@ -334,14 +413,24 @@ export default function AdminCustomersPage() {
                           >
                             {c.isActive ? (
                               <>
-                                <Ban className="w-3.5 h-3.5" /> Disable
+                                <Ban className="w-3.5 h-3.5" /> Deactivate
                               </>
                             ) : (
                               <>
-                                <ShieldCheck className="w-3.5 h-3.5" /> Enable
+                                <RotateCcw className="w-3.5 h-3.5" /> Reactivate
                               </>
                             )}
                           </button>
+                          {c.totalOrders === 0 && (
+                            <button
+                              type="button"
+                              onClick={() => handlePermanentDelete(c)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold"
+                              title="Permanently Delete Customer (no order history)"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> Delete
+                            </button>
+                          )}
                           {c.termsAccessStatus !== 'allowed' && (
                             <button
                               type="button"
@@ -404,7 +493,7 @@ export default function AdminCustomersPage() {
                               : 'bg-red-100 text-red-700'
                           }`}
                         >
-                          Account: {detail.customer.isActive !== false ? 'Active' : 'Disabled'}
+                          Account: {detail.customer.isActive !== false ? 'Active' : 'Deactivated'}
                         </span>
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${

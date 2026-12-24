@@ -4,6 +4,7 @@ const {
   getCustomersAdmin,
   getCustomerDetailsAdmin,
   toggleCustomerStatusAdmin,
+  deleteCustomerAdmin,
   getCouponsAdmin,
   createCouponAdmin,
   updateCouponAdmin,
@@ -47,6 +48,7 @@ router.get('/dashboard', getAdminDashboard);
 router.get('/customers', getCustomersAdmin);
 router.get('/customers/:id', getCustomerDetailsAdmin);
 router.put('/customers/:id/status', toggleCustomerStatusAdmin);
+router.delete('/customers/:id', deleteCustomerAdmin);
 
 router.get('/coupons', getCouponsAdmin);
 router.post('/coupons', createCouponAdmin);

@@ -140,6 +140,11 @@ const createOrder = async (req, res, next) => {
   const decremented = [];
 
   try {
+    if (req.user && req.user.isActive === false) {
+      res.status(403);
+      return next(new Error('Your account has been deactivated. You cannot place new orders.'));
+    }
+
     const {
       shippingAddress,
       billingAddress,
