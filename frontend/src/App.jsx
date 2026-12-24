@@ -27,6 +27,7 @@ import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import TermsAndConditionsPage from './pages/TermsAndConditionsPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
+import { AdminPersistentShell } from './components/AdminLayout';
 import AdminProductsPage from './pages/AdminProductsPage';
 import AdminHomepageProductsPage from './pages/AdminHomepageProductsPage';
 import AdminHeroManagerPage from './pages/AdminHeroManagerPage';
@@ -102,154 +103,30 @@ function AppShell() {
             path="/admin"
             element={
               <ProtectedRoute adminOnly>
-                <AdminDashboardPage />
+                <AdminPersistentShell />
               </ProtectedRoute>
             }
-          />
-          <Route
-            path="/admin/products"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminProductsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/categories"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminCategoriesPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/homepage-products"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminHomepageProductsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/hero-banners"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminHeroManagerPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/orders"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminOrdersPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/customers"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminCustomersPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/coupons"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminCouponsPage mode="coupons" />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/offers"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminCouponsPage mode="offers" />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/reviews"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminReviewsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/wishlist"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminWishlistInsightsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/notifications"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminNotificationsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/analytics"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminAnalyticsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/inventory"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminInventoryPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/reels"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminReelsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/settings"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminSettingsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/terms"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminTermsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/ads"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminAdsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/profile"
-            element={
-              <ProtectedRoute adminOnly>
-                <AdminProfilePage />
-              </ProtectedRoute>
-            }
-          />
+          >
+            <Route index element={<AdminDashboardPage />} />
+            <Route path="products" element={<AdminProductsPage />} />
+            <Route path="categories" element={<AdminCategoriesPage />} />
+            <Route path="homepage-products" element={<AdminHomepageProductsPage />} />
+            <Route path="hero-banners" element={<AdminHeroManagerPage />} />
+            <Route path="orders" element={<AdminOrdersPage />} />
+            <Route path="customers" element={<AdminCustomersPage />} />
+            <Route path="coupons" element={<AdminCouponsPage mode="coupons" />} />
+            <Route path="offers" element={<AdminCouponsPage mode="offers" />} />
+            <Route path="reviews" element={<AdminReviewsPage />} />
+            <Route path="wishlist" element={<AdminWishlistInsightsPage />} />
+            <Route path="notifications" element={<AdminNotificationsPage />} />
+            <Route path="analytics" element={<AdminAnalyticsPage />} />
+            <Route path="inventory" element={<AdminInventoryPage />} />
+            <Route path="reels" element={<AdminReelsPage />} />
+            <Route path="settings" element={<AdminSettingsPage />} />
+            <Route path="terms" element={<AdminTermsPage />} />
+            <Route path="ads" element={<AdminAdsPage />} />
+            <Route path="profile" element={<AdminProfilePage />} />
+          </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </ErrorBoundary>

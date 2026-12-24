@@ -1,5 +1,12 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { NavLink, Link, useNavigate } from 'react-router-dom';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Shirt,
@@ -55,58 +62,71 @@ const SIDEBAR_ITEMS = [
   { label: 'Admin Profile', to: '/admin/profile', icon: UserCheck },
 ];
 
-let savedSidebarScrollTop = 0;
-let savedSidebarCollapsed = false;
+const AdminShellContext = createContext(null);
 
-export default function AdminLayout({ title, subtitle, actions, children }) {
+function useHeaderStoreValue(store) {
+  const [val, setVal] = useState(() => store.current.data);
+  useEffect(() => {
+    const listener = (next) => setVal(next);
+    store.current.listeners.add(listener);
+    return () => {
+      store.current.listeners.delete(listener);
+    };
+  }, [store]);
+  return val;
+}
+
+function AdminHeaderTitle({ store }) {
+  const { title, subtitle } = useHeaderStoreValue(store);
+  return (
+    <div className="min-w-0">
+      <h1 className="font-display text-xl sm:text-2xl font-bold text-[#8B1E3F] truncate">
+        {title}
+      </h1>
+      {subtitle && (
+        <p className="text-xs sm:text-sm text-stone-500 truncate">{subtitle}</p>
+      )}
+    </div>
+  );
+}
+
+function AdminHeaderActions({ store }) {
+  const { actions } = useHeaderStoreValue(store);
+  return <>{actions}</>;
+}
+
+function AdminShellUI({
+  title,
+  subtitle,
+  actions,
+  headerStore,
+  children,
+}) {
   const { user, logout } = useAuth();
   const { unreadCount, unreadBadge } = useNotifications();
   const navigate = useNavigate();
-  const [collapsed, setCollapsed] = useState(() => savedSidebarCollapsed);
+  const location = useLocation();
+  const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const desktopNavRef = useRef(null);
-  const mobileNavRef = useRef(null);
+  const mainScrollRef = useRef(null);
 
-  useLayoutEffect(() => {
-    const el = desktopNavRef.current;
-    if (el && savedSidebarScrollTop > 0) {
-      el.scrollTop = savedSidebarScrollTop;
+  useEffect(() => {
+    if (mainScrollRef.current) {
+      mainScrollRef.current.scrollTop = 0;
     }
-    return () => {
-      if (el) {
-        savedSidebarScrollTop = el.scrollTop;
-      }
-    };
-  }, []);
-
-  useLayoutEffect(() => {
-    if (mobileOpen && mobileNavRef.current && savedSidebarScrollTop > 0) {
-      mobileNavRef.current.scrollTop = savedSidebarScrollTop;
-    }
-  }, [mobileOpen]);
+  }, [location.pathname]);
 
   const handleToggleCollapse = () => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      savedSidebarCollapsed = next;
-      return next;
-    });
+    setCollapsed((prev) => !prev);
   };
 
   const handleLogout = () => {
-    savedSidebarScrollTop = 0;
     logout();
     navigate('/login');
   };
 
   const renderNavItems = (isMobile = false) => (
-    <div
-      ref={isMobile ? mobileNavRef : desktopNavRef}
-      onScroll={(e) => {
-        savedSidebarScrollTop = e.currentTarget.scrollTop;
-      }}
-      className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden admin-sidebar-scroll py-3 px-2.5 space-y-1"
-    >
+    <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden admin-sidebar-scroll py-3 px-2.5 space-y-1">
       {SIDEBAR_ITEMS.map((item) => {
         const Icon = item.icon;
         return (
@@ -290,18 +310,22 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
               >
                 <Menu className="w-5 h-5" />
               </button>
-              <div className="min-w-0">
-                <h1 className="font-display text-xl sm:text-2xl font-bold text-[#8B1E3F] truncate">
-                  {title}
-                </h1>
-                {subtitle && (
-                  <p className="text-xs sm:text-sm text-stone-500 truncate">{subtitle}</p>
-                )}
-              </div>
+              {headerStore ? (
+                <AdminHeaderTitle store={headerStore} />
+              ) : (
+                <div className="min-w-0">
+                  <h1 className="font-display text-xl sm:text-2xl font-bold text-[#8B1E3F] truncate">
+                    {title}
+                  </h1>
+                  {subtitle && (
+                    <p className="text-xs sm:text-sm text-stone-500 truncate">{subtitle}</p>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="flex items-center gap-2.5">
-              {actions}
+              {headerStore ? <AdminHeaderActions store={headerStore} /> : actions}
               <Link
                 to="/admin/notifications"
                 className="relative p-2 rounded-full border border-stone-200 text-stone-600 hover:text-[#8B1E3F] hover:border-[#D97706] transition-colors"
@@ -330,10 +354,52 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
           </div>
         </header>
 
-        <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden admin-main-scroll p-4 sm:p-6 lg:p-8">
+        <main
+          ref={mainScrollRef}
+          className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden admin-main-scroll p-4 sm:p-6 lg:p-8"
+        >
           <div className="max-w-[1600px] w-full mx-auto">{children}</div>
         </main>
       </div>
     </div>
+  );
+}
+
+export function AdminPersistentShell() {
+  const headerStore = useRef({
+    data: { title: '', subtitle: '', actions: null },
+    listeners: new Set(),
+  });
+
+  const setHeader = useRef((next) => {
+    headerStore.current.data = next;
+    headerStore.current.listeners.forEach((fn) => fn(next));
+  }).current;
+
+  return (
+    <AdminShellContext.Provider value={setHeader}>
+      <AdminShellUI headerStore={headerStore}>
+        <Outlet />
+      </AdminShellUI>
+    </AdminShellContext.Provider>
+  );
+}
+
+export default function AdminLayout({ title, subtitle, actions, children }) {
+  const setHeader = useContext(AdminShellContext);
+
+  useLayoutEffect(() => {
+    if (!setHeader) return;
+    setHeader({ title, subtitle, actions });
+  });
+
+  if (setHeader) {
+    return <>{children}</>;
+  }
+
+  return (
+    <AdminShellUI title={title} subtitle={subtitle} actions={actions}>
+      {children}
+    </AdminShellUI>
   );
 }
