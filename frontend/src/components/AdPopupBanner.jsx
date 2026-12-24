@@ -123,20 +123,19 @@ export default function AdPopupBanner() {
 
         {(popupAd.desktopImage || popupAd.mobileImage) && (
           <div className="w-full bg-[#FAF8F5] border-b border-[#FCE4EC] flex items-center justify-center p-2.5 sm:p-3 shrink-0">
-            <img
-              src={resolveImageUrl(popupAd.desktopImage || popupAd.mobileImage)}
-              alt={popupAd.title}
-              className={`${
-                popupAd.mobileImage && popupAd.desktopImage ? 'hidden sm:block' : 'block'
-              } max-w-full max-h-[48vh] w-auto h-auto object-contain object-center mx-auto rounded-xl`}
-            />
-            {popupAd.mobileImage && popupAd.desktopImage && (
+            <picture className="w-full flex items-center justify-center">
+              {popupAd.desktopImage && (
+                <source
+                  media="(min-width: 1024px)"
+                  srcSet={resolveImageUrl(popupAd.desktopImage)}
+                />
+              )}
               <img
-                src={resolveImageUrl(popupAd.mobileImage)}
+                src={resolveImageUrl(popupAd.mobileImage || popupAd.desktopImage)}
                 alt={popupAd.title}
-                className="sm:hidden max-w-full max-h-[42vh] w-auto h-auto object-contain object-center mx-auto rounded-xl"
+                className="max-w-full max-h-[42vh] lg:max-h-[48vh] w-auto h-auto object-contain object-center mx-auto rounded-xl"
               />
-            )}
+            </picture>
           </div>
         )}
 

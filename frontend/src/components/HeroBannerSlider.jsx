@@ -224,13 +224,22 @@ export default function HeroBannerSlider({
                   }`}
                 >
                   <div className="col-span-7 relative h-full rounded-2xl overflow-hidden border-2 border-amber-300/50 shadow-2xl bg-[#4A0E20]">
-                    <img
-                      src={portraitImg}
-                      alt={slide.highlightedText || slide.title}
-                      loading={idx === 0 ? 'eager' : 'lazy'}
-                      fetchPriority={idx === 0 ? 'high' : 'auto'}
-                      className={`w-full h-full object-cover ${imgPosCls}`}
-                    />
+                    <picture className="w-full h-full block">
+                      {!forceMobile && deskImg && (
+                        <source media="(min-width: 1024px)" srcSet={deskImg} />
+                      )}
+                      <img
+                        src={
+                          forceMobile
+                            ? mobImg || resolveImageUrl(fallbackImage)
+                            : mobImg || deskImg || resolveImageUrl(fallbackImage)
+                        }
+                        alt={slide.highlightedText || slide.title}
+                        loading={idx === 0 ? 'eager' : 'lazy'}
+                        fetchPriority={idx === 0 ? 'high' : 'auto'}
+                        className={`w-full h-full object-contain ${imgPosCls}`}
+                      />
+                    </picture>
                     {(slide.productImageBadge || slide.productImageCaption) && (
                       <div className="absolute inset-x-0 bottom-0 p-2.5 sm:p-3 bg-gradient-to-t from-black/85 to-transparent">
                         {slide.productImageBadge && (

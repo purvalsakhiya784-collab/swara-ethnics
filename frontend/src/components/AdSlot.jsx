@@ -86,26 +86,21 @@ export default function AdSlot({ targetPage = 'Homepage', position = 'Top' }) {
           className="group relative rounded-3xl overflow-hidden border border-[#EFA4BC] bg-gradient-to-r from-[#8B1E3F] via-[#7A1836] to-[#5E1128] text-white shadow-md hover:shadow-xl transition-all cursor-pointer"
         >
           {(ad.desktopImage || ad.mobileImage) && (
-            <div className="relative h-44 sm:h-52 w-full overflow-hidden">
-              {ad.desktopImage && (
+            <div className="relative w-full bg-[#FAF8F5] flex items-center justify-center overflow-hidden border-b border-[#FCE4EC]">
+              <picture className="w-full flex items-center justify-center">
+                {ad.desktopImage && (
+                  <source
+                    media="(min-width: 1024px)"
+                    srcSet={resolveImageUrl(ad.desktopImage)}
+                  />
+                )}
                 <img
-                  src={resolveImageUrl(ad.desktopImage)}
+                  src={resolveImageUrl(ad.mobileImage || ad.desktopImage)}
                   alt={ad.title}
                   loading="lazy"
-                  className={`${
-                    ad.mobileImage ? 'hidden sm:block' : 'block'
-                  } w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500`}
+                  className="w-full h-auto max-h-[420px] object-contain object-center mx-auto group-hover:scale-[1.01] transition-transform duration-500"
                 />
-              )}
-              {ad.mobileImage && (
-                <img
-                  src={resolveImageUrl(ad.mobileImage)}
-                  alt={ad.title}
-                  loading="lazy"
-                  className="sm:hidden w-full h-full object-cover"
-                />
-              )}
-              <div className="absolute inset-0 bg-gradient-to-r from-[#5E1128]/90 via-[#8B1E3F]/65 to-transparent" />
+              </picture>
             </div>
           )}
 

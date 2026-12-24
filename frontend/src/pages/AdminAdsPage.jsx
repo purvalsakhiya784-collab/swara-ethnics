@@ -939,11 +939,32 @@ export default function AdminAdsPage() {
               </button>
             </div>
             {(previewAd.desktopImage || previewAd.mobileImage) && (
-              <img
-                src={resolveImageUrl(previewAd.desktopImage || previewAd.mobileImage)}
-                alt={previewAd.title}
-                className="w-full max-h-64 object-cover rounded-2xl border"
-              />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {previewAd.desktopImage && (
+                  <div className="bg-[#FAF8F5] rounded-2xl border border-[#FCE4EC] p-2.5 flex flex-col items-center">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8B1E3F] mb-1.5">
+                      Desktop Preview
+                    </span>
+                    <img
+                      src={resolveImageUrl(previewAd.desktopImage)}
+                      alt={`${previewAd.title} desktop`}
+                      className="max-w-full max-h-64 w-auto h-auto object-contain object-center mx-auto rounded-xl"
+                    />
+                  </div>
+                )}
+                {previewAd.mobileImage && (
+                  <div className="bg-[#FAF8F5] rounded-2xl border border-[#FCE4EC] p-2.5 flex flex-col items-center">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8B1E3F] mb-1.5">
+                      Mobile / Tablet Preview
+                    </span>
+                    <img
+                      src={resolveImageUrl(previewAd.mobileImage)}
+                      alt={`${previewAd.title} mobile`}
+                      className="max-w-full max-h-64 w-auto h-auto object-contain object-center mx-auto rounded-xl"
+                    />
+                  </div>
+                )}
+              </div>
             )}
             <div className="space-y-1">
               <p className="font-bold text-stone-900">{previewAd.title}</p>
