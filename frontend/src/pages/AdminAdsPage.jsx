@@ -51,6 +51,7 @@ const EMPTY_FORM = {
   status: 'Active',
   ctaText: 'Shop Now',
   destinationUrl: '/shop',
+  displayMode: 'image-with-overlay',
   promotionType: 'No Discount',
   couponId: '',
   productId: '',
@@ -179,6 +180,7 @@ export default function AdminAdsPage() {
       status: ad.status || 'Draft',
       ctaText: ad.ctaText || 'Shop Now',
       destinationUrl: ad.destinationUrl || '/shop',
+      displayMode: ad.displayMode || 'image-with-overlay',
       promotionType: ad.promotionType || 'No Discount',
       couponId: ad.couponId?._id || ad.couponId || '',
       productId: ad.productId?._id || ad.productId || '',
@@ -237,6 +239,7 @@ export default function AdminAdsPage() {
         'status',
         'ctaText',
         'destinationUrl',
+        'displayMode',
         'promotionType',
         'couponId',
         'productId',
@@ -849,6 +852,27 @@ export default function AdminAdsPage() {
                     </select>
                   </div>
                 )}
+              </div>
+
+              <div>
+                <label className="block font-semibold text-stone-700 mb-1">
+                  Banner Display Mode
+                </label>
+                <select
+                  value={form.displayMode}
+                  onChange={(e) => setForm({ ...form, displayMode: e.target.value })}
+                  className="w-full px-3 py-2 border border-stone-300 rounded-xl bg-white"
+                >
+                  <option value="image-with-overlay">
+                    Image + Text Overlay Mode (show title, description &amp; CTA panel)
+                  </option>
+                  <option value="image-only">
+                    Image-only Creative Mode (uploaded artwork has its own text/CTA; clickable banner)
+                  </option>
+                </select>
+                <p className="text-[11px] text-stone-500 mt-1">
+                  Choose Image-only Creative Mode when your uploaded banner already includes title, description, or Shop Now CTA.
+                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

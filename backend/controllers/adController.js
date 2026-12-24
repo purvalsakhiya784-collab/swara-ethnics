@@ -229,6 +229,7 @@ const createAdAdmin = async (req, res, next) => {
       status,
       ctaText,
       destinationUrl,
+      displayMode,
       promotionType,
       couponId,
       productId,
@@ -290,6 +291,9 @@ const createAdAdmin = async (req, res, next) => {
       status: status || 'Draft',
       ctaText: String(ctaText || 'Shop Now').trim(),
       destinationUrl: String(destinationUrl || '/shop').trim(),
+      displayMode: ['image-only', 'image-with-overlay'].includes(displayMode)
+        ? displayMode
+        : 'image-with-overlay',
       promotionType: promotionType || 'No Discount',
       couponId: couponId || null,
       productId: productId || null,
@@ -337,6 +341,7 @@ const updateAdAdmin = async (req, res, next) => {
       'status',
       'ctaText',
       'destinationUrl',
+      'displayMode',
       'promotionType',
       'popupFrequency',
     ];

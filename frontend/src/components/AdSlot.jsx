@@ -74,65 +74,103 @@ export default function AdSlot({ targetPage = 'Homepage', position = 'Top' }) {
     }
   };
 
+  const isHeroTop = targetPage === 'Homepage' && position === 'Top';
+
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-4">
-      {ads.map((ad) => (
-        <div
-          key={ad._id}
-          onClick={() => handleClick(ad)}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => e.key === 'Enter' && handleClick(ad)}
-          className="group relative rounded-3xl overflow-hidden border border-[#EFA4BC] bg-gradient-to-r from-[#8B1E3F] via-[#7A1836] to-[#5E1128] text-white shadow-md hover:shadow-xl transition-all cursor-pointer"
-        >
-          {(ad.desktopImage || ad.mobileImage) && (
-            <div className="relative w-full bg-[#FAF8F5] flex items-center justify-center overflow-hidden border-b border-[#FCE4EC]">
-              <picture className="w-full flex items-center justify-center">
-                {ad.desktopImage && (
-                  <source
-                    media="(min-width: 1024px)"
-                    srcSet={resolveImageUrl(ad.desktopImage)}
-                  />
-                )}
-                <img
-                  src={resolveImageUrl(ad.mobileImage || ad.desktopImage)}
-                  alt={ad.title}
-                  loading="lazy"
-                  className="w-full h-auto max-h-[420px] object-contain object-center mx-auto group-hover:scale-[1.01] transition-transform duration-500"
-                />
-              </picture>
-            </div>
-          )}
+    <section
+      className={
+        isHeroTop
+          ? 'w-full max-w-[1920px] mx-auto px-3 sm:px-6 lg:px-8 py-4 space-y-4'
+          : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-4'
+      }
+    >
+      {ads.map((ad) => {
+        const hasImage = Boolean(ad.desktopImage || ad.mobileImage);
+        const isImageOnly = hasImage && ad.displayMode === 'image-only';
 
+        return (
           <div
-            className={`${
-              ad.desktopImage || ad.mobileImage ? 'absolute inset-0' : ''
-            } p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4`}
+            key={ad._id}
+            onClick={() => handleClick(ad)}
+            role="button"
+            tabIndex={0}
+            aria-label={ad.title || 'Promotional Banner'}
+            onKeyDown={(e) => e.key === 'Enter' && handleClick(ad)}
+            className={`group relative rounded-2xl sm:rounded-3xl overflow-hidden border shadow-md hover:shadow-xl transition-all cursor-pointer ${
+              hasImage
+                ? 'border-[#EFA4BC] bg-[#FAF8F5]'
+                : 'border-[#EFA4BC] bg-gradient-to-r from-[#8B1E3F] via-[#7A1836] to-[#5E1128] text-white'
+            }`}
           >
-            <div className="space-y-1.5 max-w-xl">
-              {ad.couponId?.code && (
-                <span className="inline-flex items-center gap-1 px-3 py-0.5 rounded-full bg-[#FCE4EC] text-[#8B1E3F] text-[11px] font-bold uppercase tracking-wider">
-                  <Tag className="w-3 h-3" />
-                  Use Code: {ad.couponId.code}
-                </span>
-              )}
-              <h3 className="font-display text-xl sm:text-2xl font-bold text-amber-50">
-                {ad.title}
-              </h3>
-              {ad.description && (
-                <p className="text-xs sm:text-sm text-amber-100/90 line-clamp-2">
-                  {ad.description}
-                </p>
-              )}
-            </div>
+            {hasImage && (
+              <div className="relative w-full overflow-hidden">
+                <picture className="block w-full">
+                  {ad.desktopImage && (
+                    <source
+                      media="(min-width: 1024px)"
+                      srcSet={resolveImageUrl(ad.desktopImage)}
+                    />
+                  )}
+                  <img
+                    src={resolveImageUrl(ad.mobileImage || ad.desktopImage)}
+                    alt={ad.title}
+                    loading="lazy"
+                    className="w-full h-auto block group-hover:scale-[1.01] transition-transform duration-500"
+                  />
+                </picture>
+              </div>
+            )}
 
-            <span className="inline-flex items-center gap-1.5 self-start sm:self-center px-5 py-2.5 rounded-full bg-[#D97706] group-hover:bg-amber-500 text-white text-xs sm:text-sm font-semibold shadow-sm shrink-0 transition-colors">
-              {ad.ctaText || 'Shop Now'}
-              <ArrowRight className="w-4 h-4" />
-            </span>
+            {!isImageOnly && (
+              <div
+                className={
+                  hasImage
+                    ? 'w-full bg-[#FFFDF9]/95 border-t border-[#FCE4EC] px-4 py-4 sm:px-7 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-5'
+                    : 'p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4'
+                }
+              >
+                <div className="space-y-1.5 max-w-2xl">
+                  {ad.couponId?.code && (
+                    <span className="inline-flex items-center gap-1 px-3 py-0.5 rounded-full bg-[#FCE4EC] border border-[#EFA4BC]/70 text-[#8B1E3F] text-[11px] font-bold uppercase tracking-wider">
+                      <Tag className="w-3 h-3" />
+                      Use Code: {ad.couponId.code}
+                    </span>
+                  )}
+                  <h3
+                    className={`font-display text-lg sm:text-2xl font-bold ${
+                      hasImage ? 'text-[#8B1E3F]' : 'text-amber-50'
+                    }`}
+                  >
+                    {ad.title}
+                  </h3>
+                  {ad.description && (
+                    <p
+                      className={`text-xs sm:text-sm line-clamp-2 ${
+                        hasImage ? 'text-stone-800' : 'text-amber-100/90'
+                      }`}
+                    >
+                      {ad.description}
+                    </p>
+                  )}
+                </div>
+
+                {(ad.ctaText || !hasImage) && (
+                  <span
+                    className={`inline-flex items-center gap-1.5 self-start sm:self-center px-5 py-2.5 rounded-full text-white text-xs sm:text-sm font-semibold shadow-sm shrink-0 transition-colors ${
+                      hasImage
+                        ? 'bg-[#8B1E3F] group-hover:bg-[#6E1631]'
+                        : 'bg-[#D97706] group-hover:bg-amber-500'
+                    }`}
+                  >
+                    {ad.ctaText || 'Shop Now'}
+                    <ArrowRight className="w-4 h-4" />
+                  </span>
+                )}
+              </div>
+            )}
           </div>
-        </div>
-      ))}
+        );
+      })}
     </section>
   );
 }

@@ -19,6 +19,7 @@ const PROMOTION_TYPES = [
   'Product Discount',
   'Category Discount',
 ];
+const DISPLAY_MODES = ['image-only', 'image-with-overlay'];
 
 const advertisementSchema = new mongoose.Schema(
   {
@@ -38,6 +39,11 @@ const advertisementSchema = new mongoose.Schema(
     status: { type: String, enum: AD_STATUSES, default: 'Draft', index: true },
     ctaText: { type: String, trim: true, default: 'Shop Now' },
     destinationUrl: { type: String, trim: true, default: '/shop' },
+    displayMode: {
+      type: String,
+      enum: DISPLAY_MODES,
+      default: 'image-with-overlay',
+    },
     promotionType: {
       type: String,
       enum: PROMOTION_TYPES,
@@ -70,3 +76,4 @@ module.exports.TARGET_PAGES = TARGET_PAGES;
 module.exports.DISPLAY_POSITIONS = DISPLAY_POSITIONS;
 module.exports.AD_STATUSES = AD_STATUSES;
 module.exports.PROMOTION_TYPES = PROMOTION_TYPES;
+module.exports.DISPLAY_MODES = DISPLAY_MODES;
