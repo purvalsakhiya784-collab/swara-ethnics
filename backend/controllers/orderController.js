@@ -460,9 +460,13 @@ const getOrderInvoice = async (req, res, next) => {
       store: {
         storeName: setting?.storeName || process.env.STORE_NAME || 'Swara Ethnics',
         tagline: setting?.tagline || 'Little Elegance, Big Traditions',
+        businessAddress:
+          setting?.businessAddress ||
+          process.env.STORE_ADDRESS ||
+          'CG Road, Ahmedabad, Gujarat 380009',
         whatsappNumber: setting?.whatsappNumber || process.env.STORE_WHATSAPP_NUMBER || '919925917011',
         supportEmail: setting?.supportEmail || 'support@swaraethnics.in',
-        gstin: (process.env.STORE_GSTIN || '').trim(),
+        gstin: (setting?.gstin || process.env.STORE_GSTIN || '').trim(),
         websiteUrl: (process.env.CLIENT_URL || '').split(',')[0].trim() || 'https://swara-ethnics-frontend.onrender.com',
       },
     });

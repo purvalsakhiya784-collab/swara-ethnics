@@ -8,6 +8,9 @@ import {
   Globe,
   ShieldCheck,
   CreditCard,
+  Store,
+  User,
+  Truck,
 } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
@@ -46,6 +49,7 @@ export default function InvoiceModal({ order: initialOrder, onClose }) {
   const [store, setStore] = useState({
     storeName: 'Swara Ethnics',
     tagline: 'Little Elegance, Big Traditions',
+    businessAddress: 'CG Road, Ahmedabad, Gujarat 380009',
     whatsappNumber: '919925917011',
     supportEmail: 'support@swaraethnics.in',
     gstin: '',
@@ -286,11 +290,40 @@ export default function InvoiceModal({ order: initialOrder, onClose }) {
             </div>
           </div>
 
-          {/* Bill To & Ship To Cards */}
+          {/* FROM (Seller) & TO (Customer) Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div className="rounded-2xl border border-[#EFA4BC]/80 bg-white overflow-hidden">
-              <div className="bg-[#FCE4EC] px-4 py-2 border-b border-[#EFA4BC]/60 font-bold uppercase tracking-wider text-[#8B123D]">
-                Bill To
+              <div className="bg-[#FCE4EC] px-4 py-2 border-b border-[#EFA4BC]/60 font-bold uppercase tracking-wider text-[#8B123D] flex items-center gap-1.5">
+                <Store className="w-3.5 h-3.5" />
+                FROM — Seller Details
+              </div>
+              <div className="p-4 space-y-1 text-stone-700">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="w-6 h-6 rounded-lg bg-[#8B123D] text-[#FCE4EC] flex items-center justify-center shrink-0">
+                    <Sparkles className="w-3.5 h-3.5" />
+                  </span>
+                  <p className="text-sm font-bold text-[#8B123D]">
+                    {store.storeName || 'Swara Ethnics'}
+                  </p>
+                </div>
+                <p className="text-stone-600">{store.businessAddress || '—'}</p>
+                <p>
+                  Phone / WhatsApp: +{String(store.whatsappNumber || '919925917011').replace(/\D/g, '')}
+                </p>
+                <p>Email: {store.supportEmail || '—'}</p>
+                <p>Website: {store.websiteUrl || '—'}</p>
+                {store.gstin && (
+                  <p className="font-semibold text-[#8B123D] pt-0.5">
+                    GSTIN: {store.gstin}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-[#EFA4BC]/80 bg-white overflow-hidden">
+              <div className="bg-[#FCE4EC] px-4 py-2 border-b border-[#EFA4BC]/60 font-bold uppercase tracking-wider text-[#8B123D] flex items-center gap-1.5">
+                <User className="w-3.5 h-3.5" />
+                TO — Customer Details
               </div>
               <div className="p-4 space-y-1 text-stone-700">
                 <p className="text-sm font-bold text-stone-900">{billName}</p>
@@ -302,16 +335,29 @@ export default function InvoiceModal({ order: initialOrder, onClose }) {
                 </p>
               </div>
             </div>
+          </div>
 
-            <div className="rounded-2xl border border-[#EFA4BC]/80 bg-white overflow-hidden">
-              <div className="bg-[#FCE4EC] px-4 py-2 border-b border-[#EFA4BC]/60 font-bold uppercase tracking-wider text-[#8B123D]">
-                Ship To
-              </div>
-              <div className="p-4 space-y-1 text-stone-700">
+          {/* SHIP TO / DELIVERY ADDRESS Card */}
+          <div className="rounded-2xl border border-[#EFA4BC]/80 bg-[#FCE4EC]/25 overflow-hidden text-xs">
+            <div className="bg-[#FCE4EC]/80 px-4 py-2 border-b border-[#EFA4BC]/60 font-bold uppercase tracking-wider text-[#8B123D] flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5">
+                <Truck className="w-3.5 h-3.5" />
+                SHIP TO / DELIVERY ADDRESS
+              </span>
+              {order.billingSameAsShipping && (
+                <span className="text-[10px] font-semibold normal-case text-[#8B123D]/80">
+                  Same as Billing Address
+                </span>
+              )}
+            </div>
+            <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-stone-700">
+              <div>
                 <p className="text-sm font-bold text-stone-900">{shipName}</p>
-                <p>Phone: {shipPhone}</p>
-                <p className="text-stone-600 pt-1">{shipStreet}</p>
-                <p className="text-stone-600">
+                <p>Recipient Phone: {shipPhone}</p>
+              </div>
+              <div className="sm:text-right text-stone-600">
+                <p>{shipStreet}</p>
+                <p>
                   {shipCity}, {shipState} – {shipPincode}
                 </p>
               </div>
