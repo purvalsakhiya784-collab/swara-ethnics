@@ -66,7 +66,7 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
   };
 
   const renderNavItems = (isMobile = false) => (
-    <div className="flex-1 overflow-y-auto py-3 px-2.5 space-y-1">
+    <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden scroll-smooth admin-sidebar-scroll py-3 px-2.5 space-y-1">
       {SIDEBAR_ITEMS.map((item) => {
         const Icon = item.icon;
         return (
@@ -93,10 +93,10 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
   );
 
   return (
-    <div className="min-h-screen flex bg-[#FAF8F5]">
+    <div className="h-[100dvh] w-full overflow-hidden flex bg-[#FAF8F5] admin-print-root">
       {/* Desktop / Tablet Collapsible Sidebar */}
       <aside
-        className={`hidden md:flex flex-col shrink-0 bg-gradient-to-b from-[#5E1128] via-[#7A1836] to-[#4A0E20] text-white border-r border-amber-900/30 transition-all duration-300 no-print ${
+        className={`hidden md:flex flex-col h-full shrink-0 overflow-hidden bg-gradient-to-b from-[#5E1128] via-[#7A1836] to-[#4A0E20] text-white border-r border-amber-900/30 transition-all duration-300 no-print ${
           collapsed ? 'w-20' : 'w-64'
         }`}
       >
@@ -238,8 +238,8 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-amber-200/70 px-4 sm:px-6 lg:px-8 py-3.5 no-print">
+      <div className="flex-1 min-w-0 h-full flex flex-col overflow-hidden">
+        <header className="shrink-0 z-30 bg-white/95 backdrop-blur border-b border-amber-200/70 px-4 sm:px-6 lg:px-8 py-3.5 no-print">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -290,8 +290,8 @@ export default function AdminLayout({ title, subtitle, actions, children }) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full mx-auto">
-          {children}
+        <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden scroll-smooth admin-main-scroll p-4 sm:p-6 lg:p-8">
+          <div className="max-w-[1600px] w-full mx-auto">{children}</div>
         </main>
       </div>
     </div>
