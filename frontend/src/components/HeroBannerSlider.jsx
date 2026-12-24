@@ -312,17 +312,17 @@ export default function HeroBannerSlider({
           </button>
 
           {showIndicators && (
-            <div className="absolute bottom-3.5 sm:bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-2 z-20">
+            <div className="absolute bottom-3.5 sm:bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-2 z-30 px-3 py-1.5 rounded-full bg-[#4A0E20]/75 backdrop-blur-sm border border-amber-200/40 shadow-lg">
               {banners.map((_, idx) => (
                 <button
                   key={idx}
                   type="button"
                   onClick={() => setActiveSlide(idx)}
                   aria-label={`Go to slide ${idx + 1}`}
-                  className={`h-2 rounded-full transition-all ${
+                  className={`h-2.5 rounded-full transition-all ${
                     safeIdx === idx
-                      ? 'w-7 bg-[#D97706] ring-2 ring-amber-200/60'
-                      : 'w-2 bg-amber-200/40 hover:bg-amber-200/70'
+                      ? 'w-7 bg-[#FCD34D] ring-2 ring-white/60'
+                      : 'w-2.5 bg-white/60 hover:bg-white'
                   }`}
                 />
               ))}

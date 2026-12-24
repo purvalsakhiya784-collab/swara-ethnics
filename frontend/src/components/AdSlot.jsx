@@ -233,17 +233,20 @@ export default function AdSlot({
                 <ChevronRight className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
 
-              <div className="flex items-center justify-center gap-2 mt-3">
+              <div className="absolute bottom-3.5 sm:bottom-5 left-1/2 -translate-x-1/2 flex items-center justify-center gap-2 z-30 px-3 py-1.5 rounded-full bg-[#4A0E20]/75 backdrop-blur-sm border border-amber-200/40 shadow-lg">
                 {renderedAds.map((ad, idx) => (
                   <button
                     key={ad._id || idx}
                     type="button"
-                    onClick={() => setActiveSlide(idx)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActiveSlide(idx);
+                    }}
                     aria-label={`Go to advertisement ${idx + 1}`}
-                    className={`h-2 rounded-full transition-all ${
+                    className={`h-2.5 rounded-full transition-all ${
                       safeIdx === idx
-                        ? 'w-7 bg-[#8B1E3F] ring-2 ring-[#EFA4BC]'
-                        : 'w-2 bg-[#8B1E3F]/30 hover:bg-[#8B1E3F]/60'
+                        ? 'w-7 bg-[#FCD34D] ring-2 ring-white/60'
+                        : 'w-2.5 bg-white/60 hover:bg-white'
                     }`}
                   />
                 ))}
