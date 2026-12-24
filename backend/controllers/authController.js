@@ -1,7 +1,35 @@
 const jwt = require('jsonwebtoken');
 const { OAuth2Client } = require('google-auth-library');
 const User = require('../models/User');
+const TermsAcceptance = require('../models/TermsAcceptance');
 const { uploadProductImages, deleteProductImage } = require('../middleware/uploadMiddleware');
+
+const reconcileUserTerms = async (user) => {
+  if (!user || user.termsAccepted || user.termsAcceptance?.accepted) return user;
+  try {
+    const latest = await TermsAcceptance.findOne({
+      actorType: 'customer',
+      userId: user._id,
+    })
+      .sort({ acceptedAt: -1 })
+      .lean();
+    if (latest) {
+      user.termsAccepted = true;
+      user.termsAcceptedAt = latest.acceptedAt || new Date();
+      user.termsVersion = latest.version || '';
+      user.termsAcceptance = {
+        accepted: true,
+        version: latest.version || '',
+        policyId: latest.policyId || null,
+        acceptedAt: user.termsAcceptedAt,
+      };
+      await user.save().catch(() => {});
+    }
+  } catch {
+    // non-blocking
+  }
+  return user;
+};
 
 const googleClient = new OAuth2Client();
 
@@ -32,11 +60,14 @@ const formatUserResponse = (user, includeToken = false) => {
     role: user.role,
     isActive: user.isActive !== false,
     addresses: user.addresses || [],
+    termsAccepted: Boolean(user.termsAccepted || user.termsAcceptance?.accepted),
+    termsAcceptedAt: user.termsAcceptedAt || user.termsAcceptance?.acceptedAt || null,
+    termsVersion: user.termsVersion || user.termsAcceptance?.version || '',
     termsAcceptance: user.termsAcceptance || {
-      accepted: false,
-      version: '',
+      accepted: Boolean(user.termsAccepted),
+      version: user.termsVersion || '',
       policyId: null,
-      acceptedAt: null,
+      acceptedAt: user.termsAcceptedAt || null,
     },
     termsAccessStatus: user.termsAccessStatus || 'default',
     lastLoginAt: user.lastLoginAt || null,
@@ -99,6 +130,7 @@ const loginUser = async (req, res, next) => {
       return next(new Error('Invalid email or password'));
     }
 
+    await reconcileUserTerms(user);
     await recordUserLogin(user, req, 'Password');
     res.json(formatUserResponse(user, true));
   } catch (err) {
@@ -146,6 +178,7 @@ const googleLogin = async (req, res, next) => {
         dirty = true;
       }
       if (dirty) await user.save();
+      await reconcileUserTerms(user);
       await recordUserLogin(user, req, 'Google');
     } else {
       user = await User.create({
@@ -172,6 +205,7 @@ const getProfile = async (req, res, next) => {
       res.status(404);
       return next(new Error('User not found'));
     }
+    await reconcileUserTerms(user);
     res.json(formatUserResponse(user, false));
   } catch (err) {
     next(err);

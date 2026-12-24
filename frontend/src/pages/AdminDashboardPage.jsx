@@ -32,8 +32,10 @@ import {
   Tooltip,
 } from 'recharts';
 import AdminLayout from '../components/AdminLayout';
+import AdminRefreshButton from '../components/AdminRefreshButton';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
+import { useNotifications } from '../context/NotificationContext';
 import { formatINR, formatDateDDMMYYYY, resolveImageUrl } from '../utils/formatters';
 
 const DATE_RANGES = [
@@ -49,8 +51,11 @@ const CHART_COLORS = ['#8B1E3F', '#D97706', '#0F766E', '#BE185D', '#15803D', '#7
 
 export default function AdminDashboardPage() {
   const { showToast } = useToast();
+  const { fetchUnreadCount, latestAdminNotification } = useNotifications();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
   const [range, setRange] = useState('30d');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
@@ -62,18 +67,26 @@ export default function AdminDashboardPage() {
   const [orderPage, setOrderPage] = useState(1);
   const [selectedOrder, setSelectedOrder] = useState(null);
 
-  const loadDashboard = async () => {
-    setLoading(true);
+  const loadDashboard = async ({ isManual = false } = {}) => {
+    if (isManual && refreshing) return;
+    if (isManual) setRefreshing(true);
+    else if (!data) setLoading(true);
     try {
       const params = { range };
       if (range === 'custom' && customStart) params.startDate = customStart;
       if (range === 'custom' && customEnd) params.endDate = customEnd;
-      const res = await api.get('/admin/dashboard', { params });
+      const [res] = await Promise.all([
+        api.get('/admin/dashboard', { params }),
+        fetchUnreadCount(),
+      ]);
       setData(res.data);
+      setLastUpdated(new Date());
+      if (isManual) showToast('Dashboard data refreshed');
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to load dashboard'), 'error');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -83,6 +96,13 @@ export default function AdminDashboardPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [range, customStart, customEnd]);
+
+  useEffect(() => {
+    if (latestAdminNotification) {
+      loadDashboard();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [latestAdminNotification]);
 
   const activeSalesSeries = useMemo(() => {
     if (!data?.charts) return [];
@@ -187,6 +207,13 @@ export default function AdminDashboardPage() {
     <AdminLayout
       title="Swara Ethnics Dashboard"
       subtitle="Girls Kids Ethnic Wear (1–12 Years) • Live Store Analytics & Operations"
+      actions={
+        <AdminRefreshButton
+          onRefresh={() => loadDashboard({ isManual: true })}
+          refreshing={refreshing}
+          lastUpdated={lastUpdated}
+        />
+      }
     >
       {/* Date Range Filter Bar */}
       <div className="bg-white rounded-2xl border border-amber-200/80 p-3.5 mb-6 shadow-xs flex flex-wrap items-center justify-between gap-3">

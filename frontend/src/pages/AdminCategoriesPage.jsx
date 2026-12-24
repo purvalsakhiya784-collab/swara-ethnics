@@ -10,6 +10,7 @@ import {
   ArrowRightLeft,
 } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
+import AdminRefreshButton from '../components/AdminRefreshButton';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
 import { formatDateDDMMYYYY, resolveImageUrl } from '../utils/formatters';
@@ -56,9 +57,18 @@ export default function AdminCategoriesPage() {
   const [imagePreview, setImagePreview] = useState('');
   const [removeImage, setRemoveImage] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
 
-  const loadCategories = async (q = search, st = statusFilter, tp = typeFilter) => {
-    setLoading(true);
+  const loadCategories = async (
+    q = search,
+    st = statusFilter,
+    tp = typeFilter,
+    { isManual = false } = {}
+  ) => {
+    if (isManual && refreshing) return;
+    if (isManual) setRefreshing(true);
+    else if (categories.length === 0) setLoading(true);
     try {
       const params = {};
       if (q.trim()) params.search = q.trim();
@@ -66,10 +76,13 @@ export default function AdminCategoriesPage() {
       if (tp !== 'all') params.type = tp;
       const { data } = await api.get('/admin/categories', { params });
       setCategories(data.categories || []);
+      setLastUpdated(new Date());
+      if (isManual) showToast('Categories refreshed');
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to load categories'), 'error');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -239,14 +252,23 @@ export default function AdminCategoriesPage() {
       title="Categories Manager"
       subtitle="Create, organize, and manage dynamic girls ethnic wear categories"
       actions={
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-xs font-semibold shadow-sm"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          Add Category
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <AdminRefreshButton
+            onRefresh={() =>
+              loadCategories(search, statusFilter, typeFilter, { isManual: true })
+            }
+            refreshing={refreshing}
+            lastUpdated={lastUpdated}
+          />
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-xs font-semibold shadow-sm"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Add Category
+          </button>
+        </div>
       }
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">

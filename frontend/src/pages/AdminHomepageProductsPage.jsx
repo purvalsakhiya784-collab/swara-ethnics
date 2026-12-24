@@ -10,6 +10,7 @@ import {
   Plus,
 } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
+import AdminRefreshButton from '../components/AdminRefreshButton';
 import ProductCard from '../components/ProductCard';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
@@ -27,9 +28,13 @@ export default function AdminHomepageProductsPage() {
   const [activeTab, setActiveTab] = useState('products'); // products | sections
   const [sectionsConfig, setSectionsConfig] = useState(DEFAULT_HOMEPAGE_SECTIONS);
   const [savingSections, setSavingSections] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
 
-  const loadProducts = async () => {
-    setLoading(true);
+  const loadProducts = async ({ isManual = false } = {}) => {
+    if (isManual && refreshing) return;
+    if (isManual) setRefreshing(true);
+    else if (products.length === 0) setLoading(true);
     try {
       const [prodsRes, settingsRes] = await Promise.all([
         api.get('/products?includeInactive=true'),
@@ -50,10 +55,13 @@ export default function AdminHomepageProductsPage() {
           ...settingsRes.data.settings.homepageSections,
         });
       }
+      setLastUpdated(new Date());
+      if (isManual) showToast('Homepage products refreshed');
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to load products'), 'error');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -185,6 +193,13 @@ export default function AdminHomepageProductsPage() {
     <AdminLayout
       title="Homepage Products Manager"
       subtitle="Select active products, manage display order, and customize homepage sections"
+      actions={
+        <AdminRefreshButton
+          onRefresh={() => loadProducts({ isManual: true })}
+          refreshing={refreshing}
+          lastUpdated={lastUpdated}
+        />
+      }
     >
       <div className="flex flex-wrap gap-2 mb-5">
         <button

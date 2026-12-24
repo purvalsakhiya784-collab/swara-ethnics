@@ -16,9 +16,11 @@ import {
   Clock,
 } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
+import AdminRefreshButton from '../components/AdminRefreshButton';
 import UserAvatar from '../components/UserAvatar';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
+import { useNotifications } from '../context/NotificationContext';
 import {
   formatINR,
   formatDateDDMMYYYY,
@@ -36,26 +38,34 @@ const DETAIL_TABS = [
 
 export default function AdminCustomersPage() {
   const { showToast } = useToast();
+  const { lastCustomerSyncAt } = useNotifications();
   const [customers, setCustomers] = useState([]);
   const [publishedVersion, setPublishedVersion] = useState('1.0');
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
   const [search, setSearch] = useState('');
   const [detail, setDetail] = useState(null);
   const [detailTab, setDetailTab] = useState('overview');
   const [detailLoading, setDetailLoading] = useState(false);
 
-  const loadCustomers = async (q = search) => {
-    setLoading(true);
+  const loadCustomers = async (q = search, { isManual = false } = {}) => {
+    if (isManual && refreshing) return;
+    if (isManual) setRefreshing(true);
+    else if (customers.length === 0) setLoading(true);
     try {
       const { data } = await api.get('/admin/customers', {
         params: q.trim() ? { search: q.trim() } : {},
       });
       setCustomers(data.customers || []);
       if (data.publishedVersion) setPublishedVersion(data.publishedVersion);
+      setLastUpdated(new Date());
+      if (isManual) showToast('Customer list refreshed');
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to load customers'), 'error');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -63,6 +73,13 @@ export default function AdminCustomersPage() {
     loadCustomers('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (lastCustomerSyncAt) {
+      loadCustomers(search);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastCustomerSyncAt]);
 
   const openCustomerDetails = async (customerId, initialTab = 'overview') => {
     setDetailTab(initialTab);
@@ -142,6 +159,13 @@ export default function AdminCustomersPage() {
     <AdminLayout
       title="Customer Management"
       subtitle={`Manage customer accounts, orders, and Terms & Conditions acceptance (Latest: v${publishedVersion})`}
+      actions={
+        <AdminRefreshButton
+          onRefresh={() => loadCustomers(search, { isManual: true })}
+          refreshing={refreshing}
+          lastUpdated={lastUpdated}
+        />
+      }
     >
       <form
         onSubmit={(e) => {

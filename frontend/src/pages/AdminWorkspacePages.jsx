@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Trash2, Star, Bell, Video, Save, CheckCheck } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
+import AdminRefreshButton from '../components/AdminRefreshButton';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -101,9 +102,26 @@ export function AdminReviewsPage() {
   const { showToast } = useToast();
   const [reviews, setReviews] = useState([]);
   const [statusFilter, setStatusFilter] = useState('all');
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
+
+  const loadReviews = ({ isManual = false } = {}) => {
+    if (isManual && refreshing) return;
+    if (isManual) setRefreshing(true);
+    api
+      .get('/admin/reviews')
+      .then(({ data }) => {
+        setReviews(data.reviews || []);
+        setLastUpdated(new Date());
+        if (isManual) showToast('Reviews refreshed');
+      })
+      .catch(() => {})
+      .finally(() => setRefreshing(false));
+  };
 
   useEffect(() => {
-    api.get('/admin/reviews').then(({ data }) => setReviews(data.reviews || [])).catch(() => {});
+    loadReviews();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleModerate = async (id, status) => {
@@ -128,7 +146,17 @@ export function AdminReviewsPage() {
   );
 
   return (
-    <AdminLayout title="Customer Reviews" subtitle="Approve, reject, and moderate verified customer reviews">
+    <AdminLayout
+      title="Customer Reviews"
+      subtitle="Approve, reject, and moderate verified customer reviews"
+      actions={
+        <AdminRefreshButton
+          onRefresh={() => loadReviews({ isManual: true })}
+          refreshing={refreshing}
+          lastUpdated={lastUpdated}
+        />
+      }
+    >
       <div className="flex flex-wrap gap-2 mb-5">
         {['all', 'pending', 'approved', 'rejected'].map((tab) => (
           <button
@@ -241,13 +269,42 @@ export function AdminReviewsPage() {
 }
 
 export function AdminWishlistInsightsPage() {
+  const { showToast } = useToast();
   const [entries, setEntries] = useState([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
+
+  const loadWishlist = ({ isManual = false } = {}) => {
+    if (isManual && refreshing) return;
+    if (isManual) setRefreshing(true);
+    api
+      .get('/admin/wishlist')
+      .then(({ data }) => {
+        setEntries(data.entries || []);
+        setLastUpdated(new Date());
+        if (isManual) showToast('Wishlist insights refreshed');
+      })
+      .catch(() => {})
+      .finally(() => setRefreshing(false));
+  };
+
   useEffect(() => {
-    api.get('/admin/wishlist').then(({ data }) => setEntries(data.entries || [])).catch(() => {});
+    loadWishlist();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
-    <AdminLayout title="Customer Wishlist Insights" subtitle="See which girls ethnic outfits customers are saving most">
+    <AdminLayout
+      title="Customer Wishlist Insights"
+      subtitle="See which girls ethnic outfits customers are saving most"
+      actions={
+        <AdminRefreshButton
+          onRefresh={() => loadWishlist({ isManual: true })}
+          refreshing={refreshing}
+          lastUpdated={lastUpdated}
+        />
+      }
+    >
       <div className="bg-white rounded-2xl border overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
@@ -294,8 +351,12 @@ export function AdminNotificationsPage() {
   } = useNotifications();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
 
-  const loadNotifications = () => {
+  const loadNotifications = ({ isManual = false } = {}) => {
+    if (isManual && refreshing) return;
+    if (isManual) setRefreshing(true);
     api
       .get('/admin/notifications')
       .then(({ data }) => {
@@ -303,9 +364,13 @@ export function AdminNotificationsPage() {
         if (typeof data?.unreadCount === 'number') {
           setUnreadCount(data.unreadCount);
         }
+        setLastUpdated(new Date());
       })
       .catch(() => {})
-      .finally(() => setLoading(false));
+      .finally(() => {
+        setLoading(false);
+        setRefreshing(false);
+      });
   };
 
   useEffect(() => {
@@ -332,16 +397,23 @@ export function AdminNotificationsPage() {
       title="Notifications"
       subtitle="Live alerts for new orders, returns, low stock, and reviews"
       actions={
-        unreadCount > 0 && (
-          <button
-            type="button"
-            onClick={handleMarkAllRead}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-xs font-semibold shadow-sm transition-colors"
-          >
-            <CheckCheck className="w-4 h-4" />
-            Mark All Read ({unreadCount})
-          </button>
-        )
+        <div className="flex flex-wrap items-center gap-2">
+          <AdminRefreshButton
+            onRefresh={() => loadNotifications({ isManual: true })}
+            refreshing={refreshing}
+            lastUpdated={lastUpdated}
+          />
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              onClick={handleMarkAllRead}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-xs font-semibold shadow-sm transition-colors"
+            >
+              <CheckCheck className="w-4 h-4" />
+              Mark All Read ({unreadCount})
+            </button>
+          )}
+        </div>
       }
     >
       <div className="space-y-2.5">

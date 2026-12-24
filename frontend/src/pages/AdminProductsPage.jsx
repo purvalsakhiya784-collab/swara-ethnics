@@ -7,6 +7,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
+import AdminRefreshButton from '../components/AdminRefreshButton';
 import ProductFormModal from '../components/ProductFormModal';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
@@ -16,18 +17,25 @@ export default function AdminProductsPage() {
   const { showToast } = useToast();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
 
-  const loadProducts = async () => {
-    setLoading(true);
+  const loadProducts = async ({ isManual = false } = {}) => {
+    if (isManual && refreshing) return;
+    if (isManual) setRefreshing(true);
+    else if (products.length === 0) setLoading(true);
     try {
       const { data } = await api.get('/products?includeInactive=true');
       setProducts(data.products || []);
+      setLastUpdated(new Date());
+      if (isManual) showToast('Products refreshed');
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to fetch products'), 'error');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -75,6 +83,13 @@ export default function AdminProductsPage() {
     <AdminLayout
       title="Product & Inventory Manager"
       subtitle="Upload product photos, manage SKUs, and control size-wise stock"
+      actions={
+        <AdminRefreshButton
+          onRefresh={() => loadProducts({ isManual: true })}
+          refreshing={refreshing}
+          lastUpdated={lastUpdated}
+        />
+      }
     >
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div className="text-xs text-stone-600">

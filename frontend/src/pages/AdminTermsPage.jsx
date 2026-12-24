@@ -16,6 +16,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
+import AdminRefreshButton from '../components/AdminRefreshButton';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
 import { formatDateDDMMYYYY } from '../utils/formatters';
@@ -39,6 +40,20 @@ export default function AdminTermsPage() {
   });
   const [acceptanceFilter, setAcceptanceFilter] = useState('all'); // all | accepted | pending | blocked | guests
   const [loadingAcceptances, setLoadingAcceptances] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
+
+  const handleManualRefresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await Promise.all([loadPolicies(selectedId), loadAcceptances()]);
+      setLastUpdated(new Date());
+      showToast('Terms & acceptances refreshed');
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const selectPolicy = (policy) => {
     if (!policy) return;
@@ -229,7 +244,12 @@ export default function AdminTermsPage() {
       title="Terms & Conditions Manager"
       subtitle="Manage legal sections, policy versions, and live storefront publication"
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <AdminRefreshButton
+            onRefresh={handleManualRefresh}
+            refreshing={refreshing}
+            lastUpdated={lastUpdated}
+          />
           <Link
             to="/terms-and-conditions"
             target="_blank"

@@ -36,6 +36,7 @@ export function NotificationProvider({ children }) {
   const [socketConnected, setSocketConnected] = useState(false);
   const [latestOrderUpdate, setLatestOrderUpdate] = useState(null);
   const [latestAdminNotification, setLatestAdminNotification] = useState(null);
+  const [lastCustomerSyncAt, setLastCustomerSyncAt] = useState(0);
   const [reconnectTick, setReconnectTick] = useState(0);
 
   const socketRef = useRef(null);
@@ -138,6 +139,11 @@ export function NotificationProvider({ children }) {
       }
     });
 
+    socket.on('admin:customerUpdated', () => {
+      if (!isAdmin) return;
+      setLastCustomerSyncAt(Date.now());
+    });
+
     socket.on('order:statusUpdated', (payload) => {
       const updatedOrder = payload?.order;
       if (!updatedOrder?._id) return;
@@ -185,6 +191,7 @@ export function NotificationProvider({ children }) {
         reconnectTick,
         latestOrderUpdate,
         latestAdminNotification,
+        lastCustomerSyncAt,
         fetchUnreadCount,
         markNotificationRead,
         markAllNotificationsRead,

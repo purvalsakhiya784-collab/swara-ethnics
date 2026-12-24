@@ -12,6 +12,7 @@ import {
 } from 'recharts';
 import { Download } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
+import AdminRefreshButton from '../components/AdminRefreshButton';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
 import { formatINR } from '../utils/formatters';
@@ -20,15 +21,29 @@ export default function AdminAnalyticsPage() {
   const { showToast } = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
   const [range, setRange] = useState('30d');
 
+  const loadAnalytics = async ({ isManual = false } = {}) => {
+    if (isManual && refreshing) return;
+    if (isManual) setRefreshing(true);
+    else if (!data) setLoading(true);
+    try {
+      const res = await api.get('/admin/dashboard', { params: { range } });
+      setData(res.data);
+      setLastUpdated(new Date());
+      if (isManual) showToast('Analytics refreshed');
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to load analytics'), 'error');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
   useEffect(() => {
-    setLoading(true);
-    api
-      .get('/admin/dashboard', { params: { range } })
-      .then((res) => setData(res.data))
-      .catch((err) => showToast(getErrorMessage(err, 'Failed to load analytics'), 'error'))
-      .finally(() => setLoading(false));
+    loadAnalytics();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [range]);
 
@@ -49,15 +64,22 @@ export default function AdminAnalyticsPage() {
       title="Analytics & Reports"
       subtitle="Monthly, yearly, and category-wise sales performance"
       actions={
-        <button
-          type="button"
-          onClick={exportCsv}
-          disabled={!data}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#8B1E3F] text-white text-xs font-semibold disabled:opacity-40"
-        >
-          <Download className="w-3.5 h-3.5" />
-          Export CSV
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <AdminRefreshButton
+            onRefresh={() => loadAnalytics({ isManual: true })}
+            refreshing={refreshing}
+            lastUpdated={lastUpdated}
+          />
+          <button
+            type="button"
+            onClick={exportCsv}
+            disabled={!data}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#8B1E3F] text-white text-xs font-semibold disabled:opacity-40"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
+        </div>
       }
     >
       <div className="flex flex-wrap gap-2 mb-5">

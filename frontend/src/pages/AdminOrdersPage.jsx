@@ -11,8 +11,10 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
+import AdminRefreshButton from '../components/AdminRefreshButton';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
+import { useNotifications } from '../context/NotificationContext';
 import {
   AGE_GROUPS,
   formatINR,
@@ -63,8 +65,11 @@ const PAYMENT_STATUSES = [
 
 export default function AdminOrdersPage() {
   const { showToast } = useToast();
+  const { latestAdminNotification } = useNotifications();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
   const [statusFilter, setStatusFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [invoiceOrder, setInvoiceOrder] = useState(null);
@@ -96,18 +101,23 @@ export default function AdminOrdersPage() {
     paymentStatus: 'Pending',
   });
 
-  const loadOrders = async (status = statusFilter, q = search) => {
-    setLoading(true);
+  const loadOrders = async (status = statusFilter, q = search, { isManual = false } = {}) => {
+    if (isManual && refreshing) return;
+    if (isManual) setRefreshing(true);
+    else if (orders.length === 0) setLoading(true);
     try {
       const params = {};
       if (status && status !== 'All') params.status = status;
       if (q.trim()) params.search = q.trim();
       const { data } = await api.get('/orders/admin/all', { params });
       setOrders(data.orders || []);
+      setLastUpdated(new Date());
+      if (isManual) showToast('Orders & payment proofs refreshed');
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to load orders'), 'error');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -115,6 +125,13 @@ export default function AdminOrdersPage() {
     loadOrders(statusFilter, search);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter]);
+
+  useEffect(() => {
+    if (latestAdminNotification) {
+      loadOrders(statusFilter, search);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [latestAdminNotification]);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -234,6 +251,13 @@ export default function AdminOrdersPage() {
     <AdminLayout
       title="Order Manager & Invoices"
       subtitle="Track customer orders, update fulfillment stages, and print GST-ready bills"
+      actions={
+        <AdminRefreshButton
+          onRefresh={() => loadOrders(statusFilter, search, { isManual: true })}
+          refreshing={refreshing}
+          lastUpdated={lastUpdated}
+        />
+      }
     >
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5 no-print">
         <div className="flex flex-wrap gap-1.5">

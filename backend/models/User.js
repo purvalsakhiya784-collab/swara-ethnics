@@ -75,6 +75,9 @@ const userSchema = new mongoose.Schema(
     },
     addresses: [addressSchema],
     cart: [cartItemSchema],
+    termsAccepted: { type: Boolean, default: false },
+    termsAcceptedAt: { type: Date, default: null },
+    termsVersion: { type: String, trim: true, default: '' },
     termsAcceptance: {
       accepted: { type: Boolean, default: false },
       version: { type: String, default: '' },

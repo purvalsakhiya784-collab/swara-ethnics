@@ -2,6 +2,7 @@ const TermsPolicy = require('../models/TermsPolicy');
 const TermsAcceptance = require('../models/TermsAcceptance');
 const User = require('../models/User');
 const { DEFAULT_TERMS_SECTIONS } = require('../utils/defaultTerms');
+const { emitToAdmins } = require('../socket');
 
 const slugifySection = (title, index) => {
   const base = String(title || '')
@@ -228,7 +229,14 @@ const acceptPublishedTerms = async (req, res, next) => {
       };
       const user = await User.findByIdAndUpdate(
         req.user._id,
-        { $set: { termsAcceptance: acceptance } },
+        {
+          $set: {
+            termsAccepted: true,
+            termsAcceptedAt: now,
+            termsVersion: policy.version,
+            termsAcceptance: acceptance,
+          },
+        },
         { new: true }
       );
       if (!user) {
@@ -236,17 +244,32 @@ const acceptPublishedTerms = async (req, res, next) => {
         return next(new Error('User not found'));
       }
 
-      await TermsAcceptance.create({
-        actorType: 'customer',
-        userId: user._id,
-        policyId: policy._id,
-        version: policy.version,
-        acceptedAt: now,
-        ip,
-        userAgent,
-      }).catch(() => {});
+      await TermsAcceptance.findOneAndUpdate(
+        { actorType: 'customer', userId: user._id, version: policy.version },
+        {
+          $setOnInsert: {
+            actorType: 'customer',
+            userId: user._id,
+            policyId: policy._id,
+            version: policy.version,
+            acceptedAt: now,
+            ip,
+            userAgent,
+          },
+        },
+        { upsert: true, new: true }
+      ).catch(() => {});
+
+      emitToAdmins('admin:customerUpdated', {
+        userId: String(user._id),
+        termsVersion: policy.version,
+        termsAcceptedAt: now,
+      });
 
       return res.json({
+        termsAccepted: true,
+        termsAcceptedAt: now,
+        termsVersion: policy.version,
         termsAcceptance: user.termsAcceptance,
         message: `Terms & Conditions v${policy.version} accepted`,
       });
@@ -258,23 +281,21 @@ const acceptPublishedTerms = async (req, res, next) => {
       return next(new Error('Valid guest identifier is required to record acceptance'));
     }
 
-    const existing = await TermsAcceptance.findOne({
-      actorType: 'guest',
-      guestId,
-      version: policy.version,
-    }).lean();
-
-    const record =
-      existing ||
-      (await TermsAcceptance.create({
-        actorType: 'guest',
-        guestId,
-        policyId: policy._id,
-        version: policy.version,
-        acceptedAt: now,
-        ip,
-        userAgent,
-      }));
+    const record = await TermsAcceptance.findOneAndUpdate(
+      { actorType: 'guest', guestId, version: policy.version },
+      {
+        $setOnInsert: {
+          actorType: 'guest',
+          guestId,
+          policyId: policy._id,
+          version: policy.version,
+          acceptedAt: now,
+          ip,
+          userAgent,
+        },
+      },
+      { upsert: true, new: true }
+    );
 
     return res.json({
       guestAcceptance: {
@@ -324,22 +345,41 @@ const syncGuestAcceptance = async (req, res, next) => {
     };
     const user = await User.findByIdAndUpdate(
       req.user._id,
-      { $set: { termsAcceptance: acceptance } },
+      {
+        $set: {
+          termsAccepted: true,
+          termsAcceptedAt: acceptance.acceptedAt,
+          termsVersion: policy.version,
+          termsAcceptance: acceptance,
+        },
+      },
       { new: true }
     );
 
-    await TermsAcceptance.create({
-      actorType: 'customer',
-      userId: req.user._id,
-      guestId,
-      policyId: policy._id,
-      version: policy.version,
-      acceptedAt: acceptance.acceptedAt,
-      ip: String(req.ip || '').slice(0, 64),
-      userAgent: String(req.headers['user-agent'] || '').slice(0, 180),
-    }).catch(() => {});
+    await TermsAcceptance.findOneAndUpdate(
+      { actorType: 'customer', userId: req.user._id, version: policy.version },
+      {
+        $setOnInsert: {
+          actorType: 'customer',
+          userId: req.user._id,
+          guestId,
+          policyId: policy._id,
+          version: policy.version,
+          acceptedAt: acceptance.acceptedAt,
+          ip: String(req.ip || '').slice(0, 64),
+          userAgent: String(req.headers['user-agent'] || '').slice(0, 180),
+        },
+      },
+      { upsert: true }
+    ).catch(() => {});
 
-    return res.json({ synced: true, termsAcceptance: user.termsAcceptance });
+    return res.json({
+      synced: true,
+      termsAccepted: true,
+      termsAcceptedAt: acceptance.acceptedAt,
+      termsVersion: policy.version,
+      termsAcceptance: user.termsAcceptance,
+    });
   } catch (err) {
     next(err);
   }

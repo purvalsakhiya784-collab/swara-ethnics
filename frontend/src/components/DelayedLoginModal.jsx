@@ -16,6 +16,7 @@ export default function DelayedLoginModal() {
   const { showToast } = useToast();
   const {
     publishedPolicy,
+    policyLoaded,
     hasAcceptedLatest,
     termsModalOpen,
     openTermsModal,
@@ -29,6 +30,19 @@ export default function DelayedLoginModal() {
   const [showPassword, setShowPassword] = useState(false);
 
   const termsTimerRef = useRef(null);
+  const hasAcceptedRef = useRef(hasAcceptedLatest);
+  const policyLoadedRef = useRef(policyLoaded);
+
+  useEffect(() => {
+    hasAcceptedRef.current = hasAcceptedLatest;
+    if (hasAcceptedLatest && termsModalOpen) {
+      closeTermsModal();
+    }
+  }, [hasAcceptedLatest, termsModalOpen, closeTermsModal]);
+
+  useEffect(() => {
+    policyLoadedRef.current = policyLoaded;
+  }, [policyLoaded]);
 
   const isExcludedRoute =
     location.pathname === '/login' ||
@@ -56,7 +70,7 @@ export default function DelayedLoginModal() {
 
     termsTimerRef.current = setTimeout(() => {
       termsTimerRef.current = null;
-      if (isExcludedRoute || hasAcceptedLatest) return;
+      if (isExcludedRoute || hasAcceptedRef.current || !policyLoadedRef.current) return;
       try {
         if (sessionStorage.getItem(TERMS_SESSION_KEY) === 'true') return;
         sessionStorage.setItem(TERMS_SESSION_KEY, 'true');
@@ -77,8 +91,10 @@ export default function DelayedLoginModal() {
 
     if (isAuthenticated) {
       setIsOpen(false);
-      if (!hasAcceptedLatest) {
+      if (policyLoaded && !hasAcceptedLatest) {
         scheduleTermsPopup(5000);
+      } else if (hasAcceptedLatest) {
+        clearTermsTimer();
       }
       return () => clearTermsTimer();
     }
@@ -107,7 +123,7 @@ export default function DelayedLoginModal() {
       clearTimeout(loginTimer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated, isExcludedRoute, hasAcceptedLatest]);
+  }, [isAuthenticated, isExcludedRoute, hasAcceptedLatest, policyLoaded]);
 
   useEffect(() => {
     return () => clearTermsTimer();

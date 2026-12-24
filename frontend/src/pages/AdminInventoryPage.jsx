@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Boxes, Plus, Minus, History } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
+import AdminRefreshButton from '../components/AdminRefreshButton';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
 import { formatDateDDMMYYYY, resolveImageUrl } from '../utils/formatters';
@@ -10,21 +11,28 @@ export default function AdminInventoryPage() {
   const [products, setProducts] = useState([]);
   const [logs, setLogs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
   const [filter, setFilter] = useState('all'); // all | low | out
   const [adjusting, setAdjusting] = useState(null); // { product, variant }
   const [delta, setDelta] = useState(5);
   const [reason, setReason] = useState('Restock');
 
-  const loadInventory = async () => {
-    setLoading(true);
+  const loadInventory = async ({ isManual = false } = {}) => {
+    if (isManual && refreshing) return;
+    if (isManual) setRefreshing(true);
+    else if (products.length === 0) setLoading(true);
     try {
       const { data } = await api.get('/admin/inventory');
       setProducts(data.products || []);
       setLogs(data.logs || []);
+      setLastUpdated(new Date());
+      if (isManual) showToast('Inventory refreshed');
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to load inventory'), 'error');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -67,6 +75,13 @@ export default function AdminInventoryPage() {
     <AdminLayout
       title="Inventory Management"
       subtitle="Size-wise stock overview, low-stock alerts, and movement history"
+      actions={
+        <AdminRefreshButton
+          onRefresh={() => loadInventory({ isManual: true })}
+          refreshing={refreshing}
+          lastUpdated={lastUpdated}
+        />
+      }
     >
       <div className="flex flex-wrap items-center gap-2 mb-5">
         {[

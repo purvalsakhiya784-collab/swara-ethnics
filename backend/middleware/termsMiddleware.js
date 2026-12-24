@@ -21,10 +21,12 @@ const requireTermsAcceptance = async (req, res, next) => {
         return next();
       }
 
-      const acceptedVersion = req.user.termsAcceptance?.version || '';
-      const isAccepted =
-        Boolean(req.user.termsAcceptance?.accepted) &&
-        acceptedVersion === policy.version;
+      const acceptedFlag = Boolean(
+        req.user.termsAccepted || req.user.termsAcceptance?.accepted
+      );
+      const acceptedVersion =
+        req.user.termsVersion || req.user.termsAcceptance?.version || '';
+      const isAccepted = acceptedFlag && acceptedVersion === policy.version;
 
       if (!isAccepted) {
         return res.status(403).json({

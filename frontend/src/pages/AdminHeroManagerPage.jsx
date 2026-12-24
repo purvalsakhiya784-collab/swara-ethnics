@@ -15,6 +15,7 @@ import {
   Image as ImageIcon,
 } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
+import AdminRefreshButton from '../components/AdminRefreshButton';
 import HeroBannerSlider from '../components/HeroBannerSlider';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
@@ -72,16 +73,23 @@ export default function AdminHeroManagerPage() {
   const [previewDevice, setPreviewDevice] = useState('desktop');
   const [uploadProgress, setUploadProgress] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
 
-  const loadBanners = async () => {
-    setLoading(true);
+  const loadBanners = async ({ isManual = false } = {}) => {
+    if (isManual && refreshing) return;
+    if (isManual) setRefreshing(true);
+    else if (banners.length === 0) setLoading(true);
     try {
       const { data } = await api.get('/hero-banners/admin');
       setBanners(data.banners || []);
+      setLastUpdated(new Date());
+      if (isManual) showToast('Hero banners refreshed');
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to load hero banners'), 'error');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -285,16 +293,23 @@ export default function AdminHeroManagerPage() {
       title="Homepage Hero Manager"
       subtitle="Edit hero slides using the exact Swara Ethnics Homepage Hero Banner layout"
       actions={
-        !editorOpen && (
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-xs font-semibold shadow-sm"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Add New Banner
-          </button>
-        )
+        <div className="flex flex-wrap items-center gap-2">
+          <AdminRefreshButton
+            onRefresh={() => loadBanners({ isManual: true })}
+            refreshing={refreshing}
+            lastUpdated={lastUpdated}
+          />
+          {!editorOpen && (
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-xs font-semibold shadow-sm"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add New Banner
+            </button>
+          )}
+        </div>
       }
     >
       {editorOpen ? (

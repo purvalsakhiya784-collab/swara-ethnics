@@ -45,6 +45,7 @@ export function TermsProvider({ children }) {
 
   const [guestId] = useState(getOrCreateGuestId);
   const [publishedPolicy, setPublishedPolicy] = useState(null);
+  const [policyLoaded, setPolicyLoaded] = useState(false);
   const [guestAcceptance, setGuestAcceptance] = useState(readGuestAcceptance);
   const [termsModalOpen, setTermsModalOpen] = useState(false);
   const [accepting, setAccepting] = useState(false);
@@ -58,6 +59,8 @@ export function TermsProvider({ children }) {
       }
     } catch {
       // ignore non-blocking fetch error
+    } finally {
+      setPolicyLoaded(true);
     }
     return null;
   }, []);
@@ -120,10 +123,12 @@ export function TermsProvider({ children }) {
 
     if (isAuthenticated) {
       if (user?.termsAccessStatus === 'allowed') return true;
-      return Boolean(
-        user?.termsAcceptance?.accepted &&
-          user?.termsAcceptance?.version === publishedPolicy.version
+      const acceptedFlag = Boolean(
+        user?.termsAccepted || user?.termsAcceptance?.accepted
       );
+      const acceptedVersion =
+        user?.termsVersion || user?.termsAcceptance?.version || '';
+      return acceptedFlag && acceptedVersion === publishedPolicy.version;
     }
 
     return Boolean(
@@ -136,6 +141,8 @@ export function TermsProvider({ children }) {
     publishedPolicy?.version,
     isAuthenticated,
     user?.termsAccessStatus,
+    user?.termsAccepted,
+    user?.termsVersion,
     user?.termsAcceptance?.accepted,
     user?.termsAcceptance?.version,
     guestAcceptance?.accepted,
@@ -160,8 +167,13 @@ export function TermsProvider({ children }) {
     setAccepting(true);
     try {
       const { data } = await api.post('/terms/accept', { guestId });
-      if (isAuthenticated && data?.termsAcceptance) {
-        syncUserProfile({ termsAcceptance: data.termsAcceptance });
+      if (isAuthenticated && (data?.termsAcceptance || data?.termsAccepted)) {
+        syncUserProfile({
+          termsAccepted: true,
+          termsAcceptedAt: data.termsAcceptedAt || data.termsAcceptance?.acceptedAt,
+          termsVersion: data.termsVersion || data.termsAcceptance?.version,
+          termsAcceptance: data.termsAcceptance,
+        });
       } else {
         const record = data?.guestAcceptance || {
           accepted: true,
@@ -218,6 +230,7 @@ export function TermsProvider({ children }) {
       value={{
         guestId,
         publishedPolicy,
+        policyLoaded,
         hasAcceptedLatest,
         isBlocked,
         termsModalOpen,

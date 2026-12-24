@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Trash2, Ticket, Percent } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
+import AdminRefreshButton from '../components/AdminRefreshButton';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
 import { formatINR, formatDateDDMMYYYY } from '../utils/formatters';
@@ -24,18 +25,25 @@ export default function AdminCouponsPage({ mode = 'coupons' }) {
   const { showToast } = useToast();
   const [coupons, setCoupons] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
   const [form, setForm] = useState({ ...EMPTY_FORM, isOfferBanner: mode === 'offers' });
   const [saving, setSaving] = useState(false);
 
-  const loadCoupons = async () => {
-    setLoading(true);
+  const loadCoupons = async ({ isManual = false } = {}) => {
+    if (isManual && refreshing) return;
+    if (isManual) setRefreshing(true);
+    else if (coupons.length === 0) setLoading(true);
     try {
       const { data } = await api.get('/admin/coupons');
       setCoupons(data.coupons || []);
+      setLastUpdated(new Date());
+      if (isManual) showToast('Coupons & offers refreshed');
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to load coupons'), 'error');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -89,6 +97,13 @@ export default function AdminCouponsPage({ mode = 'coupons' }) {
     <AdminLayout
       title={mode === 'offers' ? 'Offers & Discounts' : 'Coupons Manager'}
       subtitle="Create percentage or fixed discounts with min purchase, expiry, and usage limits"
+      actions={
+        <AdminRefreshButton
+          onRefresh={() => loadCoupons({ isManual: true })}
+          refreshing={refreshing}
+          lastUpdated={lastUpdated}
+        />
+      }
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <form

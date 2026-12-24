@@ -343,11 +343,23 @@ const getCustomersAdmin = async (req, res, next) => {
       filter.$or = [{ name: regex }, { email: regex }, { phone: regex }];
     }
 
-    const [customers, orders, publishedPolicy] = await Promise.all([
+    const [customers, orders, publishedPolicy, customerAcceptances] = await Promise.all([
       User.find(filter).select('-password').sort({ createdAt: -1 }).lean(),
       Order.find().select('user totalAmount orderStatus paymentStatus').lean(),
       ensureDefaultPublishedTerms(),
+      TermsAcceptance.find({ actorType: 'customer' })
+        .sort({ acceptedAt: -1 })
+        .lean(),
     ]);
+
+    const acceptanceMap = new Map();
+    for (const acc of customerAcceptances) {
+      if (!acc.userId) continue;
+      const uid = String(acc.userId);
+      if (!acceptanceMap.has(uid)) {
+        acceptanceMap.set(uid, acc);
+      }
+    }
 
     const statsMap = new Map();
     for (const o of orders) {
@@ -364,14 +376,31 @@ const getCustomersAdmin = async (req, res, next) => {
     const enriched = customers.map((c) => {
       const st = statsMap.get(String(c._id)) || { totalOrders: 0, totalSpent: 0 };
       const isActive = c.isActive !== false;
-      const termsAcceptance = c.termsAcceptance || {
-        accepted: false,
-        version: '',
-        acceptedAt: null,
+      const fallbackAcc = acceptanceMap.get(String(c._id));
+
+      const rawAccepted = Boolean(
+        c.termsAccepted ||
+          c.termsAcceptance?.accepted ||
+          fallbackAcc
+      );
+      const rawVersion =
+        c.termsVersion ||
+        c.termsAcceptance?.version ||
+        fallbackAcc?.version ||
+        '';
+      const rawAcceptedAt =
+        c.termsAcceptedAt ||
+        c.termsAcceptance?.acceptedAt ||
+        fallbackAcc?.acceptedAt ||
+        null;
+
+      const termsAcceptance = {
+        accepted: rawAccepted,
+        version: rawVersion,
+        acceptedAt: rawAcceptedAt,
       };
       const termsAcceptedLatest =
-        Boolean(termsAcceptance.accepted) &&
-        termsAcceptance.version === publishedPolicy.version;
+        rawAccepted && rawVersion === publishedPolicy.version;
       const termsAccessStatus = c.termsAccessStatus || 'default';
       const shoppingAccessAllowed =
         isActive &&
@@ -389,9 +418,12 @@ const getCustomersAdmin = async (req, res, next) => {
         lastLoginAt: c.lastLoginAt || null,
         totalOrders: st.totalOrders,
         totalSpent: st.totalSpent,
+        termsAccepted: rawAccepted,
+        termsAcceptedAt: rawAcceptedAt,
+        termsVersion: rawVersion,
         termsAcceptance,
         termsAcceptedLatest,
-        termsStatusLabel: termsAcceptedLatest ? 'Accepted' : 'Pending',
+        termsStatusLabel: termsAcceptedLatest ? 'Accepted' : 'Not Accepted',
         termsAccessStatus,
         shoppingAccessAllowed,
         publishedVersion: publishedPolicy.version,

@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
+import AdminRefreshButton from '../components/AdminRefreshButton';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
 import { formatINR, resolveImageUrl } from '../utils/formatters';
@@ -37,9 +38,13 @@ export default function AdminReelsPage() {
   const [newThumbFile, setNewThumbFile] = useState(null);
   const [newThumbPreview, setNewThumbPreview] = useState('');
   const [savingThumb, setSavingThumb] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState(null);
 
-  const loadData = async () => {
-    setLoading(true);
+  const loadData = async ({ isManual = false } = {}) => {
+    if (isManual && refreshing) return;
+    if (isManual) setRefreshing(true);
+    else if (reels.length === 0) setLoading(true);
     try {
       const [reelsRes, prodsRes] = await Promise.all([
         api.get('/admin/reels'),
@@ -47,10 +52,13 @@ export default function AdminReelsPage() {
       ]);
       setReels(reelsRes.data?.reels || []);
       setProducts(prodsRes.data?.products || []);
+      setLastUpdated(new Date());
+      if (isManual) showToast('Reels & videos refreshed');
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to load reels'), 'error');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -207,6 +215,13 @@ export default function AdminReelsPage() {
     <AdminLayout
       title="Reels / Videos Manager"
       subtitle="Upload shoppable 9:16 reels, link girls ethnic outfits, and control publishing"
+      actions={
+        <AdminRefreshButton
+          onRefresh={() => loadData({ isManual: true })}
+          refreshing={refreshing}
+          lastUpdated={lastUpdated}
+        />
+      }
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <form
