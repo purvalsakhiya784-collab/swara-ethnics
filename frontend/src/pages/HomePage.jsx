@@ -143,14 +143,59 @@ const HERO_SLIDES = [
   },
 ];
 
+const HERO_BANNERS_CACHE_KEY = 'swara_hero_banners_cache_v1';
+const HERO_ADS_CACHE_KEY = 'swara_hero_ads_cache_v1';
+
+const readCachedSlides = (key) => {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeCachedSlides = (key, list) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(Array.isArray(list) ? list : []));
+  } catch {
+    // ignore storage quota errors
+  }
+};
+
+const getPreferredSlideImage = (slide) => {
+  if (!slide) return '';
+  const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 1024;
+  return isDesktop
+    ? slide.desktopImage || slide.mobileImage || ''
+    : slide.mobileImage || slide.desktopImage || '';
+};
+
+const preloadImage = (url) =>
+  new Promise((resolve) => {
+    if (!url || typeof window === 'undefined') {
+      resolve(true);
+      return;
+    }
+    const img = new window.Image();
+    img.onload = () => resolve(true);
+    img.onerror = () => resolve(false);
+    img.src = url;
+  });
+
 export default function HomePage() {
   const [featured, setFeatured] = useState([]);
   const [reels, setReels] = useState([]);
   const [reelsLoading, setReelsLoading] = useState(true);
   const [dynamicCategories, setDynamicCategories] = useState([]);
-  const [heroBanners, setHeroBanners] = useState([]);
-  const [heroAds, setHeroAds] = useState([]);
-  const [heroAdLoading, setHeroAdLoading] = useState(true);
+  const [heroBanners, setHeroBanners] = useState(() =>
+    readCachedSlides(HERO_BANNERS_CACHE_KEY)
+  );
+  const [heroAds, setHeroAds] = useState(() =>
+    readCachedSlides(HERO_ADS_CACHE_KEY)
+  );
   const [sectionsConfig, setSectionsConfig] = useState(DEFAULT_HOMEPAGE_SECTIONS);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
   const [fabricCareOpen, setFabricCareOpen] = useState(false);
@@ -185,7 +230,6 @@ export default function HomePage() {
   useEffect(() => {
     let active = true;
     setReelsLoading(true);
-    setHeroAdLoading(true);
     Promise.all([
       api.get('/reels', { params: { limit: 8 } }).catch(() => null),
       api.get('/orders/config').catch(() => null),
@@ -193,7 +237,7 @@ export default function HomePage() {
       api.get('/hero-banners').catch(() => null),
       api.get('/ads/active', { params: { targetPage: 'Homepage' } }).catch(() => null),
     ])
-      .then(([reelsRes, cfgRes, catsRes, heroRes, adsRes]) => {
+      .then(async ([reelsRes, cfgRes, catsRes, heroRes, adsRes]) => {
         if (!active) return;
         setReels(Array.isArray(reelsRes?.data?.reels) ? reelsRes.data.reels : []);
         if (cfgRes?.data?.homepageSections) {
@@ -205,26 +249,43 @@ export default function HomePage() {
         if (Array.isArray(catsRes?.data?.categories) && catsRes.data.categories.length > 0) {
           setDynamicCategories(catsRes.data.categories);
         }
+
         if (Array.isArray(heroRes?.data?.banners) && heroRes.data.banners.length > 0) {
-          setHeroBanners(heroRes.data.banners);
+          const freshBanners = heroRes.data.banners;
+          const firstUrl = resolveImageUrl(getPreferredSlideImage(freshBanners[0]));
+          const loaded = await preloadImage(firstUrl);
+          if (active && loaded) {
+            setHeroBanners(freshBanners);
+            writeCachedSlides(HERO_BANNERS_CACHE_KEY, freshBanners);
+          }
         }
-        const adsList = Array.isArray(adsRes?.data?.ads) ? adsRes.data.ads : [];
-        const heroCandidates = adsList
-          .filter((a) => a.adType === 'Homepage Hero Banner' || a.position === 'Top')
-          .sort((a, b) => {
-            const pDiff = (Number(b.priority) || 0) - (Number(a.priority) || 0);
-            if (pDiff !== 0) return pDiff;
-            const aHero = a.adType === 'Homepage Hero Banner' ? 1 : 0;
-            const bHero = b.adType === 'Homepage Hero Banner' ? 1 : 0;
-            return bHero - aHero;
-          });
-        setHeroAds(heroCandidates);
+
+        if (adsRes && Array.isArray(adsRes?.data?.ads)) {
+          const heroCandidates = adsRes.data.ads
+            .filter((a) => a.adType === 'Homepage Hero Banner' || a.position === 'Top')
+            .sort((a, b) => {
+              const pDiff = (Number(b.priority) || 0) - (Number(a.priority) || 0);
+              if (pDiff !== 0) return pDiff;
+              const aHero = a.adType === 'Homepage Hero Banner' ? 1 : 0;
+              const bHero = b.adType === 'Homepage Hero Banner' ? 1 : 0;
+              return bHero - aHero;
+            });
+
+          if (heroCandidates.length > 0) {
+            const firstAdUrl = resolveImageUrl(getPreferredSlideImage(heroCandidates[0]));
+            const adLoaded = await preloadImage(firstAdUrl);
+            if (active && adLoaded) {
+              setHeroAds(heroCandidates);
+              writeCachedSlides(HERO_ADS_CACHE_KEY, heroCandidates);
+            }
+          } else {
+            setHeroAds([]);
+            writeCachedSlides(HERO_ADS_CACHE_KEY, []);
+          }
+        }
       })
       .finally(() => {
-        if (active) {
-          setReelsLoading(false);
-          setHeroAdLoading(false);
-        }
+        if (active) setReelsLoading(false);
       });
     return () => {
       active = false;
@@ -255,12 +316,7 @@ export default function HomePage() {
 
   return (
     <div>
-      {heroAdLoading ? (
-        <section
-          aria-label="Loading homepage hero"
-          className="w-full h-[660px] sm:h-[680px] lg:h-[540px] bg-gradient-to-br from-[#5E1128] via-[#8B1E3F] to-[#4A0E20] animate-pulse"
-        />
-      ) : heroAds.length > 0 ? (
+      {heroAds.length > 0 ? (
         <AdSlot
           targetPage="Homepage"
           position="Top"
@@ -270,7 +326,6 @@ export default function HomePage() {
         <HeroBannerSlider
           banners={heroBanners.length > 0 ? heroBanners : fallbackBanners}
           fallbackImage={featured?.[0]?.images?.[0]?.url || '/uploads/samples/coord-magenta-1.jpg'}
-          showIndicators={false}
         />
       )}
 

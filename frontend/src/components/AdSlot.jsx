@@ -144,7 +144,8 @@ export default function AdSlot({
               <img
                 src={resolveImageUrl(ad.mobileImage || ad.desktopImage)}
                 alt={ad.title}
-                loading="lazy"
+                loading={isHeroTop && safeIdx === 0 ? 'eager' : 'lazy'}
+                fetchpriority={isHeroTop && safeIdx === 0 ? 'high' : 'auto'}
                 className="w-full h-auto block group-hover:scale-[1.01] transition-transform duration-500"
               />
             </picture>
