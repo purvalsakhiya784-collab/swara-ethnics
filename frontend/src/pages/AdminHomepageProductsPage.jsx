@@ -8,6 +8,9 @@ import {
   Eye,
   Trash2,
   Plus,
+  Upload,
+  Loader2,
+  Image as ImageIcon,
 } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
 import AdminRefreshButton from '../components/AdminRefreshButton';
@@ -16,6 +19,28 @@ import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
 import { formatINR, getMinMaxPrice, resolveImageUrl } from '../utils/formatters';
 import { DEFAULT_HOMEPAGE_SECTIONS } from '../utils/homepageSections';
+
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
+
+const mergeHomepageSections = (incoming = {}) => ({
+  trendingLooks: {
+    ...DEFAULT_HOMEPAGE_SECTIONS.trendingLooks,
+    ...(incoming.trendingLooks || {}),
+    cards:
+      Array.isArray(incoming.trendingLooks?.cards) && incoming.trendingLooks.cards.length > 0
+        ? incoming.trendingLooks.cards
+        : DEFAULT_HOMEPAGE_SECTIONS.trendingLooks.cards,
+  },
+  littleLooks: {
+    ...DEFAULT_HOMEPAGE_SECTIONS.littleLooks,
+    ...(incoming.littleLooks || {}),
+    cards:
+      Array.isArray(incoming.littleLooks?.cards) && incoming.littleLooks.cards.length > 0
+        ? incoming.littleLooks.cards
+        : DEFAULT_HOMEPAGE_SECTIONS.littleLooks.cards,
+  },
+});
 
 export default function AdminHomepageProductsPage() {
   const { showToast } = useToast();
@@ -28,6 +53,8 @@ export default function AdminHomepageProductsPage() {
   const [activeTab, setActiveTab] = useState('products'); // products | sections
   const [sectionsConfig, setSectionsConfig] = useState(DEFAULT_HOMEPAGE_SECTIONS);
   const [savingSections, setSavingSections] = useState(false);
+  const [uploadingKey, setUploadingKey] = useState('');
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
 
@@ -50,10 +77,7 @@ export default function AdminHomepageProductsPage() {
         }))
       );
       if (settingsRes?.data?.settings?.homepageSections) {
-        setSectionsConfig({
-          ...DEFAULT_HOMEPAGE_SECTIONS,
-          ...settingsRes.data.settings.homepageSections,
-        });
+        setSectionsConfig(mergeHomepageSections(settingsRes.data.settings.homepageSections));
       }
       setLastUpdated(new Date());
       if (isManual) showToast('Homepage products refreshed');
@@ -177,15 +201,175 @@ export default function AdminHomepageProductsPage() {
     });
   };
 
-  const handleSaveSections = async () => {
+  const persistSectionsConfig = async (nextConfig, toastMsg = 'Homepage editorial sections saved!') => {
     setSavingSections(true);
     try {
-      await api.put('/admin/settings', { homepageSections: sectionsConfig });
-      showToast('Homepage editorial sections saved!');
+      const { data } = await api.put('/admin/settings', { homepageSections: nextConfig });
+      const saved = data?.settings?.homepageSections
+        ? mergeHomepageSections(data.settings.homepageSections)
+        : nextConfig;
+      setSectionsConfig(saved);
+      window.dispatchEvent(
+        new CustomEvent('swara:store-config-updated', { detail: data?.settings || { homepageSections: saved } })
+      );
+      if (toastMsg) showToast(toastMsg);
+      return saved;
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to save sections'), 'error');
+      return null;
     } finally {
       setSavingSections(false);
+    }
+  };
+
+  const handleSaveSections = async () => {
+    await persistSectionsConfig(sectionsConfig);
+  };
+
+  const validateImageFile = (file) => {
+    if (!file) return 'No file selected';
+    const typeOk = ALLOWED_IMAGE_TYPES.includes(file.type);
+    const extOk = /\.(jpg|jpeg|png|webp)$/i.test(file.name || '');
+    if (!typeOk && !extOk) {
+      return 'Only JPG, JPEG, PNG, or WEBP images are allowed';
+    }
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+      return `"${file.name}" exceeds the 5MB size limit`;
+    }
+    return null;
+  };
+
+  const handleCardImageUpload = async (secKey, idx, e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const errMsg = validateImageFile(file);
+    if (errMsg) {
+      showToast(errMsg, 'error');
+      return;
+    }
+
+    const key = `${secKey}-${idx}`;
+    setUploadingKey(key);
+    setUploadProgress(0);
+    const oldPublicId = sectionsConfig[secKey]?.cards?.[idx]?.imagePublicId || '';
+
+    try {
+      const fd = new FormData();
+      fd.append('images', file);
+      const { data } = await api.post('/products/upload', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (evt) => {
+          if (evt.total) {
+            setUploadProgress(Math.round((evt.loaded * 100) / evt.total));
+          }
+        },
+      });
+      const uploaded = data?.images?.[0];
+      if (!uploaded?.url) {
+        throw new Error('Upload completed without a valid image URL');
+      }
+
+      const nextCards = [...(sectionsConfig[secKey]?.cards || [])];
+      nextCards[idx] = {
+        ...nextCards[idx],
+        image: uploaded.url,
+        imagePublicId: uploaded.public_id || '',
+      };
+      const nextConfig = {
+        ...sectionsConfig,
+        [secKey]: {
+          ...sectionsConfig[secKey],
+          cards: nextCards,
+        },
+      };
+
+      const saved = await persistSectionsConfig(
+        nextConfig,
+        `Card ${idx + 1} image uploaded & saved!`
+      );
+      if (saved && oldPublicId && oldPublicId !== uploaded.public_id) {
+        api.delete('/products/upload', { data: { public_id: oldPublicId } }).catch(() => {});
+      }
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to upload image'), 'error');
+    } finally {
+      setUploadingKey('');
+      setUploadProgress(0);
+    }
+  };
+
+  const handleBulkCardImageUpload = async (secKey, e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const cards = sectionsConfig[secKey]?.cards || [];
+    const selected = files.slice(0, cards.length);
+    for (const f of selected) {
+      const errMsg = validateImageFile(f);
+      if (errMsg) {
+        showToast(errMsg, 'error');
+        return;
+      }
+    }
+
+    setUploadingKey(`${secKey}-bulk`);
+    setUploadProgress(0);
+    try {
+      const fd = new FormData();
+      selected.forEach((f) => fd.append('images', f));
+      const { data } = await api.post('/products/upload', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (evt) => {
+          if (evt.total) {
+            setUploadProgress(Math.round((evt.loaded * 100) / evt.total));
+          }
+        },
+      });
+      const uploadedList = data?.images || [];
+      if (uploadedList.length === 0) {
+        throw new Error('No images returned from server');
+      }
+
+      const oldIds = [];
+      const nextCards = [...cards];
+      uploadedList.forEach((up, i) => {
+        if (nextCards[i] && up?.url) {
+          if (nextCards[i].imagePublicId && nextCards[i].imagePublicId !== up.public_id) {
+            oldIds.push(nextCards[i].imagePublicId);
+          }
+          nextCards[i] = {
+            ...nextCards[i],
+            image: up.url,
+            imagePublicId: up.public_id || '',
+          };
+        }
+      });
+
+      const nextConfig = {
+        ...sectionsConfig,
+        [secKey]: {
+          ...sectionsConfig[secKey],
+          cards: nextCards,
+        },
+      };
+
+      const saved = await persistSectionsConfig(
+        nextConfig,
+        `${uploadedList.length} card image(s) uploaded & saved!`
+      );
+      if (saved) {
+        oldIds.forEach((pid) => {
+          api.delete('/products/upload', { data: { public_id: pid } }).catch(() => {});
+        });
+      }
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Bulk image upload failed'), 'error');
+    } finally {
+      setUploadingKey('');
+      setUploadProgress(0);
     }
   };
 
@@ -242,6 +426,27 @@ export default function AdminHomepageProductsPage() {
                     </p>
                   </div>
                   <div className="flex items-center gap-4">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-300 text-[#8B1E3F] text-xs font-semibold cursor-pointer transition-colors">
+                      {uploadingKey === `${secKey}-bulk` ? (
+                        <>
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          Uploading {uploadProgress}%
+                        </>
+                      ) : (
+                        <>
+                          <Upload className="w-3.5 h-3.5" />
+                          Upload Multiple Images
+                        </>
+                      )}
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/jpeg,image/jpg,image/png,image/webp"
+                        disabled={Boolean(uploadingKey)}
+                        onChange={(e) => handleBulkCardImageUpload(secKey, e)}
+                        className="hidden"
+                      />
+                    </label>
                     <label className="inline-flex items-center gap-2 text-xs font-semibold text-stone-700">
                       Order:
                       <input
@@ -315,13 +520,48 @@ export default function AdminHomepageProductsPage() {
                         placeholder="Description"
                         className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
                       />
-                      <input
-                        type="text"
-                        value={card.image || ''}
-                        onChange={(e) => updateSectionCard(secKey, idx, 'image', e.target.value)}
-                        placeholder="Image URL (/uploads/...)"
-                        className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
-                      />
+                      <div className="space-y-1.5">
+                        <div className="relative h-36 rounded-lg overflow-hidden bg-white border border-stone-200 flex items-center justify-center">
+                          {card.image ? (
+                            <img
+                              src={resolveImageUrl(card.image)}
+                              alt={card.title || `Card ${idx + 1}`}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex flex-col items-center text-stone-400 text-[11px]">
+                              <ImageIcon className="w-5 h-5 mb-1" />
+                              No image
+                            </div>
+                          )}
+                          {uploadingKey === `${secKey}-${idx}` && (
+                            <div className="absolute inset-0 bg-black/60 text-white flex flex-col items-center justify-center text-xs font-semibold">
+                              <Loader2 className="w-5 h-5 animate-spin mb-1" />
+                              Uploading {uploadProgress}%
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <label className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-[11px] font-semibold cursor-pointer transition-colors">
+                            <Upload className="w-3.5 h-3.5" />
+                            {card.image ? 'Replace Image' : 'Upload Image'}
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/jpg,image/png,image/webp"
+                              disabled={Boolean(uploadingKey)}
+                              onChange={(e) => handleCardImageUpload(secKey, idx, e)}
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
+                        <input
+                          type="text"
+                          value={card.image || ''}
+                          onChange={(e) => updateSectionCard(secKey, idx, 'image', e.target.value)}
+                          placeholder="Or paste Image URL (/uploads/... or https://...)"
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
+                        />
+                      </div>
                       <div className="grid grid-cols-2 gap-2">
                         <input
                           type="text"

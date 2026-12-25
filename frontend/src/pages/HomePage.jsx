@@ -229,7 +229,12 @@ export default function HomePage() {
     setReelsLoading(true);
     Promise.all([
       api.get('/reels', { params: { limit: 8 } }).catch(() => null),
-      api.get('/orders/config').catch(() => null),
+      api
+        .get('/orders/config', {
+          params: { _t: Date.now() },
+          headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+        })
+        .catch(() => null),
       api.get('/products/categories', { params: { onlyWithProducts: 'true' } }).catch(() => null),
       api.get('/hero-banners').catch(() => null),
       api.get('/ads/active', { params: { targetPage: 'Homepage' } }).catch(() => null),
@@ -238,9 +243,24 @@ export default function HomePage() {
         if (!active) return;
         setReels(Array.isArray(reelsRes?.data?.reels) ? reelsRes.data.reels : []);
         if (cfgRes?.data?.homepageSections) {
+          const hs = cfgRes.data.homepageSections;
           setSectionsConfig({
-            ...DEFAULT_HOMEPAGE_SECTIONS,
-            ...cfgRes.data.homepageSections,
+            trendingLooks: {
+              ...DEFAULT_HOMEPAGE_SECTIONS.trendingLooks,
+              ...(hs.trendingLooks || {}),
+              cards:
+                Array.isArray(hs.trendingLooks?.cards) && hs.trendingLooks.cards.length > 0
+                  ? hs.trendingLooks.cards
+                  : DEFAULT_HOMEPAGE_SECTIONS.trendingLooks.cards,
+            },
+            littleLooks: {
+              ...DEFAULT_HOMEPAGE_SECTIONS.littleLooks,
+              ...(hs.littleLooks || {}),
+              cards:
+                Array.isArray(hs.littleLooks?.cards) && hs.littleLooks.cards.length > 0
+                  ? hs.littleLooks.cards
+                  : DEFAULT_HOMEPAGE_SECTIONS.littleLooks.cards,
+            },
           });
         }
         if (Array.isArray(catsRes?.data?.categories) && catsRes.data.categories.length > 0) {
@@ -412,13 +432,15 @@ export default function HomePage() {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               {(sectionsConfig.trendingLooks.cards || []).map((card, idx) => {
-                const matchedProd = card.matchKeyword
+                const fallbackProd = card.matchKeyword
                   ? featured.find((p) =>
                     `${p.name} ${p.category} ${p.occasion}`.toLowerCase().includes(card.matchKeyword)
                   )
                   : null;
-                const imgSrc = resolveImageUrl(
-                  matchedProd?.images?.[0]?.url || card.image
+                const primarySrc = card.image || fallbackProd?.images?.[0]?.url || '/uploads/samples/coord-magenta-1.jpg';
+                const imgSrc = resolveImageUrl(primarySrc);
+                const fallbackSrc = resolveImageUrl(
+                  fallbackProd?.images?.[0]?.url || '/uploads/samples/coord-magenta-1.jpg'
                 );
                 return (
                   <Link
@@ -430,6 +452,11 @@ export default function HomePage() {
                       src={imgSrc}
                       alt={card.title}
                       loading="lazy"
+                      onError={(e) => {
+                        if (e.currentTarget.src !== fallbackSrc) {
+                          e.currentTarget.src = fallbackSrc;
+                        }
+                      }}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-[#4A0E20]/90 via-black/25 to-transparent flex flex-col justify-end p-6 text-white">
