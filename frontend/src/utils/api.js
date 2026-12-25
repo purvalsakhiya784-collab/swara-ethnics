@@ -2,6 +2,30 @@ import axios from 'axios';
 
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 
+export const isJwtExpired = (token) => {
+  if (!token || typeof token !== 'string') return true;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const payload = JSON.parse(atob(padded));
+    if (typeof payload?.exp === 'number') {
+      return payload.exp * 1000 <= Date.now();
+    }
+    return false;
+  } catch {
+    return false;
+  }
+};
+
+const notifyUnauthorized = () => {
+  localStorage.removeItem('rangoli_auth');
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('swara:auth-unauthorized'));
+  }
+};
+
 const api = axios.create({
   baseURL: API_BASE,
   timeout: 20000,
@@ -13,7 +37,11 @@ api.interceptors.request.use((config) => {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed?.token) {
-        config.headers.Authorization = `Bearer ${parsed.token}`;
+        if (isJwtExpired(parsed.token)) {
+          notifyUnauthorized();
+        } else {
+          config.headers.Authorization = `Bearer ${parsed.token}`;
+        }
       }
     }
     const guestId = localStorage.getItem('swara_guest_id');
@@ -49,7 +77,7 @@ api.interceptors.response.use(
     }
 
     if (status === 401) {
-      localStorage.removeItem('rangoli_auth');
+      notifyUnauthorized();
     }
     return Promise.reject(error);
   }

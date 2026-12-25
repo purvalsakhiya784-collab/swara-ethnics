@@ -7,7 +7,7 @@ import {
   useState,
 } from 'react';
 import { io } from 'socket.io-client';
-import api from '../utils/api';
+import api, { isJwtExpired } from '../utils/api';
 import { useAuth } from './AuthContext';
 import { useToast } from './ToastContext';
 
@@ -29,7 +29,7 @@ export const formatUnreadBadge = (count) => {
 };
 
 export function NotificationProvider({ children }) {
-  const { user, isAuthenticated, isAdmin } = useAuth();
+  const { user, isAuthenticated, isAdmin, sessionReady } = useAuth();
   const { showToast } = useToast();
 
   const [unreadCount, setUnreadCount] = useState(0);
@@ -41,9 +41,10 @@ export function NotificationProvider({ children }) {
 
   const socketRef = useRef(null);
   const seenEventsRef = useRef(new Set());
+  const bfcacheDisconnectedRef = useRef(false);
 
   const fetchUnreadCount = useCallback(async () => {
-    if (!isAuthenticated || !isAdmin) {
+    if (!isAuthenticated || !isAdmin || !sessionReady || !user?.token || isJwtExpired(user.token)) {
       setUnreadCount(0);
       return 0;
     }
@@ -55,7 +56,7 @@ export function NotificationProvider({ children }) {
     } catch {
       return null;
     }
-  }, [isAuthenticated, isAdmin]);
+  }, [isAuthenticated, isAdmin, sessionReady, user?.token]);
 
   const markNotificationRead = useCallback(
     async (notificationId) => {
@@ -83,11 +84,14 @@ export function NotificationProvider({ children }) {
   }, [isAuthenticated, isAdmin]);
 
   useEffect(() => {
-    if (!isAuthenticated || !user?.token) {
+    if (!sessionReady) return undefined;
+
+    if (!isAuthenticated || !user?.token || isJwtExpired(user.token)) {
       if (socketRef.current) {
         socketRef.current.disconnect();
         socketRef.current = null;
       }
+      bfcacheDisconnectedRef.current = false;
       setSocketConnected(false);
       setUnreadCount(0);
       setLatestOrderUpdate(null);
@@ -110,19 +114,34 @@ export function NotificationProvider({ children }) {
     });
     socketRef.current = socket;
 
-    socket.on('connect', () => {
+    const handleConnect = () => {
+      bfcacheDisconnectedRef.current = false;
       setSocketConnected(true);
       setReconnectTick((t) => t + 1);
       if (isAdmin) {
         fetchUnreadCount();
       }
-    });
+    };
 
-    socket.on('disconnect', () => {
+    const handleDisconnect = () => {
       setSocketConnected(false);
-    });
+    };
 
-    socket.on('admin:notification', (payload) => {
+    const handleConnectError = (err) => {
+      setSocketConnected(false);
+      const msg = String(err?.message || '');
+      if (
+        /Authentication required|Invalid authentication token|Session expired|Account not found or inactive/i.test(
+          msg
+        )
+      ) {
+        socket.disconnect();
+        localStorage.removeItem('rangoli_auth');
+        window.dispatchEvent(new CustomEvent('swara:auth-unauthorized'));
+      }
+    };
+
+    const handleAdminNotification = (payload) => {
       if (!isAdmin) return;
       const notif = payload?.notification;
       const key = notif?.eventKey || notif?._id || `${Date.now()}`;
@@ -137,14 +156,14 @@ export function NotificationProvider({ children }) {
       if (notif?.title) {
         showToast(notif.title, 'info');
       }
-    });
+    };
 
-    socket.on('admin:customerUpdated', () => {
+    const handleAdminCustomerUpdated = () => {
       if (!isAdmin) return;
       setLastCustomerSyncAt(Date.now());
-    });
+    };
 
-    socket.on('order:statusUpdated', (payload) => {
+    const handleOrderStatusUpdated = (payload) => {
       const updatedOrder = payload?.order;
       if (!updatedOrder?._id) return;
 
@@ -160,18 +179,59 @@ export function NotificationProvider({ children }) {
         `Order ${updatedOrder.orderId} is now ${updatedOrder.orderStatus}`,
         'info'
       );
-    });
+    };
+
+    socket.on('connect', handleConnect);
+    socket.on('disconnect', handleDisconnect);
+    socket.on('connect_error', handleConnectError);
+    socket.on('admin:notification', handleAdminNotification);
+    socket.on('admin:customerUpdated', handleAdminCustomerUpdated);
+    socket.on('order:statusUpdated', handleOrderStatusUpdated);
+
+    const handlePageHide = () => {
+      if (socketRef.current) {
+        bfcacheDisconnectedRef.current = true;
+        socketRef.current.disconnect();
+      }
+    };
+
+    const handlePageShow = (event) => {
+      if (event?.persisted || bfcacheDisconnectedRef.current) {
+        bfcacheDisconnectedRef.current = false;
+        if (
+          socketRef.current &&
+          !socketRef.current.connected &&
+          !isJwtExpired(user.token)
+        ) {
+          socketRef.current.connect();
+        }
+        if (isAdmin) {
+          fetchUnreadCount();
+        }
+      }
+    };
+
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handlePageShow);
 
     return () => {
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('pageshow', handlePageShow);
+      socket.off('connect', handleConnect);
+      socket.off('disconnect', handleDisconnect);
+      socket.off('connect_error', handleConnectError);
+      socket.off('admin:notification', handleAdminNotification);
+      socket.off('admin:customerUpdated', handleAdminCustomerUpdated);
+      socket.off('order:statusUpdated', handleOrderStatusUpdated);
       socket.disconnect();
       socketRef.current = null;
       setSocketConnected(false);
     };
-  }, [isAuthenticated, isAdmin, user?.token, fetchUnreadCount, showToast]);
+  }, [sessionReady, isAuthenticated, isAdmin, user?.token, fetchUnreadCount, showToast]);
 
   // Fallback polling ONLY when real-time socket is unavailable
   useEffect(() => {
-    if (!isAuthenticated || socketConnected) return undefined;
+    if (!sessionReady || !isAuthenticated || socketConnected) return undefined;
     const interval = setInterval(() => {
       if (isAdmin) {
         fetchUnreadCount();
@@ -180,7 +240,7 @@ export function NotificationProvider({ children }) {
       }
     }, 30000);
     return () => clearInterval(interval);
-  }, [isAuthenticated, isAdmin, socketConnected, fetchUnreadCount]);
+  }, [sessionReady, isAuthenticated, isAdmin, socketConnected, fetchUnreadCount]);
 
   return (
     <NotificationContext.Provider

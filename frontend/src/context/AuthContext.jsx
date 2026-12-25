@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { googleLogout } from '@react-oauth/google';
-import api from '../utils/api';
+import api, { isJwtExpired } from '../utils/api';
 
 const AuthContext = createContext(null);
 const STORAGE_KEY = 'rangoli_auth';
@@ -9,12 +9,28 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : null;
+      if (!saved) return null;
+      const parsed = JSON.parse(saved);
+      if (parsed?.token && isJwtExpired(parsed.token)) {
+        localStorage.removeItem(STORAGE_KEY);
+        return null;
+      }
+      return parsed;
     } catch {
       return null;
     }
   });
   const [loading, setLoading] = useState(false);
+  const [sessionReady, setSessionReady] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (!saved) return true;
+      const parsed = JSON.parse(saved);
+      return !parsed?.token || isJwtExpired(parsed.token);
+    } catch {
+      return true;
+    }
+  });
 
   const persistUser = useCallback((userData) => {
     if (userData) {
@@ -64,7 +80,9 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (user?.token) {
-      refreshProfile();
+      refreshProfile().finally(() => setSessionReady(true));
+    } else {
+      setSessionReady(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -78,15 +96,24 @@ export function AuthProvider({ children }) {
         setUser(null);
       }
     };
+    const handleUnauthorized = () => {
+      persistUser(null);
+      setSessionReady(true);
+    };
     window.addEventListener('storage', handleStorageSync);
-    return () => window.removeEventListener('storage', handleStorageSync);
-  }, []);
+    window.addEventListener('swara:auth-unauthorized', handleUnauthorized);
+    return () => {
+      window.removeEventListener('storage', handleStorageSync);
+      window.removeEventListener('swara:auth-unauthorized', handleUnauthorized);
+    };
+  }, [persistUser]);
 
   const login = async (email, password) => {
     setLoading(true);
     try {
       const { data } = await api.post('/auth/login', { email, password });
       persistUser(data);
+      setSessionReady(true);
       return data;
     } finally {
       setLoading(false);
@@ -98,6 +125,7 @@ export function AuthProvider({ children }) {
     try {
       const { data } = await api.post('/auth/google', { credential });
       persistUser(data);
+      setSessionReady(true);
       return data;
     } finally {
       setLoading(false);
@@ -109,6 +137,7 @@ export function AuthProvider({ children }) {
     try {
       const { data } = await api.post('/auth/register', payload);
       persistUser(data);
+      setSessionReady(true);
       return data;
     } finally {
       setLoading(false);
@@ -153,6 +182,7 @@ export function AuthProvider({ children }) {
       value={{
         user,
         loading,
+        sessionReady,
         isAuthenticated: Boolean(user?.token),
         isAdmin: user?.role === 'admin',
         login,
