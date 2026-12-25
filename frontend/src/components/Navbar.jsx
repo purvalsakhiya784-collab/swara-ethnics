@@ -68,16 +68,6 @@ export default function Navbar() {
       }`}
     >
       <div
-        className={`${
-          isGlass
-            ? 'pointer-events-auto bg-[#8B1E3F]/85 backdrop-blur-md border-b border-white/15'
-            : 'bg-[#8B1E3F]'
-        } text-amber-100 text-xs py-1.5 px-4 text-center font-medium tracking-wide transition-colors duration-300`}
-      >
-        Handcrafted Kids Chaniya Choli • Free Pan-India Shipping above ₹1,499 • COD &amp; WhatsApp Orders
-      </div>
-
-      <div
         className={
           isGlass
             ? 'max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pointer-events-auto'
