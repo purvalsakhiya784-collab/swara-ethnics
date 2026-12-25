@@ -121,9 +121,17 @@ const DEFAULT_ANNOUNCEMENT_TEXT =
   'Handcrafted Kids Chaniya Choli • Free Pan-India Shipping above ₹1,499 • COD & WhatsApp Orders';
 
 const getStoreConfig = async (req, res) => {
+  res.set({
+    'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+    Pragma: 'no-cache',
+    Expires: '0',
+    'Surrogate-Control': 'no-store',
+  });
+
   let homepageSections = null;
   let announcement = {
     enabled: true,
+    isVisible: true,
     text: DEFAULT_ANNOUNCEMENT_TEXT,
     bgColor: '#8B1E3F',
     textColor: '#FEF3C7',
@@ -137,8 +145,10 @@ const getStoreConfig = async (req, res) => {
       .lean();
     homepageSections = setting?.homepageSections || null;
     if (setting) {
+      const visible = setting.announcementEnabled !== false;
       announcement = {
-        enabled: setting.announcementEnabled !== false,
+        enabled: visible,
+        isVisible: visible,
         text: setting.announcementBar || DEFAULT_ANNOUNCEMENT_TEXT,
         bgColor: setting.announcementBgColor || '#8B1E3F',
         textColor: setting.announcementTextColor || '#FEF3C7',

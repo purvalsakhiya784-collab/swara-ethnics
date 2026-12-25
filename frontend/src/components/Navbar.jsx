@@ -20,13 +20,8 @@ import { GirlsDesktopMegaMenu, GirlsMobileAccordion } from './GirlsMegaMenu';
 import UserAvatar from './UserAvatar';
 import UserProfileMenu from './UserProfileMenu';
 
-const DEFAULT_ANNOUNCEMENT = {
-  enabled: true,
-  text: 'Handcrafted Kids Chaniya Choli • Free Pan-India Shipping above ₹1,499 • COD & WhatsApp Orders',
-  bgColor: '#8B1E3F',
-  textColor: '#FEF3C7',
-  marquee: false,
-};
+const DEFAULT_ANNOUNCEMENT_TEXT =
+  'Handcrafted Kids Chaniya Choli • Free Pan-India Shipping above ₹1,499 • COD & WhatsApp Orders';
 
 export default function Navbar() {
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
@@ -34,25 +29,39 @@ export default function Navbar() {
   const { wishlistCount } = useWishlist();
   const [searchTerm, setSearchTerm] = useState('');
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [announcement, setAnnouncement] = useState(DEFAULT_ANNOUNCEMENT);
+  const [announcement, setAnnouncement] = useState(null);
   const navigate = useNavigate();
 
   useEffect(() => {
     let active = true;
     const loadAnnouncement = () => {
       api
-        .get('/orders/config')
+        .get('/orders/config', {
+          params: { _t: Date.now() },
+          headers: {
+            'Cache-Control': 'no-cache',
+            Pragma: 'no-cache',
+          },
+        })
         .then(({ data }) => {
-          if (!active || !data?.announcement) return;
+          if (!active) return;
+          const a = data?.announcement;
+          if (!a) {
+            setAnnouncement(null);
+            return;
+          }
+          const isVisible = a.isVisible !== undefined ? Boolean(a.isVisible) : a.enabled !== false;
           setAnnouncement({
-            enabled: data.announcement.enabled !== false,
-            text: data.announcement.text || DEFAULT_ANNOUNCEMENT.text,
-            bgColor: data.announcement.bgColor || DEFAULT_ANNOUNCEMENT.bgColor,
-            textColor: data.announcement.textColor || DEFAULT_ANNOUNCEMENT.textColor,
-            marquee: Boolean(data.announcement.marquee),
+            isVisible,
+            text: String(a.text ?? DEFAULT_ANNOUNCEMENT_TEXT).trim(),
+            bgColor: a.bgColor || '#8B1E3F',
+            textColor: a.textColor || '#FEF3C7',
+            marquee: Boolean(a.marquee),
           });
         })
-        .catch(() => {});
+        .catch(() => {
+          if (active) setAnnouncement(null);
+        });
     };
 
     loadAnnouncement();
@@ -60,10 +69,10 @@ export default function Navbar() {
       const s = event?.detail;
       if (s && typeof s === 'object') {
         setAnnouncement({
-          enabled: s.announcementEnabled !== false,
-          text: s.announcementBar || DEFAULT_ANNOUNCEMENT.text,
-          bgColor: s.announcementBgColor || DEFAULT_ANNOUNCEMENT.bgColor,
-          textColor: s.announcementTextColor || DEFAULT_ANNOUNCEMENT.textColor,
+          isVisible: s.announcementEnabled !== false,
+          text: String(s.announcementBar ?? DEFAULT_ANNOUNCEMENT_TEXT).trim(),
+          bgColor: s.announcementBgColor || '#8B1E3F',
+          textColor: s.announcementTextColor || '#FEF3C7',
           marquee: Boolean(s.announcementMarquee),
         });
       } else {
@@ -91,7 +100,7 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-amber-200/70 shadow-xs no-print">
-      {announcement.enabled && (
+      {announcement && announcement.isVisible && announcement.text && (
         <div
           className="text-xs py-1.5 px-4 text-center font-medium tracking-wide overflow-hidden"
           style={{
