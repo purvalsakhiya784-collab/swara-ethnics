@@ -28,6 +28,7 @@ import RegisterPage from './pages/RegisterPage';
 import TermsAndConditionsPage from './pages/TermsAndConditionsPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 import { AdminPersistentShell } from './components/AdminLayout';
+import TrustFeaturesSection from './components/TrustFeaturesSection';
 import AdminProductsPage from './pages/AdminProductsPage';
 import AdminHomepageProductsPage from './pages/AdminHomepageProductsPage';
 import AdminHeroManagerPage from './pages/AdminHeroManagerPage';
@@ -131,6 +132,7 @@ function AppShell() {
         </Routes>
         </ErrorBoundary>
       </main>
+      {!isAdminRoute && <TrustFeaturesSection />}
       {!isAdminRoute && <Footer />}
       {!isAdminRoute && <FloatingActionButtons />}
       {!isAdminRoute && <DelayedLoginModal />}
