@@ -524,6 +524,7 @@ export function AdminReelsPage() {
 export function AdminSettingsPage() {
   const { showToast } = useToast();
   const [settings, setSettings] = useState(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     api.get('/admin/settings').then(({ data }) => setSettings(data.settings)).catch(() => {});
@@ -531,12 +532,18 @@ export function AdminSettingsPage() {
 
   const handleSave = async (e) => {
     e.preventDefault();
+    setSaving(true);
     try {
       const { data } = await api.put('/admin/settings', settings);
       setSettings(data.settings);
-      showToast('Store settings saved');
+      window.dispatchEvent(
+        new CustomEvent('swara:store-config-updated', { detail: data.settings })
+      );
+      showToast('Store & announcement settings saved');
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to save settings'), 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -544,33 +551,164 @@ export function AdminSettingsPage() {
     return <AdminLayout title="Store Settings"><div className="h-48 bg-white rounded-2xl animate-pulse border" /></AdminLayout>;
   }
 
+  const announcementEnabled = settings.announcementEnabled !== false;
+  const announcementText =
+    settings.announcementBar ||
+    'Handcrafted Kids Chaniya Choli • Free Pan-India Shipping above ₹1,499 • COD & WhatsApp Orders';
+  const announcementBg = settings.announcementBgColor || '#8B1E3F';
+  const announcementColor = settings.announcementTextColor || '#FEF3C7';
+
   return (
-    <AdminLayout title="Store Settings" subtitle="Configure Swara Ethnics store preferences">
-      <form onSubmit={handleSave} className="bg-white rounded-2xl border p-6 max-w-2xl space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1">Store Name</label>
-            <input type="text" value={settings.storeName || ''} onChange={(e) => setSettings({ ...settings, storeName: e.target.value })} className="w-full px-3 py-2 text-sm border rounded-xl" />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1">WhatsApp Number</label>
-            <input type="text" value={settings.whatsappNumber || ''} onChange={(e) => setSettings({ ...settings, whatsappNumber: e.target.value })} className="w-full px-3 py-2 text-sm border rounded-xl" />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1">Free Shipping Threshold (₹)</label>
-            <input type="number" value={settings.freeShippingThreshold ?? 1499} onChange={(e) => setSettings({ ...settings, freeShippingThreshold: Number(e.target.value) })} className="w-full px-3 py-2 text-sm border rounded-xl" />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1">Low Stock Alert Threshold</label>
-            <input type="number" value={settings.lowStockThreshold ?? 2} onChange={(e) => setSettings({ ...settings, lowStockThreshold: Number(e.target.value) })} className="w-full px-3 py-2 text-sm border rounded-xl" />
+    <AdminLayout title="Store Settings" subtitle="Configure Swara Ethnics store preferences & announcement bar">
+      <form onSubmit={handleSave} className="space-y-6 max-w-3xl">
+        <div className="bg-white rounded-2xl border p-6 space-y-4">
+          <h2 className="font-display text-lg font-bold text-[#8B1E3F]">General Store Settings</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Store Name</label>
+              <input type="text" value={settings.storeName || ''} onChange={(e) => setSettings({ ...settings, storeName: e.target.value })} className="w-full px-3 py-2 text-sm border rounded-xl" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">WhatsApp Number</label>
+              <input type="text" value={settings.whatsappNumber || ''} onChange={(e) => setSettings({ ...settings, whatsappNumber: e.target.value })} className="w-full px-3 py-2 text-sm border rounded-xl" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Free Shipping Threshold (₹)</label>
+              <input type="number" value={settings.freeShippingThreshold ?? 1499} onChange={(e) => setSettings({ ...settings, freeShippingThreshold: Number(e.target.value) })} className="w-full px-3 py-2 text-sm border rounded-xl" />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">Low Stock Alert Threshold</label>
+              <input type="number" value={settings.lowStockThreshold ?? 2} onChange={(e) => setSettings({ ...settings, lowStockThreshold: Number(e.target.value) })} className="w-full px-3 py-2 text-sm border rounded-xl" />
+            </div>
           </div>
         </div>
-        <div>
-          <label className="block text-xs font-semibold text-stone-700 mb-1">Announcement Bar</label>
-          <input type="text" value={settings.announcementBar || ''} onChange={(e) => setSettings({ ...settings, announcementBar: e.target.value })} className="w-full px-3 py-2 text-sm border rounded-xl" />
+
+        <div className="bg-white rounded-2xl border p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-display text-lg font-bold text-[#8B1E3F]">
+                Announcement Bar Management
+              </h2>
+              <p className="text-xs text-stone-500">
+                Customize the top storefront announcement bar and preview changes before saving.
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-stone-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={announcementEnabled}
+                onChange={(e) =>
+                  setSettings({ ...settings, announcementEnabled: e.target.checked })
+                }
+                className="w-4 h-4 accent-[#8B1E3F] rounded"
+              />
+              {announcementEnabled ? 'Enabled on Storefront' : 'Disabled'}
+            </label>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-stone-700 mb-1">
+              Announcement Text
+            </label>
+            <input
+              type="text"
+              value={settings.announcementBar ?? ''}
+              onChange={(e) => setSettings({ ...settings, announcementBar: e.target.value })}
+              placeholder="Handcrafted Kids Chaniya Choli • Free Pan-India Shipping above ₹1,499 • COD & WhatsApp Orders"
+              className="w-full px-3 py-2 text-sm border rounded-xl"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">
+                Background Color
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={announcementBg}
+                  onChange={(e) =>
+                    setSettings({ ...settings, announcementBgColor: e.target.value })
+                  }
+                  className="w-10 h-9 rounded-lg border cursor-pointer p-0.5"
+                />
+                <input
+                  type="text"
+                  value={announcementBg}
+                  onChange={(e) =>
+                    setSettings({ ...settings, announcementBgColor: e.target.value })
+                  }
+                  className="flex-1 px-3 py-2 text-sm border rounded-xl font-mono"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-stone-700 mb-1">
+                Text Color
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={announcementColor}
+                  onChange={(e) =>
+                    setSettings({ ...settings, announcementTextColor: e.target.value })
+                  }
+                  className="w-10 h-9 rounded-lg border cursor-pointer p-0.5"
+                />
+                <input
+                  type="text"
+                  value={announcementColor}
+                  onChange={(e) =>
+                    setSettings({ ...settings, announcementTextColor: e.target.value })
+                  }
+                  className="flex-1 px-3 py-2 text-sm border rounded-xl font-mono"
+                />
+              </div>
+            </div>
+          </div>
+
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(settings.announcementMarquee)}
+              onChange={(e) =>
+                setSettings({ ...settings, announcementMarquee: e.target.checked })
+              }
+              className="w-4 h-4 accent-[#8B1E3F] rounded"
+            />
+            Enable smooth scrolling marquee effect for longer announcements
+          </label>
+
+          <div className="space-y-1.5 pt-1">
+            <span className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+              Live Preview
+            </span>
+            {announcementEnabled ? (
+              <div
+                className="rounded-xl py-2 px-4 text-xs text-center font-medium tracking-wide overflow-hidden border border-stone-200"
+                style={{ backgroundColor: announcementBg, color: announcementColor }}
+              >
+                <span className={settings.announcementMarquee ? 'inline-block animate-marquee whitespace-nowrap' : ''}>
+                  {announcementText}
+                </span>
+              </div>
+            ) : (
+              <div className="rounded-xl py-2 px-4 text-xs text-center text-stone-400 bg-stone-50 border border-dashed border-stone-300">
+                Announcement bar is currently disabled and hidden from storefront visitors.
+              </div>
+            )}
+          </div>
         </div>
-        <button type="submit" className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#8B1E3F] text-white text-sm font-semibold">
-          <Save className="w-4 h-4" /> Save Settings
+
+        <button
+          type="submit"
+          disabled={saving}
+          className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] disabled:opacity-60 text-white text-sm font-semibold transition-colors"
+        >
+          <Save className="w-4 h-4" />
+          {saving ? 'Saving...' : 'Save Settings'}
         </button>
       </form>
     </AdminLayout>

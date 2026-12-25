@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import api from '../utils/api';
 import {
   ShoppingBag,
   User,
@@ -19,27 +20,62 @@ import { GirlsDesktopMegaMenu, GirlsMobileAccordion } from './GirlsMegaMenu';
 import UserAvatar from './UserAvatar';
 import UserProfileMenu from './UserProfileMenu';
 
+const DEFAULT_ANNOUNCEMENT = {
+  enabled: true,
+  text: 'Handcrafted Kids Chaniya Choli • Free Pan-India Shipping above ₹1,499 • COD & WhatsApp Orders',
+  bgColor: '#8B1E3F',
+  textColor: '#FEF3C7',
+  marquee: false,
+};
+
 export default function Navbar() {
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const { cartCount } = useCart();
   const { wishlistCount } = useWishlist();
   const [searchTerm, setSearchTerm] = useState('');
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
+  const [announcement, setAnnouncement] = useState(DEFAULT_ANNOUNCEMENT);
   const navigate = useNavigate();
-  const location = useLocation();
-
-  const isHomePage = location.pathname === '/';
-  const isGlass = isHomePage;
 
   useEffect(() => {
-    const onScroll = () => {
-      setScrolled(window.scrollY > 36);
+    let active = true;
+    const loadAnnouncement = () => {
+      api
+        .get('/orders/config')
+        .then(({ data }) => {
+          if (!active || !data?.announcement) return;
+          setAnnouncement({
+            enabled: data.announcement.enabled !== false,
+            text: data.announcement.text || DEFAULT_ANNOUNCEMENT.text,
+            bgColor: data.announcement.bgColor || DEFAULT_ANNOUNCEMENT.bgColor,
+            textColor: data.announcement.textColor || DEFAULT_ANNOUNCEMENT.textColor,
+            marquee: Boolean(data.announcement.marquee),
+          });
+        })
+        .catch(() => {});
     };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, [location.pathname]);
+
+    loadAnnouncement();
+    const handleConfigUpdate = (event) => {
+      const s = event?.detail;
+      if (s && typeof s === 'object') {
+        setAnnouncement({
+          enabled: s.announcementEnabled !== false,
+          text: s.announcementBar || DEFAULT_ANNOUNCEMENT.text,
+          bgColor: s.announcementBgColor || DEFAULT_ANNOUNCEMENT.bgColor,
+          textColor: s.announcementTextColor || DEFAULT_ANNOUNCEMENT.textColor,
+          marquee: Boolean(s.announcementMarquee),
+        });
+      } else {
+        loadAnnouncement();
+      }
+    };
+    window.addEventListener('swara:store-config-updated', handleConfigUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener('swara:store-config-updated', handleConfigUpdate);
+    };
+  }, []);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -50,62 +86,42 @@ export default function Navbar() {
 
   const navLinkClass = ({ isActive }) =>
     `text-sm font-medium transition-colors ${
-      isGlass
-        ? isActive
-          ? 'text-amber-300 font-semibold drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
-          : 'text-white/95 hover:text-amber-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
-        : isActive
-        ? 'text-[#8B1E3F] font-semibold'
-        : 'text-stone-700 hover:text-[#8B1E3F]'
+      isActive ? 'text-[#8B1E3F] font-semibold' : 'text-stone-700 hover:text-[#8B1E3F]'
     }`;
 
   return (
-    <header
-      className={`${
-        isHomePage
-          ? 'fixed top-0 inset-x-0 z-40 pointer-events-none no-print'
-          : 'sticky top-0 z-40 bg-[#FAF8F5]/95 backdrop-blur border-b border-amber-200/70 shadow-sm transition-all duration-300 no-print'
-      }`}
-    >
-      <div
-        className={
-          isGlass
-            ? 'max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pointer-events-auto'
-            : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8'
-        }
-      >
+    <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-amber-200/70 shadow-xs no-print">
+      {announcement.enabled && (
         <div
-          className={`flex items-center justify-between h-16 gap-4 transition-all duration-300 ${
-            isGlass
-              ? `px-4 sm:px-6 rounded-[16px] backdrop-blur-[12px] border shadow-[0_8px_32px_rgba(30,8,15,0.28)] ${
-                  scrolled
-                    ? 'bg-[rgba(75,25,38,0.85)] border-amber-200/25 shadow-[0_12px_36px_rgba(30,8,15,0.38)]'
-                    : 'bg-[rgba(75,25,38,0.45)] border-white/20'
-                }`
-              : ''
-          }`}
+          className="text-xs py-1.5 px-4 text-center font-medium tracking-wide overflow-hidden"
+          style={{
+            backgroundColor: announcement.bgColor,
+            color: announcement.textColor,
+          }}
         >
+          <span
+            className={
+              announcement.marquee
+                ? 'inline-block animate-marquee whitespace-nowrap'
+                : 'block'
+            }
+          >
+            {announcement.text}
+          </span>
+        </div>
+      )}
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-16 gap-4">
           <Link to="/" className="flex items-center gap-2.5 shrink-0">
-            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#8B1E3F] to-[#D97706] flex items-center justify-center text-white shadow-sm ring-1 ring-white/30">
+            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#8B1E3F] to-[#D97706] flex items-center justify-center text-white shadow-sm">
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <span
-                className={`font-display text-lg sm:text-xl font-bold block leading-none transition-colors ${
-                  isGlass
-                    ? 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)]'
-                    : 'text-[#8B1E3F]'
-                }`}
-              >
+              <span className="font-display text-lg sm:text-xl font-bold text-[#8B1E3F] block leading-none">
                 SwaraEthnics
               </span>
-              <span
-                className={`text-[10px] uppercase tracking-[0.2em] font-semibold transition-colors ${
-                  isGlass
-                    ? 'text-amber-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)]'
-                    : 'text-[#D97706]'
-                }`}
-              >
+              <span className="text-[10px] uppercase tracking-[0.2em] text-[#D97706] font-semibold">
                 Ethnic Wear
               </span>
             </div>
@@ -120,19 +136,11 @@ export default function Navbar() {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search mirror work, cotton, Navratri..."
-              className={`w-full pl-4 pr-10 py-2 text-sm rounded-full focus:outline-none transition-colors ${
-                isGlass
-                  ? 'bg-white/15 text-white placeholder:text-amber-100/85 border border-white/25 backdrop-blur-sm focus:bg-white focus:text-stone-800 focus:placeholder:text-stone-400'
-                  : 'bg-white border border-stone-200 focus:border-[#8B1E3F] focus:ring-1 focus:ring-[#8B1E3F]'
-              }`}
+              className="w-full pl-4 pr-10 py-2 text-sm bg-white border border-stone-200 rounded-full focus:outline-none focus:border-[#8B1E3F] focus:ring-1 focus:ring-[#8B1E3F]"
             />
             <button
               type="submit"
-              className={`absolute right-3 transition-colors ${
-                isGlass
-                  ? 'text-amber-100 hover:text-white'
-                  : 'text-stone-400 hover:text-[#8B1E3F]'
-              }`}
+              className="absolute right-3 text-stone-400 hover:text-[#8B1E3F]"
               aria-label="Search products"
             >
               <Search className="w-4 h-4" />
@@ -143,7 +151,7 @@ export default function Navbar() {
             <NavLink to="/" className={navLinkClass} end>
               Home
             </NavLink>
-            <GirlsDesktopMegaMenu transparent={isGlass} />
+            <GirlsDesktopMegaMenu />
             <NavLink to="/shop" className={navLinkClass}>
               Shop All
             </NavLink>
@@ -152,11 +160,7 @@ export default function Navbar() {
             </NavLink>
             <NavLink
               to="/shop?category=Navratri+Special"
-              className={`text-sm font-medium transition-colors ${
-                isGlass
-                  ? 'text-white/95 hover:text-amber-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
-                  : 'text-stone-700 hover:text-[#8B1E3F]'
-              }`}
+              className="text-sm font-medium text-stone-700 hover:text-[#8B1E3F]"
             >
               Navratri
             </NavLink>
@@ -179,11 +183,7 @@ export default function Navbar() {
           <div className="flex items-center gap-2 sm:gap-3">
             <Link
               to="/wishlist"
-              className={`relative p-2 rounded-full transition-colors ${
-                isGlass
-                  ? 'text-white hover:bg-white/15 hover:text-amber-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
-                  : 'hover:bg-amber-50 text-stone-700 hover:text-[#8B1E3F]'
-              }`}
+              className="relative p-2 rounded-full hover:bg-amber-50 text-stone-700 hover:text-[#8B1E3F] transition-colors"
               aria-label="My Wishlist"
             >
               <Heart className="w-5 h-5" />
@@ -196,11 +196,7 @@ export default function Navbar() {
 
             <Link
               to="/cart"
-              className={`relative p-2 rounded-full transition-colors ${
-                isGlass
-                  ? 'text-white hover:bg-white/15 hover:text-amber-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
-                  : 'hover:bg-amber-50 text-stone-700 hover:text-[#8B1E3F]'
-              }`}
+              className="relative p-2 rounded-full hover:bg-amber-50 text-stone-700 hover:text-[#8B1E3F] transition-colors"
               aria-label="Shopping Cart"
             >
               <ShoppingBag className="w-5 h-5" />
@@ -213,16 +209,12 @@ export default function Navbar() {
 
             {isAuthenticated ? (
               <div className="hidden sm:block">
-                <UserProfileMenu variant="storefront" transparent={isGlass} />
+                <UserProfileMenu variant="storefront" />
               </div>
             ) : (
               <Link
                 to="/login"
-                className={`hidden sm:inline-flex items-center gap-1.5 text-sm font-semibold px-4 py-2 rounded-full transition-colors ${
-                  isGlass
-                    ? 'bg-white/20 hover:bg-white/30 text-white border border-white/35 backdrop-blur-sm'
-                    : 'bg-[#8B1E3F] text-white hover:bg-[#6E1631]'
-                }`}
+                className="hidden sm:inline-flex items-center gap-1.5 text-sm font-semibold px-4 py-2 rounded-full bg-[#8B1E3F] text-white hover:bg-[#6E1631] transition-colors"
               >
                 <User className="w-4 h-4" />
                 Login
@@ -231,11 +223,7 @@ export default function Navbar() {
 
             <button
               onClick={() => setMobileOpen((o) => !o)}
-              className={`lg:hidden p-2 rounded-lg transition-colors ${
-                isGlass
-                  ? 'text-white hover:bg-white/15 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
-                  : 'text-stone-700 hover:bg-amber-50'
-              }`}
+              className="lg:hidden p-2 rounded-lg text-stone-700 hover:bg-amber-50"
               aria-label="Toggle Menu"
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -245,13 +233,7 @@ export default function Navbar() {
       </div>
 
       {mobileOpen && (
-        <div
-          className={`lg:hidden pointer-events-auto px-4 py-4 space-y-3 ${
-            isGlass
-              ? 'max-w-7xl mx-auto mt-2 mx-3 sm:mx-6 rounded-2xl bg-white/95 backdrop-blur-md border border-amber-200/80 shadow-2xl'
-              : 'border-t border-amber-200/70 bg-white'
-          }`}
-        >
+        <div className="lg:hidden border-t border-amber-200/70 bg-white px-4 py-4 space-y-3">
           <form onSubmit={handleSearch} className="relative">
             <input
               type="text"

@@ -105,10 +105,19 @@
     transform: scale(1.38);
     opacity: 0;
   }
-  100% {
-    transform: scale(1.38);
-    opacity: 0;
+}
+
+@keyframes marquee {
+  0% {
+    transform: translateX(100%);
   }
+  100% {
+    transform: translateX(-100%);
+  }
+}
+
+.animate-marquee {
+  animation: marquee 18s linear infinite;
 }
 
 .animate-whatsapp-pulse {

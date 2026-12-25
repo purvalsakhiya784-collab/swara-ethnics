@@ -117,13 +117,34 @@ const rollbackStock = async (decremented) => {
   }
 };
 
+const DEFAULT_ANNOUNCEMENT_TEXT =
+  'Handcrafted Kids Chaniya Choli • Free Pan-India Shipping above ₹1,499 • COD & WhatsApp Orders';
+
 const getStoreConfig = async (req, res) => {
   let homepageSections = null;
+  let announcement = {
+    enabled: true,
+    text: DEFAULT_ANNOUNCEMENT_TEXT,
+    bgColor: '#8B1E3F',
+    textColor: '#FEF3C7',
+    marquee: false,
+  };
   try {
     const setting = await StoreSetting.findOne({ key: 'default' })
-      .select('homepageSections')
+      .select(
+        'homepageSections announcementBar announcementEnabled announcementBgColor announcementTextColor announcementMarquee'
+      )
       .lean();
     homepageSections = setting?.homepageSections || null;
+    if (setting) {
+      announcement = {
+        enabled: setting.announcementEnabled !== false,
+        text: setting.announcementBar || DEFAULT_ANNOUNCEMENT_TEXT,
+        bgColor: setting.announcementBgColor || '#8B1E3F',
+        textColor: setting.announcementTextColor || '#FEF3C7',
+        marquee: Boolean(setting.announcementMarquee),
+      };
+    }
   } catch {
     homepageSections = null;
   }
@@ -133,6 +154,7 @@ const getStoreConfig = async (req, res) => {
     storeWhatsappNumber: process.env.STORE_WHATSAPP_NUMBER || '919925917011',
     storeName: process.env.STORE_NAME || 'SwaraEthnics',
     homepageSections,
+    announcement,
   });
 };
 
