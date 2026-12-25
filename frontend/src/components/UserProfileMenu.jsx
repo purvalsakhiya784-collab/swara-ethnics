@@ -157,14 +157,20 @@ export function CustomerProfileMenu() {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-2 text-sm font-medium text-stone-700 hover:text-[#8B1E3F] pl-1.5 pr-3 py-1 rounded-full bg-white border border-stone-200 hover:border-[#8B1E3F]/40 transition-colors shadow-xs"
+        className={`inline-flex items-center gap-2 text-sm font-medium pl-1.5 pr-3 py-1 rounded-full transition-colors shadow-xs ${
+          transparent
+            ? 'bg-white/20 text-white border border-white/40 backdrop-blur-sm hover:bg-white/30'
+            : 'text-stone-700 hover:text-[#8B1E3F] bg-white border border-stone-200 hover:border-[#8B1E3F]/40'
+        }`}
         aria-expanded={open}
         aria-label="Customer profile menu"
       >
         <UserAvatar user={user} size="xs" />
         <span className="max-w-[100px] truncate">{user?.name?.split(' ')[0] || 'Account'}</span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-stone-400 transition-transform ${open ? 'rotate-180' : ''}`}
+          className={`w-3.5 h-3.5 transition-transform ${
+            transparent ? 'text-amber-100' : 'text-stone-400'
+          } ${open ? 'rotate-180' : ''}`}
         />
       </button>
 
@@ -236,7 +242,7 @@ export function CustomerProfileMenu() {
   );
 }
 
-export default function UserProfileMenu({ variant = 'storefront' }) {
+export default function UserProfileMenu({ variant = 'storefront', transparent = false }) {
   const { isAdmin } = useAuth();
   if (isAdmin) {
     return <AdminProfileMenu variant={variant} />;

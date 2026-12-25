@@ -52,7 +52,7 @@ export const GIRLS_FEATURED_COLLECTIONS = [
   { label: 'Featured Products', to: '/shop?featured=true' },
 ];
 
-export function GirlsDesktopMegaMenu() {
+export function GirlsDesktopMegaMenu({ transparent = false }) {
   const [open, setOpen] = useState(false);
   const [dynamicCategories, setDynamicCategories] = useState([]);
   const closeTimerRef = useRef(null);
@@ -134,7 +134,13 @@ export function GirlsDesktopMegaMenu() {
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         className={`inline-flex items-center gap-1 text-sm font-medium transition-colors py-2 ${
-          open ? 'text-[#8B1E3F] font-semibold' : 'text-stone-700 hover:text-[#8B1E3F]'
+          transparent
+            ? open
+              ? 'text-amber-300 font-semibold drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
+              : 'text-white/95 hover:text-amber-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
+            : open
+            ? 'text-[#8B1E3F] font-semibold'
+            : 'text-stone-700 hover:text-[#8B1E3F]'
         }`}
       >
         <span>Girls</span>

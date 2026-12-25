@@ -120,7 +120,9 @@ export default function HeroBannerSlider({
               )}
 
               <div
-                className={`relative z-10 max-w-7xl mx-auto h-full px-4 sm:px-10 lg:px-14 pt-6 pb-12 sm:py-10 lg:py-12 grid ${
+                className={`relative z-10 max-w-7xl mx-auto h-full px-4 sm:px-10 lg:px-14 ${
+                  previewMode ? 'pt-6 pb-12 sm:py-10 lg:py-12' : 'pt-20 pb-12 sm:pt-24 sm:pb-10 lg:pt-20 lg:pb-12'
+                } grid ${
                   forceMobile ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-12'
                 } gap-4 sm:gap-6 lg:gap-10 ${vPosCls}`}
               >

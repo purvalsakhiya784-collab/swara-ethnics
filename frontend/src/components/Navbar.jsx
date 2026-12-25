@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   ShoppingBag,
   User,
@@ -25,7 +25,21 @@ export default function Navbar() {
   const { wishlistCount } = useWishlist();
   const [searchTerm, setSearchTerm] = useState('');
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const isHomePage = location.pathname === '/';
+  const isTransparent = isHomePage && !scrolled && !mobileOpen;
+
+  useEffect(() => {
+    const onScroll = () => {
+      setScrolled(window.scrollY > 36);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [location.pathname]);
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -36,26 +50,54 @@ export default function Navbar() {
 
   const navLinkClass = ({ isActive }) =>
     `text-sm font-medium transition-colors ${
-      isActive ? 'text-[#8B1E3F] font-semibold' : 'text-stone-700 hover:text-[#8B1E3F]'
+      isTransparent
+        ? isActive
+          ? 'text-amber-300 font-semibold drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
+          : 'text-white/95 hover:text-amber-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
+        : isActive
+        ? 'text-[#8B1E3F] font-semibold'
+        : 'text-stone-700 hover:text-[#8B1E3F]'
     }`;
 
   return (
-    <header className="sticky top-0 z-40 bg-[#FAF8F5]/95 backdrop-blur border-b border-amber-200/70 no-print">
-      <div className="bg-[#8B1E3F] text-amber-100 text-xs py-1.5 px-4 text-center font-medium tracking-wide">
-        Handcrafted Kids Chaniya Choli • Free Pan-India Shipping above ₹1,499 • COD & WhatsApp Orders
-      </div>
+    <header
+      className={`${
+        isHomePage ? 'fixed top-0 inset-x-0' : 'sticky top-0'
+      } z-40 transition-all duration-300 no-print ${
+        isTransparent
+          ? 'bg-transparent border-b border-transparent'
+          : 'bg-[#FAF8F5]/95 backdrop-blur border-b border-amber-200/70 shadow-sm'
+      }`}
+    >
+      {!isTransparent && (
+        <div className="bg-[#8B1E3F] text-amber-100 text-xs py-1.5 px-4 text-center font-medium tracking-wide">
+          Handcrafted Kids Chaniya Choli • Free Pan-India Shipping above ₹1,499 • COD &amp; WhatsApp Orders
+        </div>
+      )}
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 gap-4">
           <Link to="/" className="flex items-center gap-2.5 shrink-0">
-            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#8B1E3F] to-[#D97706] flex items-center justify-center text-white shadow-sm">
+            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#8B1E3F] to-[#D97706] flex items-center justify-center text-white shadow-sm ring-1 ring-white/30">
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <span className="font-display text-lg sm:text-xl font-bold text-[#8B1E3F] block leading-none">
+              <span
+                className={`font-display text-lg sm:text-xl font-bold block leading-none transition-colors ${
+                  isTransparent
+                    ? 'text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)]'
+                    : 'text-[#8B1E3F]'
+                }`}
+              >
                 SwaraEthnics
               </span>
-              <span className="text-[10px] uppercase tracking-[0.2em] text-[#D97706] font-semibold">
+              <span
+                className={`text-[10px] uppercase tracking-[0.2em] font-semibold transition-colors ${
+                  isTransparent
+                    ? 'text-amber-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)]'
+                    : 'text-[#D97706]'
+                }`}
+              >
                 Ethnic Wear
               </span>
             </div>
@@ -70,11 +112,19 @@ export default function Navbar() {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search mirror work, cotton, Navratri..."
-              className="w-full pl-4 pr-10 py-2 text-sm bg-white border border-stone-200 rounded-full focus:outline-none focus:border-[#8B1E3F] focus:ring-1 focus:ring-[#8B1E3F]"
+              className={`w-full pl-4 pr-10 py-2 text-sm rounded-full focus:outline-none transition-colors ${
+                isTransparent
+                  ? 'bg-white/20 text-white placeholder:text-amber-100/85 border border-white/35 backdrop-blur-sm focus:bg-white focus:text-stone-800 focus:placeholder:text-stone-400'
+                  : 'bg-white border border-stone-200 focus:border-[#8B1E3F] focus:ring-1 focus:ring-[#8B1E3F]'
+              }`}
             />
             <button
               type="submit"
-              className="absolute right-3 text-stone-400 hover:text-[#8B1E3F]"
+              className={`absolute right-3 transition-colors ${
+                isTransparent
+                  ? 'text-amber-100 hover:text-white'
+                  : 'text-stone-400 hover:text-[#8B1E3F]'
+              }`}
               aria-label="Search products"
             >
               <Search className="w-4 h-4" />
@@ -85,7 +135,7 @@ export default function Navbar() {
             <NavLink to="/" className={navLinkClass} end>
               Home
             </NavLink>
-            <GirlsDesktopMegaMenu />
+            <GirlsDesktopMegaMenu transparent={isTransparent} />
             <NavLink to="/shop" className={navLinkClass}>
               Shop All
             </NavLink>
@@ -94,7 +144,11 @@ export default function Navbar() {
             </NavLink>
             <NavLink
               to="/shop?category=Navratri+Special"
-              className="text-sm font-medium text-stone-700 hover:text-[#8B1E3F]"
+              className={`text-sm font-medium transition-colors ${
+                isTransparent
+                  ? 'text-white/95 hover:text-amber-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
+                  : 'text-stone-700 hover:text-[#8B1E3F]'
+              }`}
             >
               Navratri
             </NavLink>
@@ -117,7 +171,11 @@ export default function Navbar() {
           <div className="flex items-center gap-2 sm:gap-3">
             <Link
               to="/wishlist"
-              className="relative p-2 rounded-full hover:bg-amber-50 text-stone-700 hover:text-[#8B1E3F] transition-colors"
+              className={`relative p-2 rounded-full transition-colors ${
+                isTransparent
+                  ? 'text-white hover:bg-white/15 hover:text-amber-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
+                  : 'hover:bg-amber-50 text-stone-700 hover:text-[#8B1E3F]'
+              }`}
               aria-label="My Wishlist"
             >
               <Heart className="w-5 h-5" />
@@ -130,7 +188,11 @@ export default function Navbar() {
 
             <Link
               to="/cart"
-              className="relative p-2 rounded-full hover:bg-amber-50 text-stone-700 hover:text-[#8B1E3F] transition-colors"
+              className={`relative p-2 rounded-full transition-colors ${
+                isTransparent
+                  ? 'text-white hover:bg-white/15 hover:text-amber-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
+                  : 'hover:bg-amber-50 text-stone-700 hover:text-[#8B1E3F]'
+              }`}
               aria-label="Shopping Cart"
             >
               <ShoppingBag className="w-5 h-5" />
@@ -143,12 +205,16 @@ export default function Navbar() {
 
             {isAuthenticated ? (
               <div className="hidden sm:block">
-                <UserProfileMenu variant="storefront" />
+                <UserProfileMenu variant="storefront" transparent={isTransparent} />
               </div>
             ) : (
               <Link
                 to="/login"
-                className="hidden sm:inline-flex items-center gap-1.5 text-sm font-semibold px-4 py-2 rounded-full bg-[#8B1E3F] text-white hover:bg-[#6E1631] transition-colors"
+                className={`hidden sm:inline-flex items-center gap-1.5 text-sm font-semibold px-4 py-2 rounded-full transition-colors ${
+                  isTransparent
+                    ? 'bg-white/20 hover:bg-white/30 text-white border border-white/40 backdrop-blur-sm'
+                    : 'bg-[#8B1E3F] text-white hover:bg-[#6E1631]'
+                }`}
               >
                 <User className="w-4 h-4" />
                 Login
@@ -157,7 +223,11 @@ export default function Navbar() {
 
             <button
               onClick={() => setMobileOpen((o) => !o)}
-              className="lg:hidden p-2 rounded-lg text-stone-700 hover:bg-amber-50"
+              className={`lg:hidden p-2 rounded-lg transition-colors ${
+                isTransparent
+                  ? 'text-white hover:bg-white/15 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]'
+                  : 'text-stone-700 hover:bg-amber-50'
+              }`}
               aria-label="Toggle Menu"
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
