@@ -80,7 +80,7 @@ export default function Navbar() {
       <div
         className={
           isGlass
-            ? 'max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-2.5 pointer-events-auto'
+            ? 'max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pointer-events-auto'
             : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8'
         }
       >
