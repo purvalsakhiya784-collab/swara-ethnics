@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /login
+Disallow: /register
+Disallow: /cart
+Disallow: /wishlist
+Disallow: /checkout
+Disallow: /orders
+Disallow: /profile
+
+Sitemap: https://swara-ethnics-frontend.onrender.com/sitemap.xml
