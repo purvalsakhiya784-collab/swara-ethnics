@@ -187,6 +187,7 @@ export default function HomePage() {
   const [reels, setReels] = useState([]);
   const [reelsLoading, setReelsLoading] = useState(true);
   const [dynamicCategories, setDynamicCategories] = useState([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [heroBanners, setHeroBanners] = useState(() =>
     readCachedSlides(HERO_BANNERS_CACHE_KEY)
   );
@@ -302,7 +303,10 @@ export default function HomePage() {
         }
       })
       .finally(() => {
-        if (active) setReelsLoading(false);
+        if (active) {
+          setReelsLoading(false);
+          setCategoriesLoading(false);
+        }
       });
     return () => {
       active = false;
@@ -346,7 +350,19 @@ export default function HomePage() {
         />
       )}
 
-      {dynamicCategories.length > 0 && (
+      {categoriesLoading && dynamicCategories.length === 0 ? (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-6" aria-hidden="true">
+          <div className="mb-6 space-y-2">
+            <div className="h-3 w-32 bg-amber-100 rounded animate-pulse" />
+            <div className="h-7 w-64 bg-stone-200 rounded animate-pulse" />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <div key={n} className="h-28 rounded-2xl bg-stone-200/70 animate-pulse" />
+            ))}
+          </div>
+        </section>
+      ) : dynamicCategories.length > 0 && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-6">
           <div className="mb-6">
             <p className="text-xs font-bold uppercase tracking-widest text-[#D97706]">

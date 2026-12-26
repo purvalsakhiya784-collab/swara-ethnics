@@ -100,24 +100,29 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-amber-200/70 shadow-xs no-print">
-      {announcement && announcement.isVisible && announcement.text && (
-        <div
-          className="text-xs py-1.5 px-4 text-center font-medium tracking-wide overflow-hidden"
-          style={{
-            backgroundColor: announcement.bgColor,
-            color: announcement.textColor,
-          }}
-        >
-          <span
-            className={
-              announcement.marquee
-                ? 'inline-block animate-marquee whitespace-nowrap'
-                : 'block'
-            }
+      {announcement === null ? (
+        <div className="h-7 bg-[#8B1E3F]" aria-hidden="true" />
+      ) : (
+        announcement.isVisible &&
+        announcement.text && (
+          <div
+            className="h-7 flex items-center justify-center text-[11px] sm:text-xs px-3 sm:px-4 text-center font-medium tracking-wide overflow-hidden"
+            style={{
+              backgroundColor: announcement.bgColor,
+              color: announcement.textColor,
+            }}
           >
-            {announcement.text}
-          </span>
-        </div>
+            <span
+              className={
+                announcement.marquee
+                  ? 'inline-block animate-marquee whitespace-nowrap'
+                  : 'block truncate max-w-full'
+              }
+            >
+              {announcement.text}
+            </span>
+          </div>
+        )
       )}
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
