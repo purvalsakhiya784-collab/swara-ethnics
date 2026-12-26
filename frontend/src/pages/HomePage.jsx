@@ -438,9 +438,10 @@ export default function HomePage() {
                   )
                   : null;
                 const primarySrc = card.image || fallbackProd?.images?.[0]?.url || '/uploads/samples/coord-magenta-1.jpg';
-                const imgSrc = resolveImageUrl(primarySrc);
+                const imgSrc = resolveImageUrl(primarySrc, { width: 800 });
                 const fallbackSrc = resolveImageUrl(
-                  fallbackProd?.images?.[0]?.url || '/uploads/samples/coord-magenta-1.jpg'
+                  fallbackProd?.images?.[0]?.url || '/uploads/samples/coord-magenta-1.jpg',
+                  { width: 800 }
                 );
                 return (
                   <Link
@@ -451,7 +452,10 @@ export default function HomePage() {
                     <img
                       src={imgSrc}
                       alt={card.title}
+                      width={400}
+                      height={500}
                       loading="lazy"
+                      decoding="async"
                       onError={(e) => {
                         if (e.currentTarget.src !== fallbackSrc) {
                           e.currentTarget.src = fallbackSrc;

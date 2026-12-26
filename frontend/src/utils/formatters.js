@@ -8,7 +8,24 @@ const BACKEND_ORIGIN = /^https?:\/\//i.test(RAW_API_URL)
   ? RAW_API_URL.replace(/\/api\/?$/i, '').replace(/\/+$/, '')
   : '';
 
-export const resolveImageUrl = (url) => {
+export const optimizeCloudinaryUrl = (url, options = {}) => {
+  if (!url || typeof url !== 'string') return '';
+  if (!/^https?:\/\/res\.cloudinary\.com\/.+\/image\/upload\//i.test(url)) {
+    return url;
+  }
+  const { width, quality = 'auto' } = options;
+  const parts = ['f_auto', `q_${quality}`];
+  if (width && Number.isFinite(Number(width))) {
+    parts.push(`w_${Math.round(Number(width))}`, 'c_limit');
+  }
+  const transform = parts.join(',');
+  return url.replace(
+    /(\/image\/upload\/)(?!f_auto|q_|w_|c_)/i,
+    `$1${transform}/`
+  );
+};
+
+export const resolveImageUrl = (url, options = {}) => {
   if (!url || typeof url !== 'string') return '';
   const trimmed = url.trim();
   const localUploadMatch = trimmed.match(
@@ -23,7 +40,7 @@ export const resolveImageUrl = (url) => {
     normalized.startsWith('data:') ||
     normalized.startsWith('blob:')
   ) {
-    return normalized;
+    return optimizeCloudinaryUrl(normalized, options);
   }
 
   if (normalized.startsWith('/uploads/')) {

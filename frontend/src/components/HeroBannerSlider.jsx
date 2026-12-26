@@ -74,9 +74,11 @@ export default function HeroBannerSlider({
         style={{ transform: `translateX(-${safeIdx * 100}%)` }}
       >
         {banners.map((slide, idx) => {
-          const deskImg = slide.desktopImage ? resolveImageUrl(slide.desktopImage) : '';
+          const deskImg = slide.desktopImage
+            ? resolveImageUrl(slide.desktopImage, { width: 1000 })
+            : '';
           const mobImg = slide.mobileImage
-            ? resolveImageUrl(slide.mobileImage)
+            ? resolveImageUrl(slide.mobileImage, { width: 700 })
             : deskImg;
           const portraitImg = forceMobile
             ? mobImg || resolveImageUrl(fallbackImage)
@@ -232,11 +234,14 @@ export default function HeroBannerSlider({
                       <img
                         src={
                           forceMobile
-                            ? mobImg || resolveImageUrl(fallbackImage)
-                            : mobImg || deskImg || resolveImageUrl(fallbackImage)
+                            ? mobImg || resolveImageUrl(fallbackImage, { width: 700 })
+                            : mobImg || deskImg || resolveImageUrl(fallbackImage, { width: 1000 })
                         }
                         alt={slide.highlightedText || slide.title}
+                        width={600}
+                        height={760}
                         loading={idx === 0 ? 'eager' : 'lazy'}
+                        decoding={idx === 0 ? 'sync' : 'async'}
                         fetchpriority={idx === 0 ? 'high' : 'auto'}
                         className={`block w-full h-full object-cover ${imgPosCls}`}
                       />

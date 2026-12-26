@@ -138,13 +138,16 @@ export default function AdSlot({
               {ad.desktopImage && (
                 <source
                   media="(min-width: 1024px)"
-                  srcSet={resolveImageUrl(ad.desktopImage)}
+                  srcSet={resolveImageUrl(ad.desktopImage, { width: 1600 })}
                 />
               )}
               <img
-                src={resolveImageUrl(ad.mobileImage || ad.desktopImage)}
+                src={resolveImageUrl(ad.mobileImage || ad.desktopImage, { width: 900 })}
                 alt={ad.title}
+                width={1920}
+                height={1080}
                 loading={isHeroTop && safeIdx === 0 ? 'eager' : 'lazy'}
+                decoding={isHeroTop && safeIdx === 0 ? 'sync' : 'async'}
                 fetchpriority={isHeroTop && safeIdx === 0 ? 'high' : 'auto'}
                 className="w-full h-auto block group-hover:scale-[1.01] transition-transform duration-500"
               />

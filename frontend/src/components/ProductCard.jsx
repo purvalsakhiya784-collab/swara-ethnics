@@ -45,9 +45,12 @@ export default function ProductCard({ product }) {
           images.map((img, idx) => (
             <img
               key={`${img.url}-${idx}`}
-              src={resolveImageUrl(img.url)}
+              src={resolveImageUrl(img.url, { width: 600 })}
               alt={idx === 0 ? product.name : `${product.name} view ${idx + 1}`}
-              loading={idx < 2 ? 'eager' : 'lazy'}
+              width={400}
+              height={500}
+              loading="lazy"
+              decoding="async"
               onError={(e) => {
                 const fallback = resolveImageUrl('/uploads/samples/coord-magenta-1.jpg');
                 if (e.currentTarget.src !== fallback && !e.currentTarget.dataset.fallbackApplied) {

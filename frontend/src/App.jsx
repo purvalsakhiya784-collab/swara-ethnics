@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import ErrorBoundary from './components/ErrorBoundary';
 import { trackPageView } from './utils/analytics';
 import { AuthProvider } from './context/AuthContext';
@@ -10,44 +10,53 @@ import { NotificationProvider } from './context/NotificationContext';
 import { TermsProvider } from './context/TermsContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
-import DelayedLoginModal from './components/DelayedLoginModal';
 import FloatingActionButtons from './components/FloatingActionButtons';
-import AdPopupBanner from './components/AdPopupBanner';
 import ProtectedRoute from './components/ProtectedRoute';
-import HomePage from './pages/HomePage';
-import ShopPage from './pages/ShopPage';
-import ProductDetailPage from './pages/ProductDetailPage';
-import CartPage from './pages/CartPage';
-import CheckoutPage from './pages/CheckoutPage';
-import OrdersPage from './pages/OrdersPage';
-import ProfilePage from './pages/ProfilePage';
-import WishlistPage from './pages/WishlistPage';
-import ReelsPage from './pages/ReelsPage';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import TermsAndConditionsPage from './pages/TermsAndConditionsPage';
-import AdminDashboardPage from './pages/AdminDashboardPage';
-import { AdminPersistentShell } from './components/AdminLayout';
 import TrustFeaturesSection from './components/TrustFeaturesSection';
-import AdminProductsPage from './pages/AdminProductsPage';
-import AdminHomepageProductsPage from './pages/AdminHomepageProductsPage';
-import AdminHeroManagerPage from './pages/AdminHeroManagerPage';
-import AdminOrdersPage from './pages/AdminOrdersPage';
-import AdminCustomersPage from './pages/AdminCustomersPage';
-import AdminCouponsPage from './pages/AdminCouponsPage';
-import AdminInventoryPage from './pages/AdminInventoryPage';
-import AdminAnalyticsPage from './pages/AdminAnalyticsPage';
-import AdminReelsPage from './pages/AdminReelsPage';
-import AdminCategoriesPage from './pages/AdminCategoriesPage';
-import AdminProfilePage from './pages/AdminProfilePage';
-import AdminTermsPage from './pages/AdminTermsPage';
-import AdminAdsPage from './pages/AdminAdsPage';
-import {
-  AdminReviewsPage,
-  AdminWishlistInsightsPage,
-  AdminNotificationsPage,
-  AdminSettingsPage,
-} from './pages/AdminWorkspacePages';
+import HomePage from './pages/HomePage';
+
+const DelayedLoginModal = lazy(() => import('./components/DelayedLoginModal'));
+const AdPopupBanner = lazy(() => import('./components/AdPopupBanner'));
+const ShopPage = lazy(() => import('./pages/ShopPage'));
+const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage'));
+const CartPage = lazy(() => import('./pages/CartPage'));
+const CheckoutPage = lazy(() => import('./pages/CheckoutPage'));
+const OrdersPage = lazy(() => import('./pages/OrdersPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const WishlistPage = lazy(() => import('./pages/WishlistPage'));
+const ReelsPage = lazy(() => import('./pages/ReelsPage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const TermsAndConditionsPage = lazy(() => import('./pages/TermsAndConditionsPage'));
+const AdminPersistentShell = lazy(() =>
+  import('./components/AdminLayout').then((m) => ({ default: m.AdminPersistentShell }))
+);
+const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage'));
+const AdminProductsPage = lazy(() => import('./pages/AdminProductsPage'));
+const AdminHomepageProductsPage = lazy(() => import('./pages/AdminHomepageProductsPage'));
+const AdminHeroManagerPage = lazy(() => import('./pages/AdminHeroManagerPage'));
+const AdminOrdersPage = lazy(() => import('./pages/AdminOrdersPage'));
+const AdminCustomersPage = lazy(() => import('./pages/AdminCustomersPage'));
+const AdminCouponsPage = lazy(() => import('./pages/AdminCouponsPage'));
+const AdminInventoryPage = lazy(() => import('./pages/AdminInventoryPage'));
+const AdminAnalyticsPage = lazy(() => import('./pages/AdminAnalyticsPage'));
+const AdminReelsPage = lazy(() => import('./pages/AdminReelsPage'));
+const AdminCategoriesPage = lazy(() => import('./pages/AdminCategoriesPage'));
+const AdminProfilePage = lazy(() => import('./pages/AdminProfilePage'));
+const AdminTermsPage = lazy(() => import('./pages/AdminTermsPage'));
+const AdminAdsPage = lazy(() => import('./pages/AdminAdsPage'));
+const AdminReviewsPage = lazy(() =>
+  import('./pages/AdminWorkspacePages').then((m) => ({ default: m.AdminReviewsPage }))
+);
+const AdminWishlistInsightsPage = lazy(() =>
+  import('./pages/AdminWorkspacePages').then((m) => ({ default: m.AdminWishlistInsightsPage }))
+);
+const AdminNotificationsPage = lazy(() =>
+  import('./pages/AdminWorkspacePages').then((m) => ({ default: m.AdminNotificationsPage }))
+);
+const AdminSettingsPage = lazy(() =>
+  import('./pages/AdminWorkspacePages').then((m) => ({ default: m.AdminSettingsPage }))
+);
 
 function AppShell() {
   const location = useLocation();
@@ -64,6 +73,13 @@ function AppShell() {
       {!isAdminRoute && <Navbar />}
       <main className="flex-1">
         <ErrorBoundary key={location.pathname}>
+        <Suspense
+          fallback={
+            <div className="min-h-[60vh] flex items-center justify-center">
+              <div className="w-8 h-8 rounded-full border-2 border-[#8B1E3F] border-t-transparent animate-spin" />
+            </div>
+          }
+        >
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/shop" element={<ShopPage />} />
@@ -130,13 +146,18 @@ function AppShell() {
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
         </ErrorBoundary>
       </main>
       {!isAdminRoute && <TrustFeaturesSection />}
       {!isAdminRoute && <Footer />}
       {!isAdminRoute && <FloatingActionButtons />}
-      {!isAdminRoute && <DelayedLoginModal />}
-      {!isAdminRoute && <AdPopupBanner />}
+      {!isAdminRoute && (
+        <Suspense fallback={null}>
+          <DelayedLoginModal />
+          <AdPopupBanner />
+        </Suspense>
+      )}
     </div>
   );
 }
