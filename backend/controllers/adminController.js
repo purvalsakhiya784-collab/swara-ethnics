@@ -1338,6 +1338,8 @@ const ALLOWED_THUMB_MIMES = new Set([
   'image/png',
   'image/webp',
 ]);
+const ALLOWED_VIDEO_MIMES = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const MAX_THUMB_BYTES = 5 * 1024 * 1024;
 
 const updateReelAdmin = async (req, res, next) => {
@@ -1348,8 +1350,33 @@ const updateReelAdmin = async (req, res, next) => {
       return next(new Error('Reel not found'));
     }
 
+    if (req.body?.title !== undefined && !String(req.body.title).trim()) {
+      res.status(400);
+      return next(new Error('Reel title is required'));
+    }
+
+    const oldVideoPublicId = reel.videoPublicId || '';
     const oldThumbnailPublicId = reel.thumbnailPublicId || '';
+    let shouldDeleteOldVideo = false;
     let shouldDeleteOldThumb = false;
+
+    const videoFile = req.files?.video?.[0];
+    if (videoFile) {
+      if (!ALLOWED_VIDEO_MIMES.has(videoFile.mimetype)) {
+        res.status(400);
+        return next(new Error('Video must be an MP4, WEBM, or MOV file'));
+      }
+      if (videoFile.size > MAX_VIDEO_BYTES) {
+        res.status(400);
+        return next(new Error('Video file must be 50MB or smaller'));
+      }
+      const uploadedVideo = await uploadReelFile(videoFile, 'video');
+      reel.videoUrl = uploadedVideo.url;
+      reel.videoPublicId = uploadedVideo.public_id || '';
+      shouldDeleteOldVideo = Boolean(
+        oldVideoPublicId && oldVideoPublicId !== reel.videoPublicId
+      );
+    }
 
     const thumbFile = req.files?.thumbnail?.[0] || req.file;
     if (thumbFile) {
@@ -1389,6 +1416,8 @@ const updateReelAdmin = async (req, res, next) => {
     ];
     for (const field of allowedFields) {
       if (req.body?.[field] === undefined) continue;
+      if (field === 'videoUrl' && videoFile) continue;
+      if (field === 'thumbnailUrl' && thumbFile) continue;
       if (field === 'productId') {
         reel.productId =
           req.body.productId && mongoose.Types.ObjectId.isValid(req.body.productId)
@@ -1399,14 +1428,22 @@ const updateReelAdmin = async (req, res, next) => {
       } else if (['isFeatured', 'isPublished', 'isActive'].includes(field)) {
         reel[field] = req.body[field] === true || req.body[field] === 'true';
       } else {
-        reel[field] = req.body[field];
+        reel[field] = typeof req.body[field] === 'string' ? req.body[field].trim() : req.body[field];
       }
+    }
+
+    if (!reel.videoUrl) {
+      res.status(400);
+      return next(new Error('Video file or URL is required'));
     }
 
     await reel.save();
 
+    if (shouldDeleteOldVideo && oldVideoPublicId) {
+      await deleteProductImage(oldVideoPublicId, 'video').catch(() => {});
+    }
     if (shouldDeleteOldThumb && oldThumbnailPublicId) {
-      await deleteProductImage(oldThumbnailPublicId).catch(() => {});
+      await deleteProductImage(oldThumbnailPublicId, 'image').catch(() => {});
     }
 
     const populated = await Reel.findById(reel._id)

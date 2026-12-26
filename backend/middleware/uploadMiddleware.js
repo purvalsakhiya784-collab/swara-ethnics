@@ -117,7 +117,7 @@ const uploadProductImages = async (files, req) => {
   return Promise.all(files.map((file) => saveBufferLocally(file, req)));
 };
 
-const deleteProductImage = async (publicId) => {
+const deleteProductImage = async (publicId, resourceType = 'image') => {
   if (!publicId) return { result: 'ignored' };
   if (publicId.startsWith('local:')) {
     const filename = publicId.replace('local:', '');
@@ -128,7 +128,7 @@ const deleteProductImage = async (publicId) => {
     return { result: 'ok' };
   }
   if (ensureCloudinaryConfig()) {
-    return cloudinary.uploader.destroy(publicId);
+    return cloudinary.uploader.destroy(publicId, { resource_type: resourceType });
   }
   return { result: 'skipped' };
 };

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Video,
   Plus,
+  Pencil,
   Trash2,
   Eye,
   EyeOff,
@@ -23,16 +24,20 @@ export default function AdminReelsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  const [editingReel, setEditingReel] = useState(null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
   const [thumbnailUrl, setThumbnailUrl] = useState('');
   const [videoFile, setVideoFile] = useState(null);
+  const [videoPreviewUrl, setVideoPreviewUrl] = useState('');
   const [thumbFile, setThumbFile] = useState(null);
+  const [thumbPreviewUrl, setThumbPreviewUrl] = useState('');
   const [productId, setProductId] = useState('');
   const [sortOrder, setSortOrder] = useState(0);
   const [isFeatured, setIsFeatured] = useState(false);
   const [isPublished, setIsPublished] = useState(true);
+  const [uploadProgress, setUploadProgress] = useState(0);
 
   const [thumbModalReel, setThumbModalReel] = useState(null);
   const [newThumbFile, setNewThumbFile] = useState(null);
@@ -67,8 +72,97 @@ export default function AdminReelsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleCreate = async (e) => {
+  const resetForm = () => {
+    if (videoPreviewUrl && videoPreviewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(videoPreviewUrl);
+    }
+    if (thumbPreviewUrl && thumbPreviewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(thumbPreviewUrl);
+    }
+    setEditingReel(null);
+    setTitle('');
+    setDescription('');
+    setVideoUrl('');
+    setThumbnailUrl('');
+    setVideoFile(null);
+    setVideoPreviewUrl('');
+    setThumbFile(null);
+    setThumbPreviewUrl('');
+    setProductId('');
+    setSortOrder(0);
+    setIsFeatured(false);
+    setIsPublished(true);
+    setUploadProgress(0);
+  };
+
+  const startEdit = (reel) => {
+    if (videoPreviewUrl && videoPreviewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(videoPreviewUrl);
+    }
+    if (thumbPreviewUrl && thumbPreviewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(thumbPreviewUrl);
+    }
+    setEditingReel(reel);
+    setTitle(reel.title || '');
+    setDescription(reel.description || '');
+    setVideoUrl(reel.videoUrl || '');
+    setThumbnailUrl(reel.thumbnailUrl || '');
+    setVideoFile(null);
+    setVideoPreviewUrl(reel.videoUrl ? resolveImageUrl(reel.videoUrl) : '');
+    setThumbFile(null);
+    setThumbPreviewUrl(reel.thumbnailUrl ? resolveImageUrl(reel.thumbnailUrl) : '');
+    setProductId(reel.productId?._id || reel.productId || '');
+    setSortOrder(Number(reel.sortOrder) || 0);
+    setIsFeatured(Boolean(reel.isFeatured));
+    setIsPublished(reel.isPublished !== false);
+    setUploadProgress(0);
+  };
+
+  const handleVideoFilePick = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const allowed = ['video/mp4', 'video/webm', 'video/quicktime'];
+    const extOk = /\.(mp4|webm|mov)$/i.test(file.name || '');
+    if (!allowed.includes(file.type) && !extOk) {
+      showToast('Please select a valid MP4, WEBM, or MOV video file', 'error');
+      return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      showToast('Video file must be 50MB or smaller', 'error');
+      return;
+    }
+    if (videoPreviewUrl && videoPreviewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(videoPreviewUrl);
+    }
+    setVideoFile(file);
+    setVideoPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const handleFormThumbPick = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    const extOk = /\.(jpg|jpeg|png|webp)$/i.test(file.name || '');
+    if (!allowed.includes(file.type) && !extOk) {
+      showToast('Thumbnail must be JPG, PNG, or WEBP', 'error');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Thumbnail image must be 5MB or smaller', 'error');
+      return;
+    }
+    if (thumbPreviewUrl && thumbPreviewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(thumbPreviewUrl);
+    }
+    setThumbFile(file);
+    setThumbPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     if (!title.trim()) {
       showToast('Reel title is required', 'error');
       return;
@@ -79,40 +173,49 @@ export default function AdminReelsPage() {
     }
 
     setSaving(true);
+    setUploadProgress(0);
     try {
       const fd = new FormData();
       fd.append('title', title.trim());
       fd.append('description', description.trim());
-      if (videoUrl.trim()) fd.append('videoUrl', videoUrl.trim());
-      if (thumbnailUrl.trim()) fd.append('thumbnailUrl', thumbnailUrl.trim());
+      if (!videoFile && videoUrl.trim()) fd.append('videoUrl', videoUrl.trim());
+      if (!thumbFile && thumbnailUrl.trim()) fd.append('thumbnailUrl', thumbnailUrl.trim());
       if (videoFile) fd.append('video', videoFile);
       if (thumbFile) fd.append('thumbnail', thumbFile);
-      if (productId) fd.append('productId', productId);
+      fd.append('productId', productId || '');
       fd.append('sortOrder', String(Number(sortOrder) || 0));
       fd.append('isFeatured', String(isFeatured));
       fd.append('isPublished', String(isPublished));
       fd.append('isActive', 'true');
 
-      await api.post('/admin/reels', fd, {
+      const config = {
         headers: { 'Content-Type': 'multipart/form-data' },
-      });
+        onUploadProgress: (evt) => {
+          if (evt.total) {
+            setUploadProgress(Math.round((evt.loaded * 100) / evt.total));
+          }
+        },
+      };
 
-      showToast('Reel saved successfully');
-      setTitle('');
-      setDescription('');
-      setVideoUrl('');
-      setThumbnailUrl('');
-      setVideoFile(null);
-      setThumbFile(null);
-      setProductId('');
-      setSortOrder(0);
-      setIsFeatured(false);
-      setIsPublished(true);
-      loadData();
+      if (editingReel) {
+        const { data } = await api.put(`/admin/reels/${editingReel._id}`, fd, config);
+        setReels((prev) => prev.map((r) => (r._id === editingReel._id ? data : r)));
+        showToast('Reel updated successfully');
+        resetForm();
+      } else {
+        await api.post('/admin/reels', fd, config);
+        showToast('Reel saved successfully');
+        resetForm();
+        loadData();
+      }
     } catch (err) {
-      showToast(getErrorMessage(err, 'Failed to upload reel'), 'error');
+      showToast(
+        getErrorMessage(err, editingReel ? 'Failed to update reel' : 'Failed to upload reel'),
+        'error'
+      );
     } finally {
       setSaving(false);
+      setUploadProgress(0);
     }
   };
 
@@ -225,13 +328,25 @@ export default function AdminReelsPage() {
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <form
-          onSubmit={handleCreate}
+          onSubmit={handleSubmit}
           className="lg:col-span-5 bg-white rounded-2xl border border-amber-200/80 p-5 shadow-xs space-y-3.5 h-fit"
         >
-          <h2 className="font-display text-lg font-bold text-[#8B1E3F] flex items-center gap-2">
-            <Video className="w-4 h-4 text-[#D97706]" />
-            Add Shoppable Reel
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-bold text-[#8B1E3F] flex items-center gap-2">
+              <Video className="w-4 h-4 text-[#D97706]" />
+              {editingReel ? 'Edit Shoppable Reel' : 'Add Shoppable Reel'}
+            </h2>
+            {editingReel && (
+              <button
+                type="button"
+                onClick={resetForm}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-stone-100 hover:bg-stone-200 text-stone-700"
+              >
+                <X className="w-3.5 h-3.5" />
+                Cancel Edit
+              </button>
+            )}
+          </div>
 
           <div>
             <label className="block text-xs font-semibold text-stone-700 mb-1">
@@ -262,24 +377,44 @@ export default function AdminReelsPage() {
 
           <div className="p-3 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2">
             <label className="block text-xs font-semibold text-stone-700">
-              Upload Video (MP4/WEBM/MOV) or Paste Video URL *
+              {editingReel
+                ? 'Replace Video (MP4/WEBM/MOV) or Keep Existing'
+                : 'Upload Video (MP4/WEBM/MOV) or Paste Video URL *'}
             </label>
+            {(videoPreviewUrl || (!videoFile && videoUrl)) && (
+              <div className="rounded-xl overflow-hidden bg-stone-900 border border-amber-200/70 max-h-48">
+                <video
+                  src={videoPreviewUrl || resolveImageUrl(videoUrl)}
+                  controls
+                  muted
+                  playsInline
+                  className="w-full max-h-48 object-contain mx-auto"
+                />
+              </div>
+            )}
             <label className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-dashed border-[#8B1E3F]/50 text-xs font-semibold text-[#8B1E3F] cursor-pointer hover:bg-rose-50/40">
               <Upload className="w-4 h-4" />
               <span className="truncate">
-                {videoFile ? videoFile.name : 'Choose Video File (up to 50MB)'}
+                {videoFile
+                  ? videoFile.name
+                  : editingReel
+                  ? 'Upload Replacement Video (max 50MB)'
+                  : 'Choose Video File (up to 50MB)'}
               </span>
               <input
                 type="file"
-                accept="video/mp4,video/webm,video/quicktime"
+                accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
                 className="hidden"
-                onChange={(e) => setVideoFile(e.target.files?.[0] || null)}
+                onChange={handleVideoFilePick}
               />
             </label>
             <input
               type="text"
               value={videoUrl}
-              onChange={(e) => setVideoUrl(e.target.value)}
+              onChange={(e) => {
+                setVideoUrl(e.target.value);
+                if (!videoFile) setVideoPreviewUrl(e.target.value ? resolveImageUrl(e.target.value) : '');
+              }}
               placeholder="Or paste video URL (https://... or /uploads/...)"
               className="w-full px-3 py-2 text-xs bg-white border border-stone-300 rounded-xl"
             />
@@ -287,24 +422,40 @@ export default function AdminReelsPage() {
 
           <div className="p-3 rounded-xl bg-[#FAF8F5] border border-stone-200 space-y-2">
             <label className="block text-xs font-semibold text-stone-700">
-              Thumbnail Image (Optional)
+              {editingReel ? 'Thumbnail Image (Keep or Replace)' : 'Thumbnail Image (Optional)'}
             </label>
+            {(thumbPreviewUrl || (!thumbFile && thumbnailUrl)) && (
+              <div className="rounded-xl overflow-hidden bg-white border border-stone-200 h-28 flex items-center justify-center">
+                <img
+                  src={thumbPreviewUrl || resolveImageUrl(thumbnailUrl)}
+                  alt="Thumbnail preview"
+                  className="max-h-28 w-auto object-contain"
+                />
+              </div>
+            )}
             <label className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-dashed border-stone-300 text-xs font-semibold text-stone-700 cursor-pointer hover:bg-stone-50">
               <Upload className="w-4 h-4" />
               <span className="truncate">
-                {thumbFile ? thumbFile.name : 'Choose Thumbnail Image'}
+                {thumbFile
+                  ? thumbFile.name
+                  : editingReel
+                  ? 'Upload Replacement Thumbnail'
+                  : 'Choose Thumbnail Image'}
               </span>
               <input
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
                 className="hidden"
-                onChange={(e) => setThumbFile(e.target.files?.[0] || null)}
+                onChange={handleFormThumbPick}
               />
             </label>
             <input
               type="text"
               value={thumbnailUrl}
-              onChange={(e) => setThumbnailUrl(e.target.value)}
+              onChange={(e) => {
+                setThumbnailUrl(e.target.value);
+                if (!thumbFile) setThumbPreviewUrl(e.target.value ? resolveImageUrl(e.target.value) : '');
+              }}
               placeholder="Or paste thumbnail URL"
               className="w-full px-3 py-2 text-xs bg-white border border-stone-300 rounded-xl"
             />
@@ -368,8 +519,16 @@ export default function AdminReelsPage() {
             disabled={saving}
             className="w-full py-2.5 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
           >
-            <Plus className="w-4 h-4" />
-            {saving ? 'Uploading Reel...' : 'Save Reel'}
+            {editingReel ? <Pencil className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+            {saving
+              ? uploadProgress > 0
+                ? `${editingReel ? 'Updating' : 'Uploading'} (${uploadProgress}%)...`
+                : editingReel
+                ? 'Updating Reel...'
+                : 'Uploading Reel...'
+              : editingReel
+              ? 'Update Reel'
+              : 'Save Reel'}
           </button>
         </form>
 
@@ -427,6 +586,20 @@ export default function AdminReelsPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(r)}
+                      className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                        editingReel?._id === r._id
+                          ? 'bg-[#8B1E3F] text-white border-[#8B1E3F]'
+                          : 'border-[#8B1E3F]/30 bg-rose-50/60 text-[#8B1E3F] hover:bg-rose-100'
+                      }`}
+                      title="Edit Reel"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      Edit
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => openThumbModal(r)}

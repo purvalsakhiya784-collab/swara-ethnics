@@ -85,7 +85,10 @@ router.post(
 );
 router.put(
   '/reels/:id',
-  uploadReel.fields([{ name: 'thumbnail', maxCount: 1 }]),
+  uploadReel.fields([
+    { name: 'video', maxCount: 1 },
+    { name: 'thumbnail', maxCount: 1 },
+  ]),
   updateReelAdmin
 );
 router.delete('/reels/:id', deleteReelAdmin);
