@@ -133,23 +133,27 @@ export default function AdSlot({
         }`}
       >
         {hasImage && (
-          <div className="relative w-full overflow-hidden">
-            <picture className="block w-full">
+          <div
+            className={`relative w-full overflow-hidden ${
+              isHeroTop ? 'aspect-[16/9] bg-[#FAF8F5]' : ''
+            }`}
+          >
+            <picture className="block w-full h-full">
               {ad.desktopImage && (
                 <source
                   media="(min-width: 1024px)"
-                  srcSet={resolveImageUrl(ad.desktopImage, { width: 1600 })}
+                  srcSet={resolveImageUrl(ad.desktopImage, { width: 1400 })}
                 />
               )}
               <img
-                src={resolveImageUrl(ad.mobileImage || ad.desktopImage, { width: 900 })}
+                src={resolveImageUrl(ad.mobileImage || ad.desktopImage, { width: 760 })}
                 alt={ad.title}
                 width={1920}
                 height={1080}
                 loading={isHeroTop && safeIdx === 0 ? 'eager' : 'lazy'}
                 decoding={isHeroTop && safeIdx === 0 ? 'sync' : 'async'}
                 fetchpriority={isHeroTop && safeIdx === 0 ? 'high' : 'auto'}
-                className="w-full h-auto block group-hover:scale-[1.01] transition-transform duration-500"
+                className="w-full h-full object-contain object-center block group-hover:scale-[1.01] transition-transform duration-500"
               />
             </picture>
           </div>

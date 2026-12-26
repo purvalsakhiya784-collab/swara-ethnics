@@ -42,7 +42,7 @@ export default function ProductCard({ product }) {
     >
       <div className="relative aspect-[4/5] bg-[#FAF8F5] overflow-hidden">
         {images.length > 0 ? (
-          images.map((img, idx) => (
+          (hovered ? images : [images[0]]).map((img, idx) => (
             <img
               key={`${img.url}-${idx}`}
               src={resolveImageUrl(img.url, { width: 600 })}

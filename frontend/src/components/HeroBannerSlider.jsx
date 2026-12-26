@@ -75,11 +75,13 @@ export default function HeroBannerSlider({
       >
         {banners.map((slide, idx) => {
           const deskImg = slide.desktopImage
-            ? resolveImageUrl(slide.desktopImage, { width: 1000 })
+            ? resolveImageUrl(slide.desktopImage, { width: 800 })
             : '';
           const mobImg = slide.mobileImage
-            ? resolveImageUrl(slide.mobileImage, { width: 700 })
-            : deskImg;
+            ? resolveImageUrl(slide.mobileImage, { width: 480 })
+            : slide.desktopImage
+            ? resolveImageUrl(slide.desktopImage, { width: 480 })
+            : '';
           const portraitImg = forceMobile
             ? mobImg || resolveImageUrl(fallbackImage)
             : deskImg || mobImg || resolveImageUrl(fallbackImage);
@@ -234,12 +236,12 @@ export default function HeroBannerSlider({
                       <img
                         src={
                           forceMobile
-                            ? mobImg || resolveImageUrl(fallbackImage, { width: 700 })
-                            : mobImg || deskImg || resolveImageUrl(fallbackImage, { width: 1000 })
+                            ? mobImg || resolveImageUrl(fallbackImage, { width: 480 })
+                            : mobImg || deskImg || resolveImageUrl(fallbackImage, { width: 800 })
                         }
                         alt={slide.highlightedText || slide.title}
-                        width={600}
-                        height={760}
+                        width={480}
+                        height={600}
                         loading={idx === 0 ? 'eager' : 'lazy'}
                         decoding={idx === 0 ? 'sync' : 'async'}
                         fetchpriority={idx === 0 ? 'high' : 'auto'}

@@ -319,7 +319,7 @@ export default function HomePage() {
     buttonUrl: s.primaryCta?.to,
     secondaryButtonText: s.secondaryCta?.label,
     secondaryButtonUrl: s.secondaryCta?.href || s.secondaryCta?.to,
-    desktopImage: featured?.[idx]?.images?.[0]?.url || '/uploads/samples/coord-magenta-1.jpg',
+    desktopImage: '/uploads/samples/coord-magenta-1.jpg',
     productImageBadge: s.promise?.eyebrow,
     productImageCaption: s.promise?.title,
     offerCard1Eyebrow: s.cards?.[0]?.eyebrow,
@@ -566,9 +566,12 @@ export default function HomePage() {
                 >
                   <div className="aspect-[16/10] bg-amber-50 overflow-hidden">
                     <img
-                      src={resolveImageUrl(card.image)}
+                      src={resolveImageUrl(card.image, { width: 700 })}
                       alt={card.title}
+                      width={400}
+                      height={250}
                       loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
                     />
                   </div>
