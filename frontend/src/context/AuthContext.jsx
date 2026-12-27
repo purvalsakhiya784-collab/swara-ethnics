@@ -147,6 +147,7 @@ export function AuthProvider({ children }) {
   const logout = () => {
     try {
       googleLogout();
+      window.google?.accounts?.id?.disableAutoSelect?.();
     } catch {
       // ignore if GSI is not initialized
     }

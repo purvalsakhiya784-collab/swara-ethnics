@@ -1,24 +1,42 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { GoogleLogin } from '@react-oauth/google';
+import { Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getErrorMessage } from '../utils/api';
 
 export default function GoogleAuthButton({ onSuccess }) {
   const { googleLogin } = useAuth();
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
+  useEffect(() => {
+    try {
+      window.google?.accounts?.id?.disableAutoSelect?.();
+    } catch {
+      // ignore if GIS is not yet loaded
+    }
+  }, []);
+
   const handleCredentialSuccess = async (credentialResponse) => {
+    if (submitting) return;
     setError('');
     if (!credentialResponse?.credential) {
       setError('Google sign-in was cancelled or did not return a credential.');
       return;
     }
+    setSubmitting(true);
     try {
       const loggedIn = await googleLogin(credentialResponse.credential);
+      if (!loggedIn?.token) {
+        setError('Unable to complete Google sign-in. Please try again.');
+        return;
+      }
       if (onSuccess) onSuccess(loggedIn);
     } catch (err) {
       setError(getErrorMessage(err, 'Google sign-in failed. Please try again.'));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -32,18 +50,26 @@ export default function GoogleAuthButton({ onSuccess }) {
         <div className="border-t border-stone-200 w-full" />
       </div>
 
-      {clientId ? (
+      {submitting ? (
+        <div className="w-full py-2.5 px-4 rounded-full bg-amber-50 border border-amber-200 text-[#8B1E3F] font-semibold text-sm inline-flex items-center justify-center gap-2">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          Signing in with Google...
+        </div>
+      ) : clientId ? (
         <div className="flex justify-center w-full overflow-hidden">
           <GoogleLogin
             onSuccess={handleCredentialSuccess}
             onError={() =>
               setError('Google sign-in was cancelled or failed. Please try again.')
             }
+            ux_mode="popup"
+            auto_select={false}
+            use_fedcm_for_prompt={false}
             text="continue_with"
             shape="pill"
             theme="outline"
             size="large"
-            width="260"
+            width="280"
           />
         </div>
       ) : (

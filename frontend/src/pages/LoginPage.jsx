@@ -11,7 +11,9 @@ export default function LoginPage() {
   const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectTo = location.state?.from || '/';
+  const rawFrom = location.state?.from || '/';
+  const redirectTo =
+    rawFrom === '/login' || rawFrom === '/register' ? '/' : rawFrom;
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
