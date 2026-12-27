@@ -23,6 +23,10 @@ const protect = async (req, res, next) => {
       res.status(401);
       return next(new Error('Not authorized, user not found'));
     }
+    if (user.isActive === false) {
+      res.status(403);
+      return next(new Error('Your account has been deactivated. Please contact support.'));
+    }
     if (decoded.tv !== undefined && decoded.tv !== (user.tokenVersion || 0)) {
       res.status(401);
       return next(new Error('Session expired. Please sign in again.'));

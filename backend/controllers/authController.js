@@ -163,9 +163,9 @@ const googleLogin = async (req, res, next) => {
       audience: clientId,
     });
     const payload = ticket.getPayload();
-    if (!payload?.email) {
+    if (!payload?.email || payload.email_verified !== true) {
       res.status(401);
-      return next(new Error('Unable to verify Google account email'));
+      return next(new Error('Google account email must be verified'));
     }
 
     const normalizedEmail = payload.email.toLowerCase().trim();
@@ -175,6 +175,10 @@ const googleLogin = async (req, res, next) => {
       if (user.isActive === false) {
         res.status(403);
         return next(new Error('Your account has been deactivated. Please contact support.'));
+      }
+      if (user.googleId && payload.sub && user.googleId !== payload.sub) {
+        res.status(401);
+        return next(new Error('Google account mismatch for this email'));
       }
       let dirty = false;
       if (!user.googleId && payload.sub) {
