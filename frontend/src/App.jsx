@@ -69,6 +69,7 @@ function AppShell() {
   }, [isAdminRoute, location.pathname]);
 
   return (
+    <ErrorBoundary>
     <div className="min-h-screen flex flex-col bg-[#FAF8F5]">
       {!isAdminRoute && <Navbar />}
       <main className="flex-1">
@@ -159,6 +160,7 @@ function AppShell() {
         </Suspense>
       )}
     </div>
+    </ErrorBoundary>
   );
 }
 

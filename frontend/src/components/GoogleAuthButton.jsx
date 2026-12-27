@@ -50,13 +50,14 @@ export default function GoogleAuthButton({ onSuccess }) {
         <div className="border-t border-stone-200 w-full" />
       </div>
 
-      {submitting ? (
+      {submitting && (
         <div className="w-full py-2.5 px-4 rounded-full bg-amber-50 border border-amber-200 text-[#8B1E3F] font-semibold text-sm inline-flex items-center justify-center gap-2">
           <Loader2 className="w-4 h-4 animate-spin" />
           Signing in with Google...
         </div>
-      ) : clientId ? (
-        <div className="flex justify-center w-full overflow-hidden">
+      )}
+      {clientId ? (
+        <div className={submitting ? 'hidden' : 'flex justify-center w-full overflow-hidden'}>
           <GoogleLogin
             onSuccess={handleCredentialSuccess}
             onError={() =>

@@ -78,13 +78,9 @@ export default function AdPopupBanner() {
             markPopupSeen(eligible);
             setPopupAd(eligible);
             trackAdInteraction(eligible._id, 'impression');
-          } else if (list.length > 0) {
-            console.info('[AdPopupBanner] Active popup skipped by frequency control');
           }
         })
-        .catch((err) => {
-          console.error('[AdPopupBanner] Failed to fetch active popup:', err?.message);
-        });
+        .catch(() => {});
     }, 2500);
 
     return () => clearTimeout(timer);

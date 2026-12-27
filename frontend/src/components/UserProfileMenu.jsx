@@ -129,7 +129,7 @@ export function AdminProfileMenu({ variant = 'storefront' }) {
   );
 }
 
-export function CustomerProfileMenu() {
+export function CustomerProfileMenu({ transparent = false }) {
   const { user, logout } = useAuth();
   const { wishlistCount } = useWishlist();
   const [open, setOpen] = useState(false);
@@ -247,5 +247,5 @@ export default function UserProfileMenu({ variant = 'storefront', transparent = 
   if (isAdmin) {
     return <AdminProfileMenu variant={variant} />;
   }
-  return <CustomerProfileMenu />;
+  return <CustomerProfileMenu transparent={transparent} />;
 }
