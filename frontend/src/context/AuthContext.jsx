@@ -1,43 +1,20 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { googleLogout } from '@react-oauth/google';
-import api, { isJwtExpired } from '../utils/api';
+import api, {
+  API_BASE,
+  getStoredAuth,
+  setStoredAuth,
+} from '../utils/api';
 
 const AuthContext = createContext(null);
-const STORAGE_KEY = 'rangoli_auth';
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (!saved) return null;
-      const parsed = JSON.parse(saved);
-      if (parsed?.token && isJwtExpired(parsed.token)) {
-        localStorage.removeItem(STORAGE_KEY);
-        return null;
-      }
-      return parsed;
-    } catch {
-      return null;
-    }
-  });
+  const [user, setUser] = useState(() => getStoredAuth());
   const [loading, setLoading] = useState(false);
-  const [sessionReady, setSessionReady] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (!saved) return true;
-      const parsed = JSON.parse(saved);
-      return !parsed?.token || isJwtExpired(parsed.token);
-    } catch {
-      return true;
-    }
-  });
+  const [sessionReady, setSessionReady] = useState(() => !getStoredAuth()?.token);
 
   const persistUser = useCallback((userData) => {
-    if (userData) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(userData));
-    } else {
-      localStorage.removeItem(STORAGE_KEY);
-    }
+    setStoredAuth(userData);
     setUser(userData);
   }, []);
 
@@ -50,8 +27,10 @@ export function AuthProvider({ children }) {
         ...prev,
         ...profileData,
         token: prev.token,
+        sessionId: prev.sessionId,
+        sessionExpiresAt: prev.sessionExpiresAt,
       };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextUser));
+      setStoredAuth(nextUser);
       return nextUser;
     });
     return nextUser;
@@ -65,7 +44,12 @@ export function AuthProvider({ children }) {
       if (!data || typeof data !== 'object' || !data._id) {
         return user;
       }
-      const updated = { ...data, token };
+      const updated = {
+        ...data,
+        token,
+        sessionId: user?.sessionId || null,
+        sessionExpiresAt: user?.sessionExpiresAt || null,
+      };
       persistUser(updated);
       return updated;
     } catch (err) {
@@ -88,25 +72,39 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    const handleStorageSync = (event) => {
-      if (event.key !== STORAGE_KEY) return;
-      try {
-        setUser(event.newValue ? JSON.parse(event.newValue) : null);
-      } catch {
-        setUser(null);
-      }
-    };
     const handleUnauthorized = () => {
       persistUser(null);
       setSessionReady(true);
     };
-    window.addEventListener('storage', handleStorageSync);
-    window.addEventListener('swara:auth-unauthorized', handleUnauthorized);
-    return () => {
-      window.removeEventListener('storage', handleStorageSync);
-      window.removeEventListener('swara:auth-unauthorized', handleUnauthorized);
+    const handlePageHide = (event) => {
+      if (event.persisted) return;
+      const current = getStoredAuth();
+      if (!current?.token) return;
+      setStoredAuth(null);
+      if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+        const beaconUrl = `${API_BASE}/auth/logout-beacon`;
+        const payload = new Blob(
+          [JSON.stringify({ token: current.token, reason: 'tab_close' })],
+          { type: 'application/json' }
+        );
+        navigator.sendBeacon(beaconUrl, payload);
+      }
     };
-  }, [persistUser]);
+    const handlePageShow = (event) => {
+      if (event.persisted && getStoredAuth()?.token) {
+        refreshProfile();
+      }
+    };
+
+    window.addEventListener('swara:auth-unauthorized', handleUnauthorized);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handlePageShow);
+    return () => {
+      window.removeEventListener('swara:auth-unauthorized', handleUnauthorized);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('pageshow', handlePageShow);
+    };
+  }, [persistUser, refreshProfile]);
 
   const login = async (email, password) => {
     setLoading(true);
@@ -164,6 +162,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = () => {
+    const currentToken = user?.token || getStoredAuth()?.token;
     try {
       googleLogout();
       window.google?.accounts?.id?.disableAutoSelect?.();
@@ -171,6 +170,15 @@ export function AuthProvider({ children }) {
       // ignore if GSI is not initialized
     }
     persistUser(null);
+    if (currentToken) {
+      api
+        .post(
+          '/auth/logout',
+          { reason: 'manual_logout' },
+          { headers: { Authorization: `Bearer ${currentToken}` } }
+        )
+        .catch(() => {});
+    }
   };
 
   const saveAddress = async (addressPayload) => {

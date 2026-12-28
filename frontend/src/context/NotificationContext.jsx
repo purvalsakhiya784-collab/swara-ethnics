@@ -236,6 +236,7 @@ export function NotificationProvider({ children }) {
         )
       ) {
         socket.disconnect();
+        sessionStorage.removeItem('rangoli_auth');
         localStorage.removeItem('rangoli_auth');
         window.dispatchEvent(new CustomEvent('swara:auth-unauthorized'));
       }

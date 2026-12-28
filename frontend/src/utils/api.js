@@ -1,6 +1,7 @@
 import axios from 'axios';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+export const API_BASE = import.meta.env.VITE_API_URL || '/api';
+export const AUTH_STORAGE_KEY = 'rangoli_auth';
 
 export const isJwtExpired = (token) => {
   if (!token || typeof token !== 'string') return true;
@@ -19,8 +20,55 @@ export const isJwtExpired = (token) => {
   }
 };
 
+export const clearStoredAuth = () => {
+  try {
+    sessionStorage.removeItem(AUTH_STORAGE_KEY);
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+};
+
+export const getStoredAuth = () => {
+  try {
+    // Remove any legacy localStorage auth so sessions never outlive tab close
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+    const raw = sessionStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.token || isJwtExpired(parsed.token)) {
+      clearStoredAuth();
+      return null;
+    }
+    if (
+      parsed.sessionExpiresAt &&
+      new Date(parsed.sessionExpiresAt).getTime() <= Date.now()
+    ) {
+      clearStoredAuth();
+      return null;
+    }
+    return parsed;
+  } catch {
+    clearStoredAuth();
+    return null;
+  }
+};
+
+export const setStoredAuth = (userData) => {
+  try {
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+    if (userData) {
+      sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(userData));
+    } else {
+      sessionStorage.removeItem(AUTH_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+};
+
 const notifyUnauthorized = () => {
-  localStorage.removeItem('rangoli_auth');
+  clearStoredAuth();
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('swara:auth-unauthorized'));
   }
@@ -33,23 +81,16 @@ const api = axios.create({
 
 api.interceptors.request.use((config) => {
   try {
-    const raw = localStorage.getItem('rangoli_auth');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed?.token) {
-        if (isJwtExpired(parsed.token)) {
-          notifyUnauthorized();
-        } else {
-          config.headers.Authorization = `Bearer ${parsed.token}`;
-        }
-      }
+    const parsed = getStoredAuth();
+    if (parsed?.token) {
+      config.headers.Authorization = `Bearer ${parsed.token}`;
     }
     const guestId = localStorage.getItem('swara_guest_id');
     if (guestId) {
       config.headers['X-Guest-Id'] = guestId;
     }
   } catch {
-    localStorage.removeItem('rangoli_auth');
+    clearStoredAuth();
   }
   return config;
 });
