@@ -14,6 +14,16 @@ const TermsContext = createContext(null);
 
 export const GUEST_ID_STORAGE_KEY = 'swara_guest_id';
 export const GUEST_TERMS_STORAGE_KEY = 'swara_terms_acceptance';
+export const PENDING_CART_STORAGE_KEY = 'swara_pending_cart_action';
+
+const readPendingCartAction = () => {
+  try {
+    const raw = sessionStorage.getItem(PENDING_CART_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
 
 const getOrCreateGuestId = () => {
   try {
@@ -49,6 +59,35 @@ export function TermsProvider({ children }) {
   const [guestAcceptance, setGuestAcceptance] = useState(readGuestAcceptance);
   const [termsModalOpen, setTermsModalOpen] = useState(false);
   const [accepting, setAccepting] = useState(false);
+  const [pendingCartAction, setPendingCartActionState] = useState(readPendingCartAction);
+
+  const setPendingCartAction = useCallback((payload) => {
+    setPendingCartActionState(payload || null);
+    try {
+      if (payload) {
+        sessionStorage.setItem(PENDING_CART_STORAGE_KEY, JSON.stringify(payload));
+      } else {
+        sessionStorage.removeItem(PENDING_CART_STORAGE_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const clearPendingCartAction = useCallback(() => {
+    setPendingCartActionState(null);
+    try {
+      sessionStorage.removeItem(PENDING_CART_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      clearPendingCartAction();
+    }
+  }, [isAuthenticated, clearPendingCartAction]);
 
   const loadPublishedPolicy = useCallback(async () => {
     try {
@@ -235,6 +274,9 @@ export function TermsProvider({ children }) {
         isBlocked,
         termsModalOpen,
         accepting,
+        pendingCartAction,
+        setPendingCartAction,
+        clearPendingCartAction,
         openTermsModal,
         closeTermsModal,
         acceptTerms,

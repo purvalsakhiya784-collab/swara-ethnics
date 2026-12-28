@@ -1,8 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import api from '../utils/api';
 import { trackAddToCart } from '../utils/analytics';
 import { useAuth } from './AuthContext';
 import { useTerms } from './TermsContext';
+import { useToast } from './ToastContext';
 
 const CartContext = createContext(null);
 const CART_KEY = 'rangoli_cart';
@@ -31,7 +33,10 @@ const mergeCartItems = (serverItems = [], localItems = []) => {
 
 export function CartProvider({ children }) {
   const { user, isAuthenticated } = useAuth();
-  const { requireTermsOrPrompt } = useTerms();
+  const { hasAcceptedLatest, isBlocked, setPendingCartAction } = useTerms();
+  const { showToast } = useToast();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [items, setItems] = useState(readLocalCart);
   const hydratedUserIdRef = useRef(null);
   const prevAuthRef = useRef(isAuthenticated);
@@ -84,14 +89,7 @@ export function CartProvider({ children }) {
   }, [items, isAuthenticated, user?._id]);
 
   const addToCart = useCallback(
-    (product, variant, quantity = 1) => {
-      if (!requireTermsOrPrompt('add items to your cart')) {
-        return {
-          ok: false,
-          requireTerms: true,
-          reason: 'Please accept Terms & Conditions to add items to your cart',
-        };
-      }
+    (product, variant, quantity = 1, options = {}) => {
       if (!isAuthenticated) {
         return {
           ok: false,
@@ -100,7 +98,38 @@ export function CartProvider({ children }) {
         };
       }
       if (!product || !variant) return { ok: false, reason: 'Select an age size first' };
-    if (variant.stock <= 0) return { ok: false, reason: 'Selected size is out of stock' };
+      if (variant.stock <= 0) return { ok: false, reason: 'Selected size is out of stock' };
+      if (quantity > variant.stock) {
+        return {
+          ok: false,
+          reason: `Only ${variant.stock} pieces available in ${variant.ageGroup}`,
+        };
+      }
+      if (!options?.skipTermsCheck) {
+        if (isBlocked) {
+          return {
+            ok: false,
+            reason: 'Your account access is restricted by Admin. Please contact support.',
+          };
+        }
+        if (!hasAcceptedLatest) {
+          setPendingCartAction({
+            product,
+            variant,
+            quantity,
+            returnTo: `${location.pathname}${location.search || ''}`,
+          });
+          showToast(
+            'Please accept our Terms & Conditions before adding products to your cart.',
+            'info'
+          );
+          navigate('/terms-and-conditions', { state: { fromCart: true } });
+          return {
+            ok: false,
+            requireTerms: true,
+          };
+        }
+      }
 
     let result = { ok: true };
     setItems((prev) => {
@@ -162,7 +191,16 @@ export function CartProvider({ children }) {
 
     return result;
   },
-  [isAuthenticated]
+  [
+    isAuthenticated,
+    isBlocked,
+    hasAcceptedLatest,
+    setPendingCartAction,
+    location.pathname,
+    location.search,
+    showToast,
+    navigate,
+  ]
   );
 
   const updateQuantity = useCallback((productId, ageGroup, nextQty) => {
@@ -189,7 +227,16 @@ export function CartProvider({ children }) {
     );
     return result;
   },
-  [isAuthenticated]
+  [
+    isAuthenticated,
+    isBlocked,
+    hasAcceptedLatest,
+    setPendingCartAction,
+    location.pathname,
+    location.search,
+    showToast,
+    navigate,
+  ]
   );
 
   const removeFromCart = useCallback((productId, ageGroup) => {

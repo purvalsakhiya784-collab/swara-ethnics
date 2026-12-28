@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   FileText,
   Calendar,
@@ -8,15 +8,35 @@ import {
   ArrowUp,
   MessageCircle,
   RefreshCw,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react';
 import api, { getErrorMessage } from '../utils/api';
 import { formatDateDDMMYYYY } from '../utils/formatters';
+import { useAuth } from '../context/AuthContext';
+import { useTerms } from '../context/TermsContext';
+import { useCart } from '../context/CartContext';
+import { useToast } from '../context/ToastContext';
 
 export default function TermsAndConditionsPage() {
+  const { isAdmin } = useAuth();
+  const {
+    hasAcceptedLatest,
+    accepting,
+    acceptTerms,
+    pendingCartAction,
+    clearPendingCartAction,
+  } = useTerms();
+  const { addToCart } = useCart();
+  const { showToast } = useToast();
+  const location = useLocation();
+  const navigate = useNavigate();
+
   const [policy, setPolicy] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeSection, setActiveSection] = useState(1);
+  const [agreed, setAgreed] = useState(false);
 
   const loadTerms = async () => {
     setLoading(true);
@@ -78,9 +98,59 @@ export default function TermsAndConditionsPage() {
   }
 
   const sections = policy.sections || [];
+  const showCartNotice = Boolean(
+    (pendingCartAction || location.state?.fromCart) && !hasAcceptedLatest && !isAdmin
+  );
+
+  const handleAcceptAndContinue = async () => {
+    if (!agreed || accepting) return;
+    const ok = await acceptTerms();
+    if (!ok) return;
+
+    if (pendingCartAction?.product && pendingCartAction?.variant) {
+      const pending = pendingCartAction;
+      clearPendingCartAction();
+      const res = addToCart(pending.product, pending.variant, pending.quantity || 1, {
+        skipTermsCheck: true,
+      });
+      if (res?.ok) {
+        showToast(
+          `Added ${pending.product.name} (${pending.variant.ageGroup}) to cart!`
+        );
+      } else if (res?.reason) {
+        showToast(res.reason, 'error');
+      }
+      navigate(pending.returnTo || '/cart', { replace: true });
+    }
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
+      {showCartNotice && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-300 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-[#8B1E3F] shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-bold text-[#8B1E3F]">
+                Please accept our Terms &amp; Conditions before adding products to your cart.
+              </p>
+              {pendingCartAction?.product && (
+                <p className="text-xs text-stone-600 mt-0.5">
+                  Pending item: <strong>{pendingCartAction.product.name}</strong> (
+                  {pendingCartAction.variant?.ageGroup}, Qty: {pendingCartAction.quantity || 1})
+                  will be added automatically once you accept below.
+                </p>
+              )}
+            </div>
+          </div>
+          <a
+            href="#accept-terms-box"
+            className="inline-flex items-center justify-center px-4 py-2 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-xs font-semibold shrink-0"
+          >
+            Jump to Accept
+          </a>
+        </div>
+      )}
       {/* Header Banner */}
       <div className="bg-gradient-to-br from-[#5E1128] via-[#8B1E3F] to-[#4A0E20] text-white rounded-3xl p-6 sm:p-10 shadow-lg border border-amber-300/30">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -218,6 +288,68 @@ export default function TermsAndConditionsPage() {
               </button>
             </div>
           </div>
+
+          {!isAdmin && (
+            <div
+              id="accept-terms-box"
+              className="rounded-2xl border-2 border-amber-300 bg-white p-5 sm:p-6 shadow-sm space-y-4"
+            >
+              {hasAcceptedLatest ? (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 text-emerald-700">
+                    <CheckCircle2 className="w-5 h-5 shrink-0" />
+                    <div>
+                      <p className="text-sm font-bold">
+                        Terms &amp; Conditions Accepted (v{policy.version})
+                      </p>
+                      <p className="text-xs text-stone-600">
+                        You have accepted the current store policy and can add items to your cart and checkout.
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    to="/shop"
+                    className="px-4 py-2 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-xs font-semibold"
+                  >
+                    Shop Collection
+                  </Link>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <label className="flex items-start gap-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={agreed}
+                      onChange={(e) => setAgreed(e.target.checked)}
+                      className="mt-1 w-4 h-4 accent-[#8B1E3F] rounded shrink-0"
+                    />
+                    <span className="text-xs sm:text-sm text-stone-700 leading-relaxed">
+                      I have read and accept the Swara Ethnics{' '}
+                      <strong className="text-[#8B1E3F]">
+                        Terms &amp; Conditions (v{policy.version})
+                      </strong>
+                      , including the shipping, cancellation, and no return/exchange policy.
+                    </span>
+                  </label>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      disabled={!agreed || accepting}
+                      onClick={handleAcceptAndContinue}
+                      className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] disabled:bg-stone-300 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-sm transition-colors"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      {accepting
+                        ? 'Saving Acceptance...'
+                        : pendingCartAction
+                        ? 'Accept Terms & Add to Cart'
+                        : 'Accept Terms & Conditions'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>
