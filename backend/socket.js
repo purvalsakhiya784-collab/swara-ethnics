@@ -1,6 +1,7 @@
 const { Server } = require('socket.io');
 const jwt = require('jsonwebtoken');
 const User = require('./models/User');
+const UserSession = require('./models/UserSession');
 
 let ioInstance = null;
 
@@ -53,6 +54,18 @@ const initSocket = (httpServer) => {
       }
       if (decoded.tv !== undefined && decoded.tv !== (user.tokenVersion || 0)) {
         return next(new Error('Session expired'));
+      }
+      if (decoded.sid) {
+        const session = await UserSession.findOne({ sessionId: decoded.sid });
+        if (
+          !session ||
+          String(session.userId) !== String(user._id) ||
+          session.revokedAt ||
+          !session.expiresAt ||
+          new Date(session.expiresAt) <= new Date()
+        ) {
+          return next(new Error('Session expired'));
+        }
       }
 
       socket.user = user;

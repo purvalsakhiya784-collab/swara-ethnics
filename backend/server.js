@@ -85,7 +85,11 @@ const startServer = async () => {
   initSocket(server);
   const PORT = process.env.PORT || 5000;
   server.listen(PORT, () => {
+    const authRegistered = (authRoutes?.stack || [])
+      .filter((layer) => layer.route?.path)
+      .map((layer) => `${Object.keys(layer.route.methods).join(',').toUpperCase()} /api/auth${layer.route.path}`);
     console.log(`Server running on port ${PORT}`);
+    console.info('[Startup] Auth routes:', authRegistered.join(' | '));
   });
 };
 

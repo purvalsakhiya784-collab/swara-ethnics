@@ -1,9 +1,54 @@
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const { OAuth2Client } = require('google-auth-library');
 const User = require('../models/User');
+const UserSession = require('../models/UserSession');
+const EmailVerificationChallenge = require('../models/EmailVerificationChallenge');
 const TermsAcceptance = require('../models/TermsAcceptance');
 const { uploadProductImages, deleteProductImage } = require('../middleware/uploadMiddleware');
 const { createCustomerNotification } = require('../utils/customerNotifications');
+const { sendVerificationOtpEmail } = require('../utils/emailService');
+
+const OTP_EXPIRY_MS = 5 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 45 * 1000;
+const MAX_OTP_ATTEMPTS = 5;
+const OTP_LOCKOUT_MS = 10 * 60 * 1000;
+const VERIFIED_TOKEN_TTL_MS = 15 * 60 * 1000;
+
+const hashVerificationToken = (email, token) =>
+  crypto
+    .createHmac('sha256', process.env.JWT_SECRET || 'swara-email-otp-secret')
+    .update(`verify-proof:${String(email).toLowerCase().trim()}:${String(token).trim()}`)
+    .digest('hex');
+
+const verifyProofTokenHash = (storedHash, email, token) => {
+  if (!storedHash || !token) return false;
+  const candidate = hashVerificationToken(email, token);
+  const a = Buffer.from(String(storedHash), 'hex');
+  const b = Buffer.from(candidate, 'hex');
+  if (a.length !== b.length || a.length === 0) return false;
+  return crypto.timingSafeEqual(a, b);
+};
+
+const isValidEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
+
+const generateEmailOtp = () => String(crypto.randomInt(100000, 1000000));
+
+const hashEmailOtp = (email, otp) =>
+  crypto
+    .createHmac('sha256', process.env.JWT_SECRET || 'swara-email-otp-secret')
+    .update(`${String(email).toLowerCase().trim()}:${String(otp).trim()}`)
+    .digest('hex');
+
+const verifyOtpHash = (storedHash, email, otp) => {
+  if (!storedHash || !otp) return false;
+  const candidate = hashEmailOtp(email, otp);
+  const a = Buffer.from(String(storedHash), 'hex');
+  const b = Buffer.from(candidate, 'hex');
+  if (a.length !== b.length || a.length === 0) return false;
+  return crypto.timingSafeEqual(a, b);
+};
 
 const reconcileUserTerms = async (user) => {
   if (!user || user.termsAccepted || user.termsAcceptance?.accepted) return user;
@@ -34,10 +79,38 @@ const reconcileUserTerms = async (user) => {
 
 const googleClient = new OAuth2Client();
 
-const generateToken = (id, tokenVersion = 0) =>
-  jwt.sign({ id, tv: tokenVersion }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRES_IN || '30d',
-  });
+const SESSION_TTL_MS = Number(process.env.SESSION_TTL_MS) || 12 * 60 * 60 * 1000;
+
+const createUserSession = async (user, req, method = 'Password') => {
+  const sessionId = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  const canPersistSession =
+    mongoose.connection.readyState === 1 || UserSession.__isMocked === true;
+
+  if (canPersistSession) {
+    await UserSession.create({
+      sessionId,
+      userId: user._id,
+      loginMethod: method,
+      userAgent: String(req?.headers?.['user-agent'] || 'Browser').slice(0, 180),
+      ip: String(req?.ip || '').slice(0, 64),
+      expiresAt,
+      revokedAt: null,
+      revokedReason: '',
+    });
+  }
+
+  return { sessionId, expiresAt };
+};
+
+const generateToken = (id, tokenVersion = 0, sessionId = null) => {
+  const expiresInSeconds = Math.max(60, Math.floor(SESSION_TTL_MS / 1000));
+  return jwt.sign(
+    { id, tv: tokenVersion, ...(sessionId ? { sid: sessionId } : {}) },
+    process.env.JWT_SECRET,
+    { expiresIn: expiresInSeconds }
+  );
+};
 
 const recordUserLogin = async (user, req, method = 'Password') => {
   user.lastLoginAt = new Date();
@@ -51,7 +124,7 @@ const recordUserLogin = async (user, req, method = 'Password') => {
   await user.save().catch(() => {});
 };
 
-const formatUserResponse = (user, includeToken = false) => {
+const formatUserResponse = (user, includeToken = false, session = null) => {
   const payload = {
     _id: user._id,
     name: user.name,
@@ -59,6 +132,8 @@ const formatUserResponse = (user, includeToken = false) => {
     phone: user.phone,
     avatar: user.avatar || '',
     role: user.role,
+    isEmailVerified: user.isEmailVerified !== false,
+    emailVerifiedAt: user.emailVerifiedAt || null,
     isActive: user.isActive !== false,
     addresses: user.addresses || [],
     termsAccepted: Boolean(user.termsAccepted || user.termsAcceptance?.accepted),
@@ -75,52 +150,420 @@ const formatUserResponse = (user, includeToken = false) => {
     createdAt: user.createdAt,
   };
   if (includeToken) {
-    payload.token = generateToken(user._id, user.tokenVersion || 0);
+    payload.sessionId = session?.sessionId || null;
+    payload.sessionExpiresAt = session?.expiresAt || null;
+    payload.token = generateToken(user._id, user.tokenVersion || 0, session?.sessionId || null);
   }
   return payload;
 };
 
 const isValidPhone10 = (value) => /^\d{10}$/.test(String(value || '').trim());
 
+const sendRegistrationOtp = async (req, res, next) => {
+  try {
+    const email = req.body?.email;
+    const name = req.body?.name;
+
+    if (!isValidEmail(email)) {
+      res.status(400);
+      return next(new Error('Please enter a valid email address'));
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const existing = await User.findOne({ email: normalizedEmail });
+    if (existing && existing.isEmailVerified !== false) {
+      res.status(400);
+      return next(new Error('An account with this email already exists'));
+    }
+
+    let challenge = await EmailVerificationChallenge.findOne({ email: normalizedEmail });
+    if (challenge?.lastSentAt) {
+      const elapsed = Date.now() - new Date(challenge.lastSentAt).getTime();
+      if (elapsed < OTP_RESEND_COOLDOWN_MS) {
+        const retryAfterSeconds = Math.max(
+          1,
+          Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsed) / 1000)
+        );
+        return res.status(429).json({
+          message: `Please wait ${retryAfterSeconds} seconds before requesting another OTP.`,
+          retryAfterSeconds,
+          email: normalizedEmail,
+        });
+      }
+    }
+
+    const otp = generateEmailOtp();
+    const now = new Date();
+    const otpHash = hashEmailOtp(normalizedEmail, otp);
+    const otpExpiresAt = new Date(now.getTime() + OTP_EXPIRY_MS);
+
+    if (challenge) {
+      challenge.otpHash = otpHash;
+      challenge.otpExpiresAt = otpExpiresAt;
+      challenge.attempts = 0;
+      challenge.lockedUntil = null;
+      challenge.lastSentAt = now;
+      challenge.verifiedTokenHash = '';
+      challenge.verifiedTokenExpiresAt = null;
+      challenge.verifiedAt = null;
+      await challenge.save();
+    } else {
+      challenge = await EmailVerificationChallenge.create({
+        email: normalizedEmail,
+        otpHash,
+        otpExpiresAt,
+        attempts: 0,
+        lockedUntil: null,
+        lastSentAt: now,
+      });
+    }
+
+    try {
+      await sendVerificationOtpEmail({
+        to: normalizedEmail,
+        name: String(name || '').trim() || 'Customer',
+        otp,
+        expiresMinutes: 5,
+      });
+    } catch {
+      res.status(503);
+      return next(
+        new Error('Unable to send verification email right now. Please try again later.')
+      );
+    }
+
+    res.json({
+      sent: true,
+      email: normalizedEmail,
+      resendCooldownSeconds: Math.round(OTP_RESEND_COOLDOWN_MS / 1000),
+      expiresInSeconds: Math.round(OTP_EXPIRY_MS / 1000),
+      message: "We've sent a verification code to your email.",
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const verifyRegistrationOtp = async (req, res, next) => {
+  try {
+    const email = req.body?.email;
+    const otp = String(req.body?.otp || '').trim();
+
+    if (!isValidEmail(email) || !/^\d{6}$/.test(otp)) {
+      res.status(400);
+      return next(new Error('Please enter a valid email and 6-digit OTP code'));
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const challenge = await EmailVerificationChallenge.findOne({ email: normalizedEmail });
+
+    if (!challenge || !challenge.otpHash) {
+      res.status(400);
+      return next(new Error('Invalid or expired verification code'));
+    }
+
+    if (challenge.lockedUntil && new Date(challenge.lockedUntil) > new Date()) {
+      return res.status(429).json({
+        message: 'Too many incorrect OTP attempts. Please request a new verification code.',
+      });
+    }
+
+    if (!challenge.otpExpiresAt || new Date(challenge.otpExpiresAt) < new Date()) {
+      res.status(400);
+      return next(new Error('Verification code has expired. Please request a new OTP.'));
+    }
+
+    if (!verifyOtpHash(challenge.otpHash, normalizedEmail, otp)) {
+      challenge.attempts = (challenge.attempts || 0) + 1;
+      const locked = challenge.attempts >= MAX_OTP_ATTEMPTS;
+      if (locked) {
+        challenge.lockedUntil = new Date(Date.now() + OTP_LOCKOUT_MS);
+      }
+      await challenge.save();
+
+      if (locked) {
+        return res.status(429).json({
+          message: 'Too many incorrect OTP attempts. Please request a new verification code.',
+        });
+      }
+      const remaining = MAX_OTP_ATTEMPTS - challenge.attempts;
+      return res.status(400).json({
+        message: `Invalid verification code. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`,
+      });
+    }
+
+    const verificationToken = crypto.randomBytes(32).toString('hex');
+    const now = new Date();
+    challenge.otpHash = '';
+    challenge.otpExpiresAt = null;
+    challenge.attempts = 0;
+    challenge.lockedUntil = null;
+    challenge.verifiedAt = now;
+    challenge.verifiedTokenHash = hashVerificationToken(normalizedEmail, verificationToken);
+    challenge.verifiedTokenExpiresAt = new Date(now.getTime() + VERIFIED_TOKEN_TTL_MS);
+    await challenge.save();
+
+    res.json({
+      verified: true,
+      email: normalizedEmail,
+      verificationToken,
+      verifiedAt: now,
+      message: 'Email verified successfully!',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 const registerUser = async (req, res, next) => {
   try {
-    const { name, email, phone, password } = req.body;
+    const { name, email, phone, password, confirmPassword, verificationToken } = req.body;
 
     if (!name || !email || !phone || !password) {
       res.status(400);
       return next(new Error('Name, email, phone, and password are required'));
     }
+    if (!isValidEmail(email)) {
+      res.status(400);
+      return next(new Error('Please enter a valid email address'));
+    }
     if (!isValidPhone10(phone)) {
       res.status(400);
       return next(new Error('Please enter a valid 10-digit mobile number'));
     }
+    if (String(password).length < 6) {
+      res.status(400);
+      return next(new Error('Password must be at least 6 characters'));
+    }
+    if (confirmPassword !== undefined && password !== confirmPassword) {
+      res.status(400);
+      return next(new Error('Password and Confirm Password do not match'));
+    }
+    if (!verificationToken || typeof verificationToken !== 'string') {
+      res.status(400);
+      return next(new Error('Please verify your email address with OTP before creating an account'));
+    }
 
     const normalizedEmail = email.toLowerCase().trim();
     const existing = await User.findOne({ email: normalizedEmail });
-    if (existing) {
+    if (existing && existing.isEmailVerified !== false) {
       res.status(400);
       return next(new Error('An account with this email already exists'));
     }
 
-    const user = await User.create({
-      name: name.trim(),
-      email: normalizedEmail,
-      phone: phone.trim(),
-      password,
-      role: 'customer',
-    });
+    const challenge = await EmailVerificationChallenge.findOne({ email: normalizedEmail });
+    if (
+      !challenge ||
+      !challenge.verifiedTokenHash ||
+      !challenge.verifiedTokenExpiresAt ||
+      new Date(challenge.verifiedTokenExpiresAt) <= new Date() ||
+      !verifyProofTokenHash(challenge.verifiedTokenHash, normalizedEmail, verificationToken)
+    ) {
+      res.status(400);
+      return next(
+        new Error('Email verification expired or invalid. Please verify your email again.')
+      );
+    }
+
+    // Consume single-use verification proof token immediately
+    const verifiedAt = challenge.verifiedAt || new Date();
+    challenge.verifiedTokenHash = '';
+    challenge.verifiedTokenExpiresAt = null;
+    await challenge.save();
+
+    let user;
+    if (existing && existing.isEmailVerified === false) {
+      existing.name = name.trim();
+      existing.phone = phone.trim();
+      existing.password = password;
+      existing.isEmailVerified = true;
+      existing.emailVerifiedAt = verifiedAt;
+      existing.isActive = true;
+      existing.emailOtpHash = '';
+      existing.emailOtpExpiresAt = null;
+      existing.emailOtpAttempts = 0;
+      existing.emailOtpLockedUntil = null;
+      await existing.save();
+      user = existing;
+    } else {
+      user = await User.create({
+        name: name.trim(),
+        email: normalizedEmail,
+        phone: phone.trim(),
+        password,
+        role: 'customer',
+        isEmailVerified: true,
+        emailVerifiedAt: verifiedAt,
+        isActive: true,
+      });
+    }
 
     createCustomerNotification({
       customerId: user._id,
       title: 'Welcome to Swara Ethnics!',
-      message: 'Your account has been created successfully. Explore handcrafted kids ethnic wear.',
+      message: 'Your account has been created and verified. Sign in to start shopping.',
       category: 'Account',
-      actionUrl: '/shop',
-      actionLabel: 'Start Shopping',
+      actionUrl: '/login',
+      actionLabel: 'Sign In',
       eventKey: `cust:user:${user._id}:registered`,
     });
 
-    res.status(201).json(formatUserResponse(user, true));
+    res.status(201).json({
+      registered: true,
+      email: user.email,
+      isEmailVerified: true,
+      emailVerifiedAt: user.emailVerifiedAt,
+      message: 'Account created successfully! Please sign in with your email and password.',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const verifyEmailOtp = async (req, res, next) => {
+  try {
+    const email = req.body?.email;
+    const otp = String(req.body?.otp || '').trim();
+
+    if (!isValidEmail(email) || !/^\d{6}$/.test(otp)) {
+      res.status(400);
+      return next(new Error('Please enter a valid email and 6-digit OTP code'));
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const user = await User.findOne({ email: normalizedEmail }).select('+emailOtpHash');
+    if (!user) {
+      res.status(400);
+      return next(new Error('Invalid or expired verification code'));
+    }
+
+    if (user.isEmailVerified !== false) {
+      res.status(400);
+      return next(new Error('Email is already verified. Please sign in.'));
+    }
+
+    if (user.emailOtpLockedUntil && new Date(user.emailOtpLockedUntil) > new Date()) {
+      return res.status(429).json({
+        message: 'Too many incorrect OTP attempts. Please request a new verification code.',
+      });
+    }
+
+    if (
+      !user.emailOtpHash ||
+      !user.emailOtpExpiresAt ||
+      new Date(user.emailOtpExpiresAt) < new Date()
+    ) {
+      res.status(400);
+      return next(new Error('Verification code has expired. Please request a new OTP.'));
+    }
+
+    if (!verifyOtpHash(user.emailOtpHash, normalizedEmail, otp)) {
+      user.emailOtpAttempts = (user.emailOtpAttempts || 0) + 1;
+      const locked = user.emailOtpAttempts >= MAX_OTP_ATTEMPTS;
+      if (locked) {
+        user.emailOtpLockedUntil = new Date(Date.now() + OTP_LOCKOUT_MS);
+      }
+      await user.save();
+
+      if (locked) {
+        return res.status(429).json({
+          message: 'Too many incorrect OTP attempts. Please request a new verification code.',
+        });
+      }
+      const remaining = MAX_OTP_ATTEMPTS - user.emailOtpAttempts;
+      return res.status(400).json({
+        message: `Invalid verification code. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`,
+      });
+    }
+
+    user.isEmailVerified = true;
+    user.emailVerifiedAt = new Date();
+    user.isActive = true;
+    user.emailOtpHash = '';
+    user.emailOtpExpiresAt = null;
+    user.emailOtpAttempts = 0;
+    user.emailOtpLockedUntil = null;
+    await user.save();
+
+    await reconcileUserTerms(user);
+
+    createCustomerNotification({
+      customerId: user._id,
+      title: 'Welcome to Swara Ethnics!',
+      message: 'Your email is verified and your account is active. Please sign in to start shopping.',
+      category: 'Account',
+      actionUrl: '/login',
+      actionLabel: 'Sign In',
+      eventKey: `cust:user:${user._id}:registered`,
+    });
+
+    res.json({
+      verified: true,
+      email: user.email,
+      isEmailVerified: true,
+      emailVerifiedAt: user.emailVerifiedAt,
+      message: 'Email verified successfully! Please sign in with your email and password.',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const resendEmailOtp = async (req, res, next) => {
+  try {
+    const email = req.body?.email;
+    if (!isValidEmail(email)) {
+      res.status(400);
+      return next(new Error('Please enter a valid email address'));
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const user = await User.findOne({ email: normalizedEmail });
+
+    // Prevent email enumeration for non-existent or already-verified emails
+    if (!user || user.isEmailVerified !== false) {
+      return res.json({
+        message: 'If an unverified account exists for this email, a new verification code has been sent.',
+        resendCooldownSeconds: Math.round(OTP_RESEND_COOLDOWN_MS / 1000),
+        expiresInSeconds: Math.round(OTP_EXPIRY_MS / 1000),
+      });
+    }
+
+    if (user.emailOtpLastSentAt) {
+      const elapsed = Date.now() - new Date(user.emailOtpLastSentAt).getTime();
+      if (elapsed < OTP_RESEND_COOLDOWN_MS) {
+        const retryAfterSeconds = Math.max(
+          1,
+          Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsed) / 1000)
+        );
+        return res.status(429).json({
+          message: `Please wait ${retryAfterSeconds} seconds before requesting another OTP.`,
+          retryAfterSeconds,
+        });
+      }
+    }
+
+    const otp = generateEmailOtp();
+    const now = new Date();
+    user.emailOtpHash = hashEmailOtp(normalizedEmail, otp);
+    user.emailOtpExpiresAt = new Date(now.getTime() + OTP_EXPIRY_MS);
+    user.emailOtpAttempts = 0;
+    user.emailOtpLockedUntil = null;
+    user.emailOtpLastSentAt = now;
+    await user.save();
+
+    await sendVerificationOtpEmail({
+      to: user.email,
+      name: user.name,
+      otp,
+      expiresMinutes: 5,
+    });
+
+    res.json({
+      message: 'A new 6-digit verification code has been sent to your email.',
+      resendCooldownSeconds: Math.round(OTP_RESEND_COOLDOWN_MS / 1000),
+      expiresInSeconds: Math.round(OTP_EXPIRY_MS / 1000),
+    });
   } catch (err) {
     next(err);
   }
@@ -144,10 +587,19 @@ const loginUser = async (req, res, next) => {
       res.status(403);
       return next(new Error('Your account has been deactivated. Please contact support.'));
     }
+    if (user.isEmailVerified === false) {
+      return res.status(403).json({
+        message: 'Please verify your email address before logging in.',
+        code: 'EMAIL_NOT_VERIFIED',
+        requiresEmailVerification: true,
+        email: user.email,
+      });
+    }
 
     await reconcileUserTerms(user);
     await recordUserLogin(user, req, 'Password');
-    res.json(formatUserResponse(user, true));
+    const session = await createUserSession(user, req, 'Password');
+    res.json(formatUserResponse(user, true, session));
   } catch (err) {
     next(err);
   }
@@ -200,6 +652,15 @@ const googleLogin = async (req, res, next) => {
         user.avatar = payload.picture;
         dirty = true;
       }
+      if (user.isEmailVerified === false) {
+        user.isEmailVerified = true;
+        user.emailVerifiedAt = user.emailVerifiedAt || new Date();
+        user.emailOtpHash = '';
+        user.emailOtpExpiresAt = null;
+        user.emailOtpAttempts = 0;
+        user.emailOtpLockedUntil = null;
+        dirty = true;
+      }
       if (dirty) await user.save();
       await reconcileUserTerms(user);
       await recordUserLogin(user, req, 'Google');
@@ -210,6 +671,8 @@ const googleLogin = async (req, res, next) => {
         googleId: payload.sub || '',
         avatar: payload.picture || '',
         role: 'customer',
+        isEmailVerified: true,
+        emailVerifiedAt: new Date(),
       });
       await recordUserLogin(user, req, 'Google');
       createCustomerNotification({
@@ -223,7 +686,8 @@ const googleLogin = async (req, res, next) => {
       });
     }
 
-    res.json(formatUserResponse(user, true));
+    const session = await createUserSession(user, req, 'Google');
+    res.json(formatUserResponse(user, true, session));
   } catch (err) {
     res.status(401);
     next(new Error(err?.message || 'Google authentication failed'));
@@ -450,10 +914,57 @@ const syncCart = async (req, res, next) => {
   }
 };
 
+const logoutSession = async (req, res) => {
+  try {
+    let rawBody = req.body;
+    if (typeof rawBody === 'string' && rawBody.trim()) {
+      try {
+        rawBody = JSON.parse(rawBody);
+      } catch {
+        rawBody = {};
+      }
+    }
+    const authHeader = req.headers.authorization || '';
+    const token =
+      (authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : null) ||
+      rawBody?.token ||
+      null;
+
+    if (token) {
+      try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET, { ignoreExpiration: true });
+        if (decoded?.sid) {
+          const canQuerySession =
+            mongoose.connection.readyState === 1 || UserSession.__isMocked === true;
+          if (canQuerySession) {
+            const session = await UserSession.findOne({ sessionId: decoded.sid });
+            if (session && String(session.userId) === String(decoded.id) && !session.revokedAt) {
+              session.revokedAt = new Date();
+              session.revokedReason = String(rawBody?.reason || 'logout').slice(0, 64);
+              await session.save();
+            }
+          }
+        }
+      } catch {
+        // Invalid token is already unusable; respond 200 cleanly for logout/beacon
+      }
+    }
+
+    res.json({ message: 'Logged out successfully' });
+  } catch {
+    res.json({ message: 'Logged out successfully' });
+  }
+};
+
 module.exports = {
+  sendRegistrationOtp,
+  verifyRegistrationOtp,
   registerUser,
+  verifyEmailOtp,
+  resendEmailOtp,
   loginUser,
   googleLogin,
+  logoutSession,
   getProfile,
   updateProfile,
   changePassword,
