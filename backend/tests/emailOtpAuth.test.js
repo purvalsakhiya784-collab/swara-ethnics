@@ -310,6 +310,27 @@ describe('Inline Email OTP Registration & Verification Tests', () => {
     });
     assert.equal(immediate.status, 429);
 
+    // SMTP 503 failure must not trigger a false 429 cooldown on retry
+    setEmailSenderForTests(async () => {
+      const err = new Error('SMTP connection failed');
+      err.code = 'ECONNREFUSED';
+      throw err;
+    });
+    const smtpFail = await request('/api/auth/send-registration-otp', {
+      method: 'POST',
+      body: { name: 'Sana', email: 'sana@example.com' },
+    });
+    assert.equal(smtpFail.status, 503);
+
+    setEmailSenderForTests(async (mail) => {
+      sentEmails.push(mail);
+    });
+    const retryAfter503 = await request('/api/auth/send-registration-otp', {
+      method: 'POST',
+      body: { name: 'Sana', email: 'sana@example.com' },
+    });
+    assert.equal(retryAfter503.status, 200);
+
     // Existing unverified account in DB cannot log in
     await User.create({
       name: 'Unverified Legacy',

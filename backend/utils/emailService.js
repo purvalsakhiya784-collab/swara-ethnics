@@ -15,14 +15,30 @@ const createTransporter = () => {
   const secure =
     String(process.env.SMTP_SECURE || '').toLowerCase() === 'true' || port === 465;
 
+  console.info('[EmailService] SMTP config check:', {
+    hasHost: Boolean(host),
+    hasService: Boolean(service),
+    hasUser: Boolean(user),
+    hasPass: Boolean(pass),
+    port,
+    secure,
+  });
+
   if (!user || !pass) {
     return null;
   }
+
+  const timeoutOptions = {
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+  };
 
   if (service) {
     return nodemailer.createTransport({
       service,
       auth: { user, pass },
+      ...timeoutOptions,
     });
   }
 
@@ -35,6 +51,7 @@ const createTransporter = () => {
     port,
     secure,
     auth: { user, pass },
+    ...timeoutOptions,
   });
 };
 
@@ -112,18 +129,32 @@ const sendVerificationOtpEmail = async ({ to, name, otp, expiresMinutes = 5 }) =
 
   const transporter = createTransporter();
   if (!transporter) {
-    throw new Error(
+    const err = new Error(
       'Email service is not configured on the server (missing SMTP credentials)'
     );
+    err.code = 'SMTP_NOT_CONFIGURED';
+    throw err;
   }
 
-  await transporter.sendMail({
-    from,
-    to,
-    subject,
-    text,
-    html,
-  });
+  try {
+    const info = await transporter.sendMail({
+      from,
+      to,
+      subject,
+      text,
+      html,
+    });
+    console.info('[EmailService] OTP email sent:', {
+      messageId: info?.messageId || 'ok',
+    });
+  } catch (smtpErr) {
+    console.error('[EmailService] SMTP sendMail failed:', {
+      code: smtpErr?.code || 'UNKNOWN',
+      responseCode: smtpErr?.responseCode || null,
+      message: smtpErr?.message || 'SMTP error',
+    });
+    throw smtpErr;
+  }
 
   return { delivered: true, transport: 'smtp' };
 };

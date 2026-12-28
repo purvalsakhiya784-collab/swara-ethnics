@@ -1,22 +1,19 @@
-import { useEffect, useState } from 'react';
-import { GoogleLogin } from '@react-oauth/google';
+import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getErrorMessage } from '../utils/api';
+import {
+  ensureGoogleInitialized,
+  setActiveGoogleCredentialHandler,
+} from '../utils/googleIdentity';
 
 export default function GoogleAuthButton({ onSuccess }) {
   const { googleLogin } = useAuth();
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [buttonReady, setButtonReady] = useState(false);
+  const buttonContainerRef = useRef(null);
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-
-  useEffect(() => {
-    try {
-      window.google?.accounts?.id?.disableAutoSelect?.();
-    } catch {
-      // ignore if GIS is not yet loaded
-    }
-  }, []);
 
   const handleCredentialSuccess = async (credentialResponse) => {
     if (submitting) return;
@@ -40,6 +37,45 @@ export default function GoogleAuthButton({ onSuccess }) {
     }
   };
 
+  const latestHandlerRef = useRef(handleCredentialSuccess);
+  latestHandlerRef.current = handleCredentialSuccess;
+
+  useEffect(() => {
+    if (!clientId) return undefined;
+    let active = true;
+
+    setActiveGoogleCredentialHandler((resp) => {
+      latestHandlerRef.current?.(resp);
+    });
+
+    ensureGoogleInitialized(clientId)
+      .then((gsi) => {
+        if (!active || !gsi || !buttonContainerRef.current) return;
+        try {
+          gsi.disableAutoSelect?.();
+        } catch {
+          // ignore
+        }
+        buttonContainerRef.current.innerHTML = '';
+        gsi.renderButton(buttonContainerRef.current, {
+          type: 'standard',
+          theme: 'outline',
+          size: 'large',
+          text: 'continue_with',
+          shape: 'pill',
+          width: 280,
+        });
+        setButtonReady(true);
+      })
+      .catch(() => {
+        if (active) setButtonReady(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [clientId]);
+
   return (
     <div className="space-y-3">
       <div className="relative flex items-center justify-center">
@@ -57,21 +93,24 @@ export default function GoogleAuthButton({ onSuccess }) {
         </div>
       )}
       {clientId ? (
-        <div className={submitting ? 'hidden' : 'flex justify-center w-full overflow-hidden'}>
-          <GoogleLogin
-            onSuccess={handleCredentialSuccess}
-            onError={() =>
-              setError('Google sign-in was cancelled or failed. Please try again.')
-            }
-            ux_mode="popup"
-            auto_select={false}
-            use_fedcm_for_prompt={false}
-            text="continue_with"
-            shape="pill"
-            theme="outline"
-            size="large"
-            width="280"
-          />
+        <div
+          className={
+            submitting
+              ? 'hidden'
+              : 'flex justify-center w-full overflow-hidden min-h-[42px]'
+          }
+          onMouseEnter={() => {
+            setActiveGoogleCredentialHandler((resp) => {
+              latestHandlerRef.current?.(resp);
+            });
+          }}
+        >
+          <div ref={buttonContainerRef} />
+          {!buttonReady && (
+            <span className="text-xs text-stone-400 self-center">
+              Loading Google Sign-In...
+            </span>
+          )}
         </div>
       ) : (
         <button

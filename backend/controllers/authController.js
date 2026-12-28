@@ -170,6 +170,12 @@ const sendRegistrationOtp = async (req, res, next) => {
     }
 
     const normalizedEmail = email.toLowerCase().trim();
+    const emailDomain = normalizedEmail.split('@')[1] || '';
+    console.info('[OTP] send-registration-otp request:', {
+      emailDomain,
+      dbReadyState: mongoose.connection.readyState,
+    });
+
     const existing = await User.findOne({ email: normalizedEmail });
     if (existing && existing.isEmailVerified !== false) {
       res.status(400);
@@ -184,6 +190,7 @@ const sendRegistrationOtp = async (req, res, next) => {
           1,
           Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsed) / 1000)
         );
+        res.setHeader('Retry-After', String(retryAfterSeconds));
         return res.status(429).json({
           message: `Please wait ${retryAfterSeconds} seconds before requesting another OTP.`,
           retryAfterSeconds,
@@ -218,6 +225,11 @@ const sendRegistrationOtp = async (req, res, next) => {
       });
     }
 
+    console.info('[OTP] Challenge prepared:', {
+      emailDomain,
+      challengeId: String(challenge?._id || ''),
+    });
+
     try {
       await sendVerificationOtpEmail({
         to: normalizedEmail,
@@ -225,7 +237,18 @@ const sendRegistrationOtp = async (req, res, next) => {
         otp,
         expiresMinutes: 5,
       });
-    } catch {
+    } catch (emailErr) {
+      // Roll back cooldown & OTP hash on failed delivery so user is not penalized with 429 on retry
+      challenge.otpHash = '';
+      challenge.otpExpiresAt = null;
+      challenge.lastSentAt = null;
+      await challenge.save().catch(() => {});
+
+      console.error('[OTP] Email delivery failed:', {
+        emailDomain,
+        code: emailErr?.code || 'DELIVERY_FAILED',
+        message: emailErr?.message || 'Unknown email error',
+      });
       res.status(503);
       return next(
         new Error('Unable to send verification email right now. Please try again later.')

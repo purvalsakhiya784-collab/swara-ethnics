@@ -23,6 +23,7 @@ const { notFound, errorHandler } = require('./middleware/errorMiddleware');
 
 const createApp = () => {
   const app = express();
+  app.set('trust proxy', 1);
 
   const configuredOrigins = process.env.CLIENT_URL
     ? process.env.CLIENT_URL.split(',').map((s) => s.trim()).filter(Boolean)

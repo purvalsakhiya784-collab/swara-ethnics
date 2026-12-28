@@ -112,9 +112,18 @@ export default function RegisterPage() {
       setOtpMessage(res?.message || "We've sent a verification code to your email.");
       showToast(res?.message || "We've sent a verification code to your email.");
     } catch (err) {
-      const retry = Number(err?.response?.data?.retryAfterSeconds);
-      if (retry > 0) setCooldown(retry);
-      const msg = getErrorMessage(err, 'Failed to send verification code');
+      const status = err?.response?.status;
+      const retryFromBody = Number(err?.response?.data?.retryAfterSeconds);
+      const retryFromHeader = Number(err?.response?.headers?.['retry-after']);
+      const retry = retryFromBody > 0 ? retryFromBody : retryFromHeader;
+      if (retry > 0) {
+        setCooldown((prev) => Math.max(prev, retry));
+      }
+      const msg =
+        status === 429
+          ? err?.response?.data?.message ||
+            `Too many verification requests. Please wait ${retry || 45} seconds before trying again.`
+          : getErrorMessage(err, 'Failed to send verification code');
       setOtpError(msg);
       showToast(msg, 'error');
     } finally {
