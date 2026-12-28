@@ -136,12 +136,31 @@ export function AuthProvider({ children }) {
     setLoading(true);
     try {
       const { data } = await api.post('/auth/register', payload);
+      if (data?.token && !data?.requiresEmailVerification) {
+        persistUser(data);
+        setSessionReady(true);
+      }
+      return data;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const verifyEmailOtp = async ({ email, otp }) => {
+    setLoading(true);
+    try {
+      const { data } = await api.post('/auth/verify-email-otp', { email, otp });
       persistUser(data);
       setSessionReady(true);
       return data;
     } finally {
       setLoading(false);
     }
+  };
+
+  const resendEmailOtp = async (email) => {
+    const { data } = await api.post('/auth/resend-email-otp', { email });
+    return data;
   };
 
   const logout = () => {
@@ -189,6 +208,8 @@ export function AuthProvider({ children }) {
         login,
         googleLogin,
         register,
+        verifyEmailOtp,
+        resendEmailOtp,
         logout,
         refreshProfile,
         syncUserProfile,

@@ -5,9 +5,10 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getErrorMessage } from '../utils/api';
 import GoogleAuthButton from '../components/GoogleAuthButton';
+import EmailOtpVerification from '../components/EmailOtpVerification';
 
 export default function LoginPage() {
-  const { login, loading } = useAuth();
+  const { login, resendEmailOtp, loading } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -18,9 +19,13 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [unverifiedEmail, setUnverifiedEmail] = useState('');
+  const [otpCooldown, setOtpCooldown] = useState(45);
+  const [showOtpStep, setShowOtpStep] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setUnverifiedEmail('');
     try {
       const loggedIn = await login(email, password);
       showToast(`Welcome back, ${loggedIn.name}!`);
@@ -30,19 +35,68 @@ export default function LoginPage() {
         navigate(redirectTo);
       }
     } catch (err) {
+      const data = err?.response?.data;
+      if (data?.code === 'EMAIL_NOT_VERIFIED') {
+        setUnverifiedEmail(data.email || email.trim().toLowerCase());
+      }
       showToast(getErrorMessage(err, 'Invalid credentials'), 'error');
     }
   };
 
+  const handleOpenVerification = async () => {
+    const targetEmail = unverifiedEmail || email.trim().toLowerCase();
+    if (!targetEmail) return;
+    try {
+      const res = await resendEmailOtp(targetEmail);
+      setOtpCooldown(Number(res?.resendCooldownSeconds) || 45);
+      showToast(res?.message || 'Verification OTP sent to your email.');
+    } catch (err) {
+      const retry = Number(err?.response?.data?.retryAfterSeconds);
+      if (retry > 0) setOtpCooldown(retry);
+      showToast(getErrorMessage(err, 'Please enter your verification OTP'), 'info');
+    }
+    setShowOtpStep(true);
+  };
+
   return (
     <div className="max-w-md mx-auto px-4 py-12">
-      <div className="bg-white rounded-3xl p-7 sm:p-8 border border-amber-200 shadow-sm space-y-6">
-        <div className="text-center">
-          <h1 className="font-display text-3xl font-bold text-[#8B1E3F]">Sign In</h1>
-          <p className="text-sm text-stone-600 mt-1">
-            Access your saved delivery addresses and track orders
-          </p>
-        </div>
+      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-amber-200 shadow-sm space-y-6">
+        {showOtpStep ? (
+          <EmailOtpVerification
+            email={unverifiedEmail || email.trim().toLowerCase()}
+            initialCooldown={otpCooldown}
+            onVerified={(loggedIn) => {
+              if (loggedIn?.role === 'admin' && redirectTo === '/') {
+                navigate('/admin');
+              } else {
+                navigate(redirectTo);
+              }
+            }}
+            onBack={() => setShowOtpStep(false)}
+          />
+        ) : (
+          <>
+            <div className="text-center">
+              <h1 className="font-display text-3xl font-bold text-[#8B1E3F]">Sign In</h1>
+              <p className="text-sm text-stone-600 mt-1">
+                Access your saved delivery addresses and track orders
+              </p>
+            </div>
+
+            {unverifiedEmail && (
+              <div className="rounded-2xl bg-[#FCE4EC] border border-[#EFA4BC] p-3.5 text-xs text-[#8B1E3F] space-y-2">
+                <p className="font-semibold">
+                  Please verify your email address before logging in.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleOpenVerification}
+                  className="inline-flex items-center justify-center px-3.5 py-1.5 rounded-full bg-[#8B1E3F] text-white font-bold hover:bg-[#6E1631] transition"
+                >
+                  Verify Email &amp; Resend OTP
+                </button>
+              </div>
+            )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -110,6 +164,8 @@ export default function LoginPage() {
             Create an account
           </Link>
         </p>
+          </>
+        )}
       </div>
     </div>
   );

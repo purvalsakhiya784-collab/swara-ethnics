@@ -6,6 +6,7 @@ import { useToast } from '../context/ToastContext';
 import { getErrorMessage } from '../utils/api';
 import { sanitizePhoneInput } from '../utils/formatters';
 import GoogleAuthButton from '../components/GoogleAuthButton';
+import EmailOtpVerification from '../components/EmailOtpVerification';
 
 export default function RegisterPage() {
   const { register, loading } = useAuth();
@@ -13,6 +14,7 @@ export default function RegisterPage() {
   const navigate = useNavigate();
 
   const [showPassword, setShowPassword] = useState(false);
+  const [pendingVerification, setPendingVerification] = useState(null);
 
   const [form, setForm] = useState({
     name: '',
@@ -24,25 +26,48 @@ export default function RegisterPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      await register(form);
+      const res = await register(form);
+      if (res?.requiresEmailVerification) {
+        setPendingVerification({
+          email: res.email || form.email.trim().toLowerCase(),
+          cooldown: Number(res.resendCooldownSeconds) || 45,
+        });
+        showToast(res.message || 'Verification OTP sent to your email.');
+        return;
+      }
       showToast('Account created! Welcome to SwaraEthnics.');
       navigate('/');
     } catch (err) {
+      if (err?.response?.data?.requiresEmailVerification) {
+        setPendingVerification({
+          email: err.response.data.email || form.email.trim().toLowerCase(),
+          cooldown: Number(err.response.data.retryAfterSeconds) || 45,
+        });
+      }
       showToast(getErrorMessage(err, 'Registration failed'), 'error');
     }
   };
 
   return (
     <div className="max-w-md mx-auto px-4 py-12">
-      <div className="bg-white rounded-3xl p-7 sm:p-8 border border-amber-200 shadow-sm space-y-6">
-        <div className="text-center">
-          <h1 className="font-display text-3xl font-bold text-[#8B1E3F]">
-            Create Account
-          </h1>
-          <p className="text-sm text-stone-600 mt-1">
-            Save addresses and track your festive orders effortlessly
-          </p>
-        </div>
+      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-amber-200 shadow-sm space-y-6">
+        {pendingVerification ? (
+          <EmailOtpVerification
+            email={pendingVerification.email}
+            initialCooldown={pendingVerification.cooldown}
+            onVerified={() => navigate('/')}
+            onBack={() => setPendingVerification(null)}
+          />
+        ) : (
+          <>
+            <div className="text-center">
+              <h1 className="font-display text-3xl font-bold text-[#8B1E3F]">
+                Create Account
+              </h1>
+              <p className="text-sm text-stone-600 mt-1">
+                Save addresses and track your festive orders effortlessly
+              </p>
+            </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -136,6 +161,8 @@ export default function RegisterPage() {
             Sign in
           </Link>
         </p>
+          </>
+        )}
       </div>
     </div>
   );
