@@ -51,6 +51,58 @@
     height: auto !important;
     overflow: visible !important;
   }
+
+  .invoice-mobile-only {
+    display: none !important;
+  }
+
+  .invoice-desktop-table {
+    display: block !important;
+  }
+
+  #swara-invoice-sheet tr,
+  .invoice-break-avoid {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+}
+
+/* Force desktop A4 layout inside off-screen PDF export clone regardless of device viewport */
+.invoice-pdf-export .invoice-mobile-only {
+  display: none !important;
+}
+
+.invoice-pdf-export .invoice-desktop-table {
+  display: block !important;
+}
+
+.invoice-pdf-export .invoice-header-row,
+.invoice-pdf-export .invoice-shipto-row,
+.invoice-pdf-export .invoice-footer-row {
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+}
+
+.invoice-pdf-export .invoice-header-meta,
+.invoice-pdf-export .invoice-shipto-addr {
+  text-align: right !important;
+}
+
+.invoice-pdf-export .invoice-meta-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+
+.invoice-pdf-export .invoice-address-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.invoice-pdf-export .invoice-summary-grid {
+  grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+}
+
+.invoice-pdf-export .invoice-summary-col {
+  grid-column: span 6 / span 6 !important;
 }
 
 .admin-sidebar-scroll {
