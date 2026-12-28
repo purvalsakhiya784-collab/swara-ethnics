@@ -33,6 +33,8 @@ export function NotificationProvider({ children }) {
   const { showToast } = useToast();
 
   const [unreadCount, setUnreadCount] = useState(0);
+  const [customerNotifications, setCustomerNotifications] = useState([]);
+  const [customerUnreadCount, setCustomerUnreadCount] = useState(0);
   const [socketConnected, setSocketConnected] = useState(false);
   const [latestOrderUpdate, setLatestOrderUpdate] = useState(null);
   const [latestAdminNotification, setLatestAdminNotification] = useState(null);
@@ -57,6 +59,98 @@ export function NotificationProvider({ children }) {
       return null;
     }
   }, [isAuthenticated, isAdmin, sessionReady, user?.token]);
+
+  const fetchCustomerNotifications = useCallback(
+    async ({ limit = 10 } = {}) => {
+      if (!isAuthenticated || isAdmin || !sessionReady || !user?.token || isJwtExpired(user.token)) {
+        setCustomerNotifications([]);
+        setCustomerUnreadCount(0);
+        return [];
+      }
+      try {
+        const { data } = await api.get('/notifications', { params: { limit } });
+        const list = Array.isArray(data?.notifications) ? data.notifications : [];
+        setCustomerNotifications(list);
+        if (typeof data?.unreadCount === 'number') {
+          setCustomerUnreadCount(data.unreadCount);
+        }
+        return list;
+      } catch {
+        return [];
+      }
+    },
+    [isAuthenticated, isAdmin, sessionReady, user?.token]
+  );
+
+  const fetchCustomerUnreadCount = useCallback(async () => {
+    if (!isAuthenticated || isAdmin || !sessionReady || !user?.token || isJwtExpired(user.token)) {
+      setCustomerUnreadCount(0);
+      return 0;
+    }
+    try {
+      const { data } = await api.get('/notifications/unread-count');
+      const count = Number(data?.unreadCount) || 0;
+      setCustomerUnreadCount(count);
+      return count;
+    } catch {
+      return null;
+    }
+  }, [isAuthenticated, isAdmin, sessionReady, user?.token]);
+
+  const markCustomerNotificationRead = useCallback(
+    async (notificationId) => {
+      if (!isAuthenticated || isAdmin || !notificationId) return;
+      try {
+        const { data } = await api.patch(`/notifications/${notificationId}/read`);
+        setCustomerNotifications((prev) =>
+          prev.map((n) => (n._id === notificationId ? { ...n, isRead: true } : n))
+        );
+        if (typeof data?.unreadCount === 'number') {
+          setCustomerUnreadCount(data.unreadCount);
+        }
+      } catch {
+        // ignore transient error
+      }
+    },
+    [isAuthenticated, isAdmin]
+  );
+
+  const markAllCustomerNotificationsRead = useCallback(async () => {
+    if (!isAuthenticated || isAdmin) return;
+    try {
+      await api.patch('/notifications/read-all');
+      setCustomerNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setCustomerUnreadCount(0);
+    } catch {
+      // ignore transient error
+    }
+  }, [isAuthenticated, isAdmin]);
+
+  const deleteCustomerNotification = useCallback(
+    async (notificationId) => {
+      if (!isAuthenticated || isAdmin || !notificationId) return;
+      try {
+        const { data } = await api.delete(`/notifications/${notificationId}`);
+        setCustomerNotifications((prev) => prev.filter((n) => n._id !== notificationId));
+        if (typeof data?.unreadCount === 'number') {
+          setCustomerUnreadCount(data.unreadCount);
+        }
+      } catch {
+        // ignore transient error
+      }
+    },
+    [isAuthenticated, isAdmin]
+  );
+
+  const deleteReadCustomerNotifications = useCallback(async () => {
+    if (!isAuthenticated || isAdmin) return;
+    try {
+      await api.delete('/notifications/read');
+      setCustomerNotifications((prev) => prev.filter((n) => !n.isRead));
+    } catch {
+      // ignore transient error
+    }
+  }, [isAuthenticated, isAdmin]);
 
   const markNotificationRead = useCallback(
     async (notificationId) => {
@@ -94,6 +188,8 @@ export function NotificationProvider({ children }) {
       bfcacheDisconnectedRef.current = false;
       setSocketConnected(false);
       setUnreadCount(0);
+      setCustomerNotifications([]);
+      setCustomerUnreadCount(0);
       setLatestOrderUpdate(null);
       setLatestAdminNotification(null);
       return undefined;
@@ -101,6 +197,8 @@ export function NotificationProvider({ children }) {
 
     if (isAdmin) {
       fetchUnreadCount();
+    } else {
+      fetchCustomerNotifications({ limit: 8 });
     }
 
     const socketUrl = resolveSocketUrl();
@@ -120,6 +218,8 @@ export function NotificationProvider({ children }) {
       setReconnectTick((t) => t + 1);
       if (isAdmin) {
         fetchUnreadCount();
+      } else {
+        fetchCustomerUnreadCount();
       }
     };
 
@@ -181,12 +281,30 @@ export function NotificationProvider({ children }) {
       );
     };
 
+    const handleCustomerNotification = (payload) => {
+      if (isAdmin) return;
+      const notif = payload?.notification;
+      if (!notif?._id) return;
+      const key = `cust:${notif._id}`;
+      if (seenEventsRef.current.has(key)) return;
+      seenEventsRef.current.add(key);
+      if (seenEventsRef.current.size > 200) {
+        seenEventsRef.current.clear();
+      }
+      setCustomerNotifications((prev) => [notif, ...prev].slice(0, 20));
+      setCustomerUnreadCount((c) => c + 1);
+      if (notif.title) {
+        showToast(notif.title, 'info');
+      }
+    };
+
     socket.on('connect', handleConnect);
     socket.on('disconnect', handleDisconnect);
     socket.on('connect_error', handleConnectError);
     socket.on('admin:notification', handleAdminNotification);
     socket.on('admin:customerUpdated', handleAdminCustomerUpdated);
     socket.on('order:statusUpdated', handleOrderStatusUpdated);
+    socket.on('customer:notification', handleCustomerNotification);
 
     const handlePageHide = () => {
       if (socketRef.current) {
@@ -223,11 +341,21 @@ export function NotificationProvider({ children }) {
       socket.off('admin:notification', handleAdminNotification);
       socket.off('admin:customerUpdated', handleAdminCustomerUpdated);
       socket.off('order:statusUpdated', handleOrderStatusUpdated);
+      socket.off('customer:notification', handleCustomerNotification);
       socket.disconnect();
       socketRef.current = null;
       setSocketConnected(false);
     };
-  }, [sessionReady, isAuthenticated, isAdmin, user?.token, fetchUnreadCount, showToast]);
+  }, [
+    sessionReady,
+    isAuthenticated,
+    isAdmin,
+    user?.token,
+    fetchUnreadCount,
+    fetchCustomerNotifications,
+    fetchCustomerUnreadCount,
+    showToast,
+  ]);
 
   // Fallback polling ONLY when real-time socket is unavailable
   useEffect(() => {
@@ -236,17 +364,28 @@ export function NotificationProvider({ children }) {
       if (isAdmin) {
         fetchUnreadCount();
       } else {
+        fetchCustomerUnreadCount();
         setReconnectTick((t) => t + 1);
       }
     }, 30000);
     return () => clearInterval(interval);
-  }, [sessionReady, isAuthenticated, isAdmin, socketConnected, fetchUnreadCount]);
+  }, [
+    sessionReady,
+    isAuthenticated,
+    isAdmin,
+    socketConnected,
+    fetchUnreadCount,
+    fetchCustomerUnreadCount,
+  ]);
 
   return (
     <NotificationContext.Provider
       value={{
         unreadCount,
         unreadBadge: formatUnreadBadge(unreadCount),
+        customerNotifications,
+        customerUnreadCount,
+        customerUnreadBadge: formatUnreadBadge(customerUnreadCount),
         socketConnected,
         reconnectTick,
         latestOrderUpdate,
@@ -256,6 +395,11 @@ export function NotificationProvider({ children }) {
         markNotificationRead,
         markAllNotificationsRead,
         setUnreadCount,
+        fetchCustomerNotifications,
+        markCustomerNotificationRead,
+        markAllCustomerNotificationsRead,
+        deleteCustomerNotification,
+        deleteReadCustomerNotifications,
       }}
     >
       {children}

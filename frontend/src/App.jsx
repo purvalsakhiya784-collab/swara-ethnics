@@ -28,6 +28,7 @@ const ReelsPage = lazy(() => import('./pages/ReelsPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const TermsAndConditionsPage = lazy(() => import('./pages/TermsAndConditionsPage'));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 const AdminPersistentShell = lazy(() =>
   import('./components/AdminLayout').then((m) => ({ default: m.AdminPersistentShell }))
 );
@@ -113,6 +114,14 @@ function AppShell() {
             element={
               <ProtectedRoute>
                 <WishlistPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/notifications"
+            element={
+              <ProtectedRoute>
+                <NotificationsPage />
               </ProtectedRoute>
             }
           />

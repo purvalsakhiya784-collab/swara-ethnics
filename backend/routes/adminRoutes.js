@@ -37,6 +37,12 @@ const {
   updateAdminPreferences,
 } = require('../controllers/adminController');
 const { protect, adminOnly } = require('../middleware/authMiddleware');
+const {
+  sendAdminCustomerNotification,
+  getAdminNotificationAnalytics,
+  getAdminNotificationCampaignDetail,
+  deleteAdminNotificationCampaign,
+} = require('../controllers/notificationController');
 const { uploadReel, upload } = require('../middleware/uploadMiddleware');
 
 const router = express.Router();
@@ -71,6 +77,10 @@ router.delete('/reviews/:id', deleteReviewAdmin);
 router.get('/wishlist', getWishlistInsightsAdmin);
 router.get('/notifications', getNotificationsAdmin);
 router.get('/notifications/unread-count', getUnreadNotificationCountAdmin);
+router.get('/notifications/analytics', getAdminNotificationAnalytics);
+router.post('/notifications/send', sendAdminCustomerNotification);
+router.get('/notifications/:id', getAdminNotificationCampaignDetail);
+router.delete('/notifications/:id', deleteAdminNotificationCampaign);
 router.put('/notifications/read-all', markAllNotificationsReadAdmin);
 router.put('/notifications/:id/read', markNotificationReadAdmin);
 

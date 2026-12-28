@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Plus, Trash2, Star, Bell, Video, Save, CheckCheck } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
 import AdminRefreshButton from '../components/AdminRefreshButton';
+import AdminCustomerNotificationsManager from '../components/AdminCustomerNotificationsManager';
 import api, { getErrorMessage } from '../utils/api';
 import { useToast } from '../context/ToastContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -104,6 +105,7 @@ export function AdminReviewsPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
+  const [notifTab, setNotifTab] = useState('alerts'); // alerts | customer-campaigns
 
   const loadReviews = ({ isManual = false } = {}) => {
     if (isManual && refreshing) return;
@@ -273,6 +275,7 @@ export function AdminWishlistInsightsPage() {
   const [entries, setEntries] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
+  const [notifTab, setNotifTab] = useState('alerts'); // alerts | customer-campaigns
 
   const loadWishlist = ({ isManual = false } = {}) => {
     if (isManual && refreshing) return;
@@ -353,6 +356,7 @@ export function AdminNotificationsPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
+  const [notifTab, setNotifTab] = useState('alerts'); // alerts | customer-campaigns
 
   const loadNotifications = ({ isManual = false } = {}) => {
     if (isManual && refreshing) return;
@@ -416,6 +420,34 @@ export function AdminNotificationsPage() {
         </div>
       }
     >
+      <div className="flex flex-wrap gap-2 mb-5">
+        <button
+          type="button"
+          onClick={() => setNotifTab('alerts')}
+          className={`px-4 py-2 rounded-full text-xs font-semibold border ${
+            notifTab === 'alerts'
+              ? 'bg-[#8B1E3F] text-white border-[#8B1E3F]'
+              : 'bg-white text-stone-700 border-stone-200'
+          }`}
+        >
+          Admin Alerts
+        </button>
+        <button
+          type="button"
+          onClick={() => setNotifTab('customer-campaigns')}
+          className={`px-4 py-2 rounded-full text-xs font-semibold border ${
+            notifTab === 'customer-campaigns'
+              ? 'bg-[#8B1E3F] text-white border-[#8B1E3F]'
+              : 'bg-white text-stone-700 border-stone-200'
+          }`}
+        >
+          Notification Management (Customers)
+        </button>
+      </div>
+
+      {notifTab === 'customer-campaigns' ? (
+        <AdminCustomerNotificationsManager />
+      ) : (
       <div className="space-y-2.5">
         {loading ? (
           <div className="h-32 bg-white rounded-2xl border animate-pulse" />
@@ -462,6 +494,7 @@ export function AdminNotificationsPage() {
           ))
         )}
       </div>
+      )}
     </AdminLayout>
   );
 }

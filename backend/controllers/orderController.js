@@ -7,6 +7,7 @@ const Notification = require('../models/Notification');
 const { ensureDefaultPublishedTerms } = require('./termsController');
 const { emitToAdmins, emitToUser } = require('../socket');
 const { uploadProductImages } = require('../middleware/uploadMiddleware');
+const { createCustomerNotification } = require('../utils/customerNotifications');
 
 const generateUniqueInvoiceNumber = async () => {
   const year = new Date().getFullYear();
@@ -402,6 +403,35 @@ const createOrder = async (req, res, next) => {
       // ignore duplicate or non-blocking notification failure
     }
 
+    if (order.user) {
+      createCustomerNotification({
+        customerId: order.user,
+        title: `Order Placed (${order.orderId})`,
+        message: `Thank you! Your order ${order.orderId} for ₹${finalAmount} has been received.`,
+        category: 'Orders',
+        relatedOrderId: order._id,
+        actionUrl: `/orders?orderId=${order.orderId}`,
+        actionLabel: 'View Order',
+        eventKey: `cust:order:${order._id}:placed`,
+      });
+      createCustomerNotification({
+        customerId: order.user,
+        title:
+          paymentMethod === 'COD'
+            ? `COD Order Confirmed (${order.orderId})`
+            : `Payment Pending (${order.orderId})`,
+        message:
+          paymentMethod === 'COD'
+            ? `Cash on Delivery selected for order ${order.orderId} (₹${finalAmount}).`
+            : `Complete your WhatsApp/UPI payment for order ${order.orderId} (₹${finalAmount}).`,
+        category: 'Payments',
+        relatedOrderId: order._id,
+        actionUrl: `/orders?orderId=${order.orderId}`,
+        actionLabel: 'Order Details',
+        eventKey: `cust:order:${order._id}:payment-init`,
+      });
+    }
+
     res.status(201).json({
       order,
       storeWhatsappNumber: process.env.STORE_WHATSAPP_NUMBER || '919925917011',
@@ -744,6 +774,19 @@ const updateOrderStatusAdmin = async (req, res, next) => {
         order: updated,
         previousStatus,
       });
+      if (orderStatus && orderStatus !== previousStatus) {
+        const isShipping = ['Shipped', 'Out for Delivery', 'Delivered'].includes(orderStatus);
+        createCustomerNotification({
+          customerId: updated.user,
+          title: `Order ${orderStatus} (${updated.orderId})`,
+          message: `Your order ${updated.orderId} status is now "${orderStatus}".`,
+          category: isShipping ? 'Shipping' : 'Orders',
+          relatedOrderId: updated._id,
+          actionUrl: `/orders?orderId=${updated.orderId}`,
+          actionLabel: 'Track Order',
+          eventKey: `cust:order:${updated._id}:status:${orderStatus}`,
+        });
+      }
     }
 
     res.json(updated);
@@ -893,6 +936,16 @@ const approveOrderPaymentAdmin = async (req, res, next) => {
         order: updated,
         previousStatus,
       });
+      createCustomerNotification({
+        customerId: updated.user,
+        title: `Payment Verified (${updated.orderId})`,
+        message: `Your payment for order ${updated.orderId} is verified and your order is confirmed!`,
+        category: 'Payments',
+        relatedOrderId: updated._id,
+        actionUrl: `/orders?orderId=${updated.orderId}`,
+        actionLabel: 'View Invoice',
+        eventKey: `cust:order:${updated._id}:payment-verified`,
+      });
     }
 
     res.json({ order: updated, message: 'Payment approved and order confirmed' });
@@ -933,6 +986,16 @@ const rejectOrderPaymentAdmin = async (req, res, next) => {
       emitToUser(updated.user, 'order:statusUpdated', {
         order: updated,
         previousStatus,
+      });
+      createCustomerNotification({
+        customerId: updated.user,
+        title: `Payment Rejected (${updated.orderId})`,
+        message: `Payment verification failed for ${updated.orderId}: ${reason}`,
+        category: 'Payments',
+        relatedOrderId: updated._id,
+        actionUrl: `/orders?orderId=${updated.orderId}`,
+        actionLabel: 'Resubmit Payment',
+        eventKey: `cust:order:${updated._id}:payment-rejected:${Date.now()}`,
       });
     }
 

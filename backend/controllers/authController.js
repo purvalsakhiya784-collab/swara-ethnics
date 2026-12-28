@@ -3,6 +3,7 @@ const { OAuth2Client } = require('google-auth-library');
 const User = require('../models/User');
 const TermsAcceptance = require('../models/TermsAcceptance');
 const { uploadProductImages, deleteProductImage } = require('../middleware/uploadMiddleware');
+const { createCustomerNotification } = require('../utils/customerNotifications');
 
 const reconcileUserTerms = async (user) => {
   if (!user || user.termsAccepted || user.termsAcceptance?.accepted) return user;
@@ -109,6 +110,16 @@ const registerUser = async (req, res, next) => {
       role: 'customer',
     });
 
+    createCustomerNotification({
+      customerId: user._id,
+      title: 'Welcome to Swara Ethnics!',
+      message: 'Your account has been created successfully. Explore handcrafted kids ethnic wear.',
+      category: 'Account',
+      actionUrl: '/shop',
+      actionLabel: 'Start Shopping',
+      eventKey: `cust:user:${user._id}:registered`,
+    });
+
     res.status(201).json(formatUserResponse(user, true));
   } catch (err) {
     next(err);
@@ -201,6 +212,15 @@ const googleLogin = async (req, res, next) => {
         role: 'customer',
       });
       await recordUserLogin(user, req, 'Google');
+      createCustomerNotification({
+        customerId: user._id,
+        title: 'Welcome to Swara Ethnics!',
+        message: 'Your Google account is ready. Browse our festive collection anytime.',
+        category: 'Account',
+        actionUrl: '/shop',
+        actionLabel: 'Browse Collection',
+        eventKey: `cust:user:${user._id}:google-created`,
+      });
     }
 
     res.json(formatUserResponse(user, true));

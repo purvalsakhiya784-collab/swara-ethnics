@@ -23,6 +23,7 @@ const {
   syncCategoriesFromProductsIfEmpty,
 } = require('../utils/categoryHelpers');
 const { uploadReelFile, deleteProductImage, uploadProductImages } = require('../middleware/uploadMiddleware');
+const { notifyActiveCustomers } = require('../utils/customerNotifications');
 
 const EXCLUDED_REVENUE_STATUSES = ['Cancelled', 'Returned', 'Refunded'];
 
@@ -630,6 +631,22 @@ const createCouponAdmin = async (req, res, next) => {
       isOfferBanner: Boolean(isOfferBanner),
       isActive: isActive !== undefined ? Boolean(isActive) : true,
     });
+    if (coupon.isActive !== false) {
+      notifyActiveCustomers({
+        title: coupon.isOfferBanner
+          ? `New Festive Offer: ${coupon.title || coupon.code}`
+          : `New Coupon Code: ${coupon.code}`,
+        message: `Use code ${coupon.code} for ${
+          coupon.discountType === 'percentage'
+            ? `${coupon.discountValue}% off`
+            : `₹${coupon.discountValue} off`
+        }!`,
+        category: coupon.isOfferBanner ? 'Offers' : 'Coupons',
+        actionUrl: `/shop?coupon=${encodeURIComponent(coupon.code)}`,
+        actionLabel: 'Shop Offer',
+        eventKeyPrefix: `cust:coupon:${coupon._id}`,
+      }).catch(() => {});
+    }
     res.status(201).json(coupon);
   } catch (err) {
     next(err);

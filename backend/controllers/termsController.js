@@ -1,6 +1,10 @@
 const TermsPolicy = require('../models/TermsPolicy');
 const TermsAcceptance = require('../models/TermsAcceptance');
 const User = require('../models/User');
+const {
+  createCustomerNotification,
+  notifyActiveCustomers,
+} = require('../utils/customerNotifications');
 const { DEFAULT_TERMS_SECTIONS } = require('../utils/defaultTerms');
 const { emitToAdmins } = require('../socket');
 
@@ -189,6 +193,15 @@ const publishTermsAdmin = async (req, res, next) => {
     policy.updatedBy = req.user._id;
     await policy.save();
 
+    notifyActiveCustomers({
+      title: `Updated Terms & Conditions (v${policy.version})`,
+      message: `We have updated our store Terms & Conditions to v${policy.version}. Please review and accept to continue shopping.`,
+      category: 'Account',
+      actionUrl: '/terms-and-conditions',
+      actionLabel: 'Review Terms',
+      eventKeyPrefix: `cust:terms-published:${policy.version}`,
+    }).catch(() => {});
+
     res.json({ policy });
   } catch (err) {
     next(err);
@@ -264,6 +277,16 @@ const acceptPublishedTerms = async (req, res, next) => {
         userId: String(user._id),
         termsVersion: policy.version,
         termsAcceptedAt: now,
+      });
+
+      createCustomerNotification({
+        customerId: user._id,
+        title: `Terms & Conditions Accepted (v${policy.version})`,
+        message: `Thank you for accepting Swara Ethnics Terms & Conditions (v${policy.version}).`,
+        category: 'Account',
+        actionUrl: '/terms-and-conditions',
+        actionLabel: 'View Policy',
+        eventKey: `cust:terms:${user._id}:accepted:${policy.version}`,
       });
 
       return res.json({

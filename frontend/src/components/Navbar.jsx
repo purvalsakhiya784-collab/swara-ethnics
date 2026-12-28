@@ -19,6 +19,7 @@ import { useWishlist } from '../context/WishlistContext';
 import { GirlsDesktopMegaMenu, GirlsMobileAccordion } from './GirlsMegaMenu';
 import UserAvatar from './UserAvatar';
 import UserProfileMenu from './UserProfileMenu';
+import CustomerNotificationBell from './CustomerNotificationBell';
 
 const DEFAULT_ANNOUNCEMENT_TEXT =
   'Handcrafted Kids Chaniya Choli • Free Pan-India Shipping above ₹1,499 • COD & WhatsApp Orders';
@@ -195,6 +196,7 @@ export default function Navbar() {
           </nav>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            {isAuthenticated && !isAdmin && <CustomerNotificationBell />}
             <Link
               to="/wishlist"
               className="relative p-2 rounded-full hover:bg-amber-50 text-stone-700 hover:text-[#8B1E3F] transition-colors"
