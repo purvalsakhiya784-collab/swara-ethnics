@@ -16,14 +16,16 @@ export default function LoginPage() {
   const redirectTo =
     rawFrom === '/login' || rawFrom === '/register' ? '/' : rawFrom;
 
-  const [email, setEmail] = useState(() => location.state?.verifiedEmail || '');
+  const [email, setEmail] = useState(
+    () => location.state?.registeredEmail || location.state?.verifiedEmail || ''
+  );
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [unverifiedEmail, setUnverifiedEmail] = useState('');
   const [otpCooldown, setOtpCooldown] = useState(45);
   const [showOtpStep, setShowOtpStep] = useState(false);
   const [justVerified, setJustVerified] = useState(() =>
-    Boolean(location.state?.verifiedEmail)
+    Boolean(location.state?.registeredEmail || location.state?.verifiedEmail)
   );
 
   const handleSubmit = async (e) => {
@@ -86,7 +88,9 @@ export default function LoginPage() {
 
             {justVerified && (
               <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5 text-xs text-emerald-800 font-medium">
-                Email verified successfully! Please sign in with your email and password.
+                {location.state?.registeredEmail
+                  ? 'Account created and email verified! Please sign in with your email and password.'
+                  : 'Email verified successfully! Please sign in with your email and password.'}
               </div>
             )}
 
