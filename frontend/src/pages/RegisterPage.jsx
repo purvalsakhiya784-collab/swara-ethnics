@@ -35,8 +35,10 @@ export default function RegisterPage() {
         showToast(res.message || 'Verification OTP sent to your email.');
         return;
       }
-      showToast('Account created! Welcome to SwaraEthnics.');
-      navigate('/');
+      showToast(
+        'Email verification could not be initiated. Please try again.',
+        'error'
+      );
     } catch (err) {
       if (err?.response?.data?.requiresEmailVerification) {
         setPendingVerification({
@@ -55,7 +57,11 @@ export default function RegisterPage() {
           <EmailOtpVerification
             email={pendingVerification.email}
             initialCooldown={pendingVerification.cooldown}
-            onVerified={() => navigate('/')}
+            onVerified={() =>
+              navigate('/login', {
+                state: { verifiedEmail: pendingVerification.email },
+              })
+            }
             onBack={() => setPendingVerification(null)}
           />
         ) : (

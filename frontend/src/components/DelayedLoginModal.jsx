@@ -214,7 +214,10 @@ export default function DelayedLoginModal() {
               compact
               email={unverifiedEmail || email.trim().toLowerCase()}
               initialCooldown={otpCooldown}
-              onVerified={() => closeModal()}
+              onVerified={() => {
+                setShowOtpStep(false);
+                setUnverifiedEmail('');
+              }}
               onBack={() => setShowOtpStep(false)}
             />
           </div>

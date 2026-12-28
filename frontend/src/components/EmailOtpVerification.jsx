@@ -99,9 +99,9 @@ export default function EmailOtpVerification({
     }
     setErrorMsg('');
     try {
-      const userData = await verifyEmailOtp({ email, otp: otpValue });
-      showToast('Email verified! Welcome to SwaraEthnics.');
-      onVerified?.(userData);
+      const res = await verifyEmailOtp({ email, otp: otpValue });
+      showToast(res?.message || 'Email verified successfully! Please sign in.');
+      onVerified?.(res);
     } catch (err) {
       const msg = getErrorMessage(err, 'Invalid or expired OTP');
       setErrorMsg(msg);

@@ -16,12 +16,15 @@ export default function LoginPage() {
   const redirectTo =
     rawFrom === '/login' || rawFrom === '/register' ? '/' : rawFrom;
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => location.state?.verifiedEmail || '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [unverifiedEmail, setUnverifiedEmail] = useState('');
   const [otpCooldown, setOtpCooldown] = useState(45);
   const [showOtpStep, setShowOtpStep] = useState(false);
+  const [justVerified, setJustVerified] = useState(() =>
+    Boolean(location.state?.verifiedEmail)
+  );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -65,12 +68,10 @@ export default function LoginPage() {
           <EmailOtpVerification
             email={unverifiedEmail || email.trim().toLowerCase()}
             initialCooldown={otpCooldown}
-            onVerified={(loggedIn) => {
-              if (loggedIn?.role === 'admin' && redirectTo === '/') {
-                navigate('/admin');
-              } else {
-                navigate(redirectTo);
-              }
+            onVerified={() => {
+              setShowOtpStep(false);
+              setUnverifiedEmail('');
+              setJustVerified(true);
             }}
             onBack={() => setShowOtpStep(false)}
           />
@@ -82,6 +83,12 @@ export default function LoginPage() {
                 Access your saved delivery addresses and track orders
               </p>
             </div>
+
+            {justVerified && (
+              <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5 text-xs text-emerald-800 font-medium">
+                Email verified successfully! Please sign in with your email and password.
+              </div>
+            )}
 
             {unverifiedEmail && (
               <div className="rounded-2xl bg-[#FCE4EC] border border-[#EFA4BC] p-3.5 text-xs text-[#8B1E3F] space-y-2">
