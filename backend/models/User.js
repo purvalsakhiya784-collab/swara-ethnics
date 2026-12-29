@@ -35,13 +35,19 @@ const cartItemSchema = new mongoose.Schema(
 const userSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
+    firstName: { type: String, trim: true, default: '' },
+    lastName: { type: String, trim: true, default: '' },
+    username: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      unique: true,
+      sparse: true,
+    },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     phone: {
       type: String,
       trim: true,
-      required: function () {
-        return !this.googleId;
-      },
       default: '',
     },
     password: {

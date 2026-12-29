@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { X, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -198,7 +198,17 @@ export default function DelayedLoginModal() {
           }}
         />
 
-        <div className="text-center pt-1">
+        <div className="text-center space-y-2 pt-1">
+          <p className="text-xs text-stone-600">
+            New to SwaraEthnics?{' '}
+            <Link
+              to="/register"
+              onClick={closeModal}
+              className="font-semibold text-[#8B1E3F] hover:underline"
+            >
+              Create Account
+            </Link>
+          </p>
           <button
             type="button"
             onClick={closeModal}

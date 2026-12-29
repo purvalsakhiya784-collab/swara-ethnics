@@ -1,5 +1,6 @@
 const express = require('express');
 const {
+  registerUser,
   loginUser,
   adminLogin,
   googleLogin,
@@ -18,6 +19,13 @@ const { createRateLimiter } = require('../middleware/rateLimitMiddleware');
 
 const router = express.Router();
 
+const registerLimiter = createRateLimiter({
+  keyPrefix: 'auth-register',
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  message: 'Too many registration attempts. Please try again in a few minutes.',
+});
+
 const loginLimiter = createRateLimiter({
   keyPrefix: 'auth-login',
   windowMs: 15 * 60 * 1000,
@@ -25,11 +33,7 @@ const loginLimiter = createRateLimiter({
   message: 'Too many login attempts. Please try again shortly.',
 });
 
-router.post('/register', (req, res) => {
-  res.status(403).json({
-    message: 'Public registration is disabled. Please sign in with Google.',
-  });
-});
+router.post('/register', registerLimiter, registerUser);
 router.post('/login', loginLimiter, loginUser);
 router.post('/admin/login', loginLimiter, adminLogin);
 router.post('/google', googleLogin);

@@ -5,8 +5,12 @@ const { OAuth2Client } = require('google-auth-library');
 const User = require('../models/User');
 const UserSession = require('../models/UserSession');
 const TermsAcceptance = require('../models/TermsAcceptance');
+const TermsPolicy = require('../models/TermsPolicy');
 const { uploadProductImages, deleteProductImage } = require('../middleware/uploadMiddleware');
 const { createCustomerNotification } = require('../utils/customerNotifications');
+
+const isValidEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
+const isValidUsername = (value) => /^[a-z0-9_.-]{3,30}$/i.test(String(value || '').trim());
 
 const reconcileUserTerms = async (user) => {
   if (!user || user.termsAccepted || user.termsAcceptance?.accepted) return user;
@@ -86,6 +90,9 @@ const formatUserResponse = (user, includeToken = false, session = null) => {
   const payload = {
     _id: user._id,
     name: user.name,
+    firstName: user.firstName || '',
+    lastName: user.lastName || '',
+    username: user.username || '',
     email: user.email,
     phone: user.phone,
     avatar: user.avatar || '',
@@ -115,7 +122,165 @@ const formatUserResponse = (user, includeToken = false, session = null) => {
 
 const isValidPhone10 = (value) => /^\d{10}$/.test(String(value || '').trim());
 
+const registerUser = async (req, res, next) => {
+  try {
+    const {
+      firstName,
+      lastName,
+      username,
+      email,
+      phone,
+      password,
+      confirmPassword,
+      acceptTerms,
+    } = req.body;
+
+    if (!firstName || !lastName || !username || !email || !password) {
+      res.status(400);
+      return next(
+        new Error('First name, last name, username, email, and password are required')
+      );
+    }
+    if (!isValidUsername(username)) {
+      res.status(400);
+      return next(
+        new Error('Username must be 3–30 characters using letters, numbers, _, ., or -')
+      );
+    }
+    if (!isValidEmail(email)) {
+      res.status(400);
+      return next(new Error('Please enter a valid email address'));
+    }
+    if (phone && !isValidPhone10(phone)) {
+      res.status(400);
+      return next(new Error('Please enter a valid 10-digit mobile number'));
+    }
+    if (String(password).length < 6) {
+      res.status(400);
+      return next(new Error('Password must be at least 6 characters'));
+    }
+    if (confirmPassword !== undefined && password !== confirmPassword) {
+      res.status(400);
+      return next(new Error('Passwords do not match'));
+    }
+    if (acceptTerms !== true) {
+      res.status(400);
+      return next(new Error('Please accept the Terms & Conditions to create your account'));
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const normalizedUsername = username.toLowerCase().trim();
+
+    const existingEmail = await User.findOne({ email: normalizedEmail });
+    if (existingEmail) {
+      res.status(400);
+      return next(new Error('An account with this email already exists'));
+    }
+
+    const existingUsername = await User.findOne({ username: normalizedUsername });
+    if (existingUsername) {
+      res.status(400);
+      return next(new Error('This username is already taken'));
+    }
+
+    let publishedVersion = '1.0';
+    let policyId = null;
+    try {
+      if (mongoose.connection.readyState === 1) {
+        const latestPolicy = await TermsPolicy.findOne({ status: 'published' })
+          .sort({ publishedAt: -1 })
+          .lean();
+        if (latestPolicy) {
+          publishedVersion = latestPolicy.version || '1.0';
+          policyId = latestPolicy._id;
+        }
+      }
+    } catch {
+      // non-blocking
+    }
+
+    const acceptedAt = new Date();
+    const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
+
+    const user = await User.create({
+      name: fullName,
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      username: normalizedUsername,
+      email: normalizedEmail,
+      phone: phone ? phone.trim() : '',
+      password,
+      role: 'customer',
+      isActive: true,
+      termsAccepted: true,
+      termsAcceptedAt: acceptedAt,
+      termsVersion: publishedVersion,
+      termsAcceptance: {
+        accepted: true,
+        version: publishedVersion,
+        policyId,
+        acceptedAt,
+      },
+    });
+
+    if (mongoose.connection.readyState === 1 && policyId) {
+      await TermsAcceptance.create({
+        actorType: 'customer',
+        userId: user._id,
+        policyId,
+        version: publishedVersion,
+        acceptedAt,
+      }).catch(() => {});
+    }
+
+    await recordUserLogin(user, req, 'Password');
+    const session = await createUserSession(user, req, 'Password');
+
+    createCustomerNotification({
+      customerId: user._id,
+      title: 'Welcome to Swara Ethnics!',
+      message: 'Your account has been created. Explore handcrafted kids ethnic wear.',
+      category: 'Account',
+      actionUrl: '/shop',
+      actionLabel: 'Start Shopping',
+      eventKey: `cust:user:${user._id}:registered`,
+    });
+
+    res.status(201).json(formatUserResponse(user, true, session));
+  } catch (err) {
+    next(err);
+  }
+};
+
 const loginUser = async (req, res, next) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      res.status(400);
+      return next(new Error('Email and password are required'));
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase().trim() }).select('+password');
+    if (!user || !(await user.matchPassword(password))) {
+      res.status(401);
+      return next(new Error('Invalid email or password'));
+    }
+    if (user.isActive === false) {
+      res.status(403);
+      return next(new Error('Your account has been deactivated. Please contact support.'));
+    }
+
+    await reconcileUserTerms(user);
+    await recordUserLogin(user, req, 'Password');
+    const session = await createUserSession(user, req, 'Password');
+    res.json(formatUserResponse(user, true, session));
+  } catch (err) {
+    next(err);
+  }
+};
+
+const adminLogin = async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
@@ -135,9 +300,7 @@ const loginUser = async (req, res, next) => {
     }
     if (user.role !== 'admin') {
       res.status(403);
-      return next(
-        new Error('Access denied: Customers must sign in securely with Google.')
-      );
+      return next(new Error('Access denied: Admin privileges required.'));
     }
 
     await reconcileUserTerms(user);
@@ -148,8 +311,6 @@ const loginUser = async (req, res, next) => {
     next(err);
   }
 };
-
-const adminLogin = loginUser;
 
 const googleLogin = async (req, res, next) => {
   try {
@@ -502,6 +663,7 @@ const logoutSession = async (req, res) => {
 };
 
 module.exports = {
+  registerUser,
   loginUser,
   adminLogin,
   googleLogin,

@@ -79,11 +79,11 @@ export default function GoogleAuthButton({ onSuccess }) {
   return (
     <div className="space-y-3">
       <div className="relative flex items-center justify-center">
-        <div className="border-t border-stone-200 w-full" />
-        <span className="bg-white px-3 text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+        <div className="border-t border-stone-500/30 w-full" />
+        <span className="bg-stone-200/90 text-stone-700 rounded-full px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider shrink-0">
           OR
         </span>
-        <div className="border-t border-stone-200 w-full" />
+        <div className="border-t border-stone-500/30 w-full" />
       </div>
 
       {submitting && (

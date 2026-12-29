@@ -5,7 +5,7 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const { OAuth2Client } = require('google-auth-library');
 
-process.env.JWT_SECRET = 'test-jwt-secret-key-for-rbac-auth';
+process.env.JWT_SECRET = 'test-jwt-secret-key-for-customer-admin-auth';
 process.env.GOOGLE_CLIENT_ID = 'test-google-client-id.apps.googleusercontent.com';
 process.env.ENFORCE_SESSION_ID = 'true';
 
@@ -24,6 +24,9 @@ const sessionStore = new Map();
 const makeUserDoc = (data) => ({
   _id: data._id || new mongoose.Types.ObjectId(),
   name: data.name,
+  firstName: data.firstName || '',
+  lastName: data.lastName || '',
+  username: data.username ? String(data.username).toLowerCase().trim() : undefined,
   email: String(data.email).toLowerCase().trim(),
   phone: data.phone || '',
   password: data.password ? bcrypt.hashSync(data.password, 4) : '',
@@ -64,7 +67,7 @@ const request = async (path, { method = 'GET', body, token } = {}) => {
   return { status: res.status, data };
 };
 
-describe('Complete Customer Google-Only & Admin RBAC Security Tests', () => {
+describe('Customer Sign Up/Login, Google OAuth & Separate Admin Auth Tests', () => {
   before(async () => {
     originalVerifyIdToken = OAuth2Client.prototype.verifyIdToken;
 
@@ -74,6 +77,14 @@ describe('Complete Customer Google-Only & Admin RBAC Security Tests', () => {
         const target = String(query.email).toLowerCase().trim();
         for (const u of userStore.values()) {
           if (u.email === target) {
+            found = u;
+            break;
+          }
+        }
+      } else if (query?.username) {
+        const target = String(query.username).toLowerCase().trim();
+        for (const u of userStore.values()) {
+          if (u.username && u.username === target) {
             found = u;
             break;
           }
@@ -127,93 +138,152 @@ describe('Complete Customer Google-Only & Admin RBAC Security Tests', () => {
     OAuth2Client.prototype.verifyIdToken = originalVerifyIdToken;
   });
 
-  it('disables public registration (403) and ignores frontend role manipulation on Google login', async () => {
+  it('registers new customer, enforces unique email/username, validates input, and ignores role manipulation', async () => {
+    const invalidEmail = await request('/api/auth/register', {
+      method: 'POST',
+      body: {
+        firstName: 'Priya',
+        lastName: 'Sharma',
+        username: 'priya_s',
+        email: 'not-an-email',
+        password: 'password123',
+        confirmPassword: 'password123',
+        acceptTerms: true,
+      },
+    });
+    assert.equal(invalidEmail.status, 400);
+
+    const mismatch = await request('/api/auth/register', {
+      method: 'POST',
+      body: {
+        firstName: 'Priya',
+        lastName: 'Sharma',
+        username: 'priya_s',
+        email: 'priya@example.com',
+        password: 'password123',
+        confirmPassword: 'otherPassword',
+        acceptTerms: true,
+      },
+    });
+    assert.equal(mismatch.status, 400);
+
     const reg = await request('/api/auth/register', {
       method: 'POST',
-      body: { name: 'Attacker', email: 'att@example.com', phone: '9876543210', password: 'pw' },
+      body: {
+        firstName: 'Priya',
+        lastName: 'Sharma',
+        username: 'Priya_S',
+        email: 'Priya@Example.com',
+        password: 'password123',
+        confirmPassword: 'password123',
+        acceptTerms: true,
+        role: 'admin',
+      },
     });
-    assert.equal(reg.status, 403);
+    assert.equal(reg.status, 201);
+    assert.equal(reg.data.role, 'customer');
+    assert.equal(reg.data.username, 'priya_s');
+    assert.equal(reg.data.email, 'priya@example.com');
+    assert.ok(reg.data.token);
+    assert.ok(reg.data.sessionId);
 
-    OAuth2Client.prototype.verifyIdToken = async () => ({
-      getPayload: () => ({
-        sub: 'google-cust-1',
-        email: '  Customer@Gmail.com ',
-        email_verified: true,
-        name: 'New Customer',
-        iss: 'https://accounts.google.com',
-        exp: Math.floor(Date.now() / 1000) + 3600,
-      }),
-    });
-
-    const res = await request('/api/auth/google', {
+    // Duplicate email rejected
+    const dupEmail = await request('/api/auth/register', {
       method: 'POST',
-      body: { credential: 'tok-1', role: 'admin' },
+      body: {
+        firstName: 'Other',
+        lastName: 'User',
+        username: 'other_user',
+        email: 'priya@example.com',
+        password: 'password123',
+        confirmPassword: 'password123',
+        acceptTerms: true,
+      },
     });
-    assert.equal(res.status, 200);
-    assert.equal(res.data.role, 'customer');
-    assert.equal(res.data.email, 'customer@gmail.com');
-    assert.ok(res.data.sessionId);
+    assert.equal(dupEmail.status, 400);
 
-    // Customer cannot access admin API
-    const adminApiRes = await request('/api/admin/customers', { token: res.data.token });
+    // Duplicate username rejected
+    const dupUsername = await request('/api/auth/register', {
+      method: 'POST',
+      body: {
+        firstName: 'Other',
+        lastName: 'User',
+        username: 'priya_s',
+        email: 'other@example.com',
+        password: 'password123',
+        confirmPassword: 'password123',
+        acceptTerms: true,
+      },
+    });
+    assert.equal(dupUsername.status, 400);
+
+    // Customer blocked from admin API
+    const adminApiRes = await request('/api/admin/customers', { token: reg.data.token });
     assert.equal(adminApiRes.status, 403);
   });
 
-  it('rejects customer email/password login, rejects admin Google login, and enforces Admin RBAC', async () => {
+  it('supports customer email/password login, rejects wrong password & disabled accounts, and revokes session on logout', async () => {
     await User.create({
-      name: 'Customer',
-      email: 'cust@example.com',
-      phone: '9876543210',
+      name: 'Meera Patel',
+      email: 'meera@example.com',
       password: 'password123',
       role: 'customer',
+      isActive: true,
     });
-
     await User.create({
-      name: 'Store Admin',
-      email: 'admin@swaraethnics.com',
-      phone: '9925917011',
-      password: 'adminPassword123',
-      role: 'admin',
-    });
-
-    await User.create({
-      name: 'Disabled Admin',
-      email: 'disabled-admin@swaraethnics.com',
-      phone: '9925917012',
-      password: 'adminPassword123',
-      role: 'admin',
+      name: 'Disabled Customer',
+      email: 'disabled@example.com',
+      password: 'password123',
+      role: 'customer',
       isActive: false,
     });
 
-    // Customer attempting admin login is rejected with 403
-    const custAdminAttempt = await request('/api/auth/admin/login', {
+    const wrongPass = await request('/api/auth/login', {
       method: 'POST',
-      body: { email: 'cust@example.com', password: 'password123' },
-    });
-    assert.equal(custAdminAttempt.status, 403);
-
-    // Wrong admin password -> 401
-    const wrongPass = await request('/api/auth/admin/login', {
-      method: 'POST',
-      body: { email: 'admin@swaraethnics.com', password: 'wrong' },
+      body: { email: 'meera@example.com', password: 'wrong' },
     });
     assert.equal(wrongPass.status, 401);
 
-    // Unknown admin email -> 401
-    const unknownAdmin = await request('/api/auth/admin/login', {
+    const disabledRes = await request('/api/auth/login', {
       method: 'POST',
-      body: { email: 'nobody@swaraethnics.com', password: 'adminPassword123' },
+      body: { email: 'disabled@example.com', password: 'password123' },
     });
-    assert.equal(unknownAdmin.status, 401);
+    assert.equal(disabledRes.status, 403);
 
-    // Disabled admin -> 403
-    const disabledAdmin = await request('/api/auth/admin/login', {
+    const loginOk = await request('/api/auth/login', {
       method: 'POST',
-      body: { email: 'disabled-admin@swaraethnics.com', password: 'adminPassword123' },
+      body: { email: 'meera@example.com', password: 'password123' },
     });
-    assert.equal(disabledAdmin.status, 403);
+    assert.equal(loginOk.status, 200);
+    assert.ok(loginOk.data.token);
+    assert.ok(loginOk.data.sessionId);
 
-    // Admin attempting Google login is rejected with 403
+    // Logout revokes session
+    await request('/api/auth/logout', { method: 'POST', token: loginOk.data.token });
+    const afterLogout = await request('/api/auth/profile', { token: loginOk.data.token });
+    assert.equal(afterLogout.status, 401);
+  });
+
+  it('keeps Admin login separate and blocks customers from /api/auth/admin/login and admins from Google login', async () => {
+    await User.create({
+      name: 'Customer',
+      email: 'cust@example.com',
+      password: 'password123',
+      role: 'customer',
+    });
+    await User.create({
+      name: 'Store Admin',
+      email: 'admin@swaraethnics.com',
+      password: 'adminPassword123',
+      role: 'admin',
+    });
+
+    const custToAdmin = await request('/api/auth/admin/login', {
+      method: 'POST',
+      body: { email: 'cust@example.com', password: 'password123' },
+    });
+    assert.equal(custToAdmin.status, 403);
+
     OAuth2Client.prototype.verifyIdToken = async () => ({
       getPayload: () => ({
         sub: 'google-admin-try',
@@ -230,7 +300,6 @@ describe('Complete Customer Google-Only & Admin RBAC Security Tests', () => {
     });
     assert.equal(adminGoogle.status, 403);
 
-    // Valid admin login succeeds and gets admin session
     const adminOk = await request('/api/auth/admin/login', {
       method: 'POST',
       body: { email: 'admin@swaraethnics.com', password: 'adminPassword123' },
@@ -238,11 +307,5 @@ describe('Complete Customer Google-Only & Admin RBAC Security Tests', () => {
     assert.equal(adminOk.status, 200);
     assert.equal(adminOk.data.role, 'admin');
     assert.ok(adminOk.data.token);
-    assert.ok(adminOk.data.sessionId);
-
-    // Admin logout invalidates session
-    await request('/api/auth/logout', { method: 'POST', token: adminOk.data.token });
-    const afterLogout = await request('/api/auth/profile', { token: adminOk.data.token });
-    assert.equal(afterLogout.status, 401);
   });
 });

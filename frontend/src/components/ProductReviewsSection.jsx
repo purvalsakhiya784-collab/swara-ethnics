@@ -225,7 +225,15 @@ export default function ProductReviewsSection({ productId, productName }) {
                   className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-xs font-semibold"
                 >
                   <LogIn className="w-3.5 h-3.5" />
-                  Sign in with Google
+                  Login
+                </Link>
+                <Link
+                  to="/register"
+                  state={{ from: returnToWithReview }}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full border-2 border-[#8B1E3F] text-[#8B1E3F] hover:bg-rose-50 text-xs font-semibold"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  Create Account
                 </Link>
               </div>
             </div>
