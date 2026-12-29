@@ -23,8 +23,11 @@ export default function AdminLoginPage() {
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
-    if (isAuthenticated && isAdmin) {
+    if (!isAuthenticated) return;
+    if (isAdmin) {
       navigate('/admin/dashboard', { replace: true });
+    } else {
+      navigate('/', { replace: true });
     }
   }, [isAuthenticated, isAdmin, navigate]);
 
