@@ -441,8 +441,6 @@ const getCustomersAdmin = async (req, res, next) => {
         email: c.email,
         phone: c.phone || '',
         avatar: c.avatar || '',
-        isEmailVerified: c.isEmailVerified !== false,
-        emailVerifiedAt: c.emailVerifiedAt || null,
         isActive,
         deactivatedAt: c.deactivatedAt || null,
         reactivatedAt: c.reactivatedAt || null,

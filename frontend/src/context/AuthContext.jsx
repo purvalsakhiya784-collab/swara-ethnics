@@ -130,16 +130,6 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const sendRegistrationOtp = async ({ email, name }) => {
-    const { data } = await api.post('/auth/send-registration-otp', { email, name });
-    return data;
-  };
-
-  const verifyRegistrationOtp = async ({ email, otp }) => {
-    const { data } = await api.post('/auth/verify-registration-otp', { email, otp });
-    return data;
-  };
-
   const register = async (payload) => {
     setLoading(true);
     try {
@@ -148,21 +138,6 @@ export function AuthProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  };
-
-  const verifyEmailOtp = async ({ email, otp }) => {
-    setLoading(true);
-    try {
-      const { data } = await api.post('/auth/verify-email-otp', { email, otp });
-      return data;
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const resendEmailOtp = async (email) => {
-    const { data } = await api.post('/auth/resend-email-otp', { email });
-    return data;
   };
 
   const logout = () => {
@@ -219,11 +194,7 @@ export function AuthProvider({ children }) {
         isAdmin: user?.role === 'admin',
         login,
         googleLogin,
-        sendRegistrationOtp,
-        verifyRegistrationOtp,
         register,
-        verifyEmailOtp,
-        resendEmailOtp,
         logout,
         refreshProfile,
         syncUserProfile,

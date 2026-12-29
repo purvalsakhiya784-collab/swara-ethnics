@@ -7,13 +7,12 @@ import { useTerms } from '../context/TermsContext';
 import { getErrorMessage } from '../utils/api';
 import GoogleAuthButton from './GoogleAuthButton';
 import TermsPopupModal from './TermsPopupModal';
-import EmailOtpVerification from './EmailOtpVerification';
 
 const LOGIN_SESSION_KEY = 'swara_login_popup_seen';
 const TERMS_SESSION_KEY = 'swara_terms_popup_seen';
 
 export default function DelayedLoginModal() {
-  const { isAuthenticated, login, resendEmailOtp, loading } = useAuth();
+  const { isAuthenticated, login, loading } = useAuth();
   const { showToast } = useToast();
   const {
     publishedPolicy,
@@ -29,9 +28,6 @@ export default function DelayedLoginModal() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [unverifiedEmail, setUnverifiedEmail] = useState('');
-  const [showOtpStep, setShowOtpStep] = useState(false);
-  const [otpCooldown, setOtpCooldown] = useState(45);
 
   const termsTimerRef = useRef(null);
   const hasAcceptedRef = useRef(hasAcceptedLatest);
@@ -159,33 +155,13 @@ export default function DelayedLoginModal() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setUnverifiedEmail('');
     try {
       const loggedIn = await login(email, password);
       showToast(`Welcome back, ${loggedIn.name}!`);
       closeModal();
     } catch (err) {
-      const data = err?.response?.data;
-      if (data?.code === 'EMAIL_NOT_VERIFIED') {
-        setUnverifiedEmail(data.email || email.trim().toLowerCase());
-      }
       showToast(getErrorMessage(err, 'Invalid credentials'), 'error');
     }
-  };
-
-  const handleOpenOtp = async () => {
-    const targetEmail = unverifiedEmail || email.trim().toLowerCase();
-    if (!targetEmail) return;
-    try {
-      const res = await resendEmailOtp(targetEmail);
-      setOtpCooldown(Number(res?.resendCooldownSeconds) || 45);
-      showToast(res?.message || 'Verification OTP sent to your email.');
-    } catch (err) {
-      const retry = Number(err?.response?.data?.retryAfterSeconds);
-      if (retry > 0) setOtpCooldown(retry);
-      showToast(getErrorMessage(err, 'Enter your verification OTP'), 'info');
-    }
-    setShowOtpStep(true);
   };
 
   return (
@@ -208,21 +184,6 @@ export default function DelayedLoginModal() {
           <X className="w-5 h-5" />
         </button>
 
-        {showOtpStep ? (
-          <div className="pt-2">
-            <EmailOtpVerification
-              compact
-              email={unverifiedEmail || email.trim().toLowerCase()}
-              initialCooldown={otpCooldown}
-              onVerified={() => {
-                setShowOtpStep(false);
-                setUnverifiedEmail('');
-              }}
-              onBack={() => setShowOtpStep(false)}
-            />
-          </div>
-        ) : (
-          <>
         <div className="text-center space-y-2 pt-1">
           <div className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-gradient-to-br from-[#8B1E3F] to-[#D97706] text-white shadow-sm mx-auto">
             <Sparkles className="w-5 h-5" />
@@ -234,21 +195,6 @@ export default function DelayedLoginModal() {
             Sign in to track orders, save favourites, and get early access to new festive drops.
           </p>
         </div>
-
-        {unverifiedEmail && (
-          <div className="rounded-2xl bg-[#FCE4EC] border border-[#EFA4BC] p-3 text-xs text-[#8B1E3F] space-y-2">
-            <p className="font-semibold">
-              Please verify your email address before logging in.
-            </p>
-            <button
-              type="button"
-              onClick={handleOpenOtp}
-              className="inline-flex items-center justify-center px-3.5 py-1.5 rounded-full bg-[#8B1E3F] text-white font-bold hover:bg-[#6E1631] transition"
-            >
-              Verify Email &amp; Resend OTP
-            </button>
-          </div>
-        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -325,8 +271,6 @@ export default function DelayedLoginModal() {
             Continue browsing as Guest
           </button>
         </div>
-          </>
-        )}
       </div>
     </div>
       )}

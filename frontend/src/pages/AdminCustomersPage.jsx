@@ -286,7 +286,6 @@ export default function AdminCustomersPage() {
                   <th className="px-4 py-3">Registered</th>
                   <th className="px-4 py-3">Orders</th>
                   <th className="px-4 py-3">Spending</th>
-                  <th className="px-4 py-3">Email Status</th>
                   <th className="px-4 py-3">Account</th>
                   <th className="px-4 py-3">Terms Status</th>
                   <th className="px-4 py-3">Policy Version</th>
@@ -298,7 +297,7 @@ export default function AdminCustomersPage() {
               <tbody className="divide-y divide-stone-100">
                 {customers.length === 0 ? (
                   <tr>
-                    <td colSpan={12} className="py-10 text-center text-stone-400">
+                    <td colSpan={11} className="py-10 text-center text-stone-400">
                       No customers found.
                     </td>
                   </tr>
@@ -329,30 +328,6 @@ export default function AdminCustomersPage() {
                       </td>
                       <td className="px-4 py-3 font-bold text-[#8B1E3F] whitespace-nowrap">
                         {formatINR(c.totalSpent)}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                            c.isEmailVerified !== false
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-red-100 text-red-700'
-                          }`}
-                        >
-                          {c.isEmailVerified !== false ? (
-                            <>
-                              <CheckCircle2 className="w-3 h-3" /> Verified
-                            </>
-                          ) : (
-                            <>
-                              <Clock className="w-3 h-3" /> Not Verified
-                            </>
-                          )}
-                        </span>
-                        {c.emailVerifiedAt && (
-                          <p className="text-[10px] text-stone-400 mt-0.5">
-                            {formatDateDDMMYYYY(c.emailVerifiedAt)}
-                          </p>
-                        )}
                       </td>
                       <td className="px-4 py-3">
                         <span
@@ -521,20 +496,6 @@ export default function AdminCustomersPage() {
                           }`}
                         >
                           Account: {detail.customer.isActive !== false ? 'Active' : 'Deactivated'}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                            detail.customer.isEmailVerified !== false
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-red-100 text-red-700'
-                          }`}
-                        >
-                          Email:{' '}
-                          {detail.customer.isEmailVerified !== false
-                            ? detail.customer.emailVerifiedAt
-                              ? `Verified (${formatDateDDMMYYYY(detail.customer.emailVerifiedAt)})`
-                              : 'Verified'
-                            : 'Not Verified'}
                         </span>
                         <span
                           className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
