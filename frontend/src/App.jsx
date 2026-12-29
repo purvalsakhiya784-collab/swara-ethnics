@@ -159,6 +159,7 @@ function AppShell() {
             <Route path="terms" element={<AdminTermsPage />} />
             <Route path="ads" element={<AdminAdsPage />} />
             <Route path="profile" element={<AdminProfilePage />} />
+            <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

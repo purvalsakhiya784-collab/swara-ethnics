@@ -24,14 +24,17 @@ export default function ProtectedRoute({ children, adminOnly = false }) {
   }
 
   if (!isAuthenticated) {
-    const target = adminOnly ? '/admin/login' : '/login';
+    const requestedPath = `${location.pathname}${location.search}${location.hash}`;
+    const target = adminOnly
+      ? `/admin/login?redirect=${encodeURIComponent(requestedPath)}`
+      : '/login';
     if (import.meta.env.DEV) {
       console.debug('[ProtectedRoute] Unauthenticated redirect ->', target);
     }
     return (
       <Navigate
         to={target}
-        state={{ from: location.pathname }}
+        state={{ from: requestedPath }}
         replace
       />
     );

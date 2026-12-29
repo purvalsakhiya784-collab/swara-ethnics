@@ -7,6 +7,7 @@ const { connectDB } = require('./config/db');
 const { initSocket } = require('./socket');
 const User = require('./models/User');
 const { seedDatabase } = require('./utils/seedData');
+const { logSmtpStartupDiagnostic } = require('./utils/emailService');
 const authRoutes = require('./routes/authRoutes');
 const productRoutes = require('./routes/productRoutes');
 const orderRoutes = require('./routes/orderRoutes');
@@ -91,6 +92,7 @@ const startServer = async () => {
       .map((layer) => `${Object.keys(layer.route.methods).join(',').toUpperCase()} /api/auth${layer.route.path}`);
     console.log(`Server running on port ${PORT}`);
     console.info('[Startup] Auth routes:', authRegistered.join(' | '));
+    logSmtpStartupDiagnostic();
   });
 };
 

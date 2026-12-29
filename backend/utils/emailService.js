@@ -49,25 +49,124 @@ const resolveFromAddress = () => {
 
 const getSmtpConfig = () => {
   const host = (process.env.SMTP_HOST || '').trim();
-  const port = Number(process.env.SMTP_PORT || 587);
+  const rawPort = (process.env.SMTP_PORT || '587').trim();
+  const port = Number(rawPort);
   const secureEnv = (process.env.SMTP_SECURE || '').trim().toLowerCase();
   const secure =
     secureEnv === 'true' ? true : secureEnv === 'false' ? false : port === 465;
   const user = (process.env.SMTP_USER || '').trim();
   const pass = process.env.SMTP_PASS || '';
+  const from = resolveFromAddress();
 
-  return { host, port, secure, user, pass };
+  return { host, rawPort, port, secure, user, pass, from };
+};
+
+const isValidSmtpHostname = (host) => {
+  if (!host || host.includes('@') || /\s/.test(host) || host.includes('://')) {
+    return false;
+  }
+  if (host.toLowerCase() === 'localhost') return true;
+  return /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(host);
+};
+
+const validateSmtpConfig = () => {
+  const { host, rawPort, port, secure, user, pass, from } = getSmtpConfig();
+  const issues = [];
+
+  let hostValid = true;
+  if (!host) {
+    hostValid = false;
+    issues.push('Missing SMTP_HOST');
+  } else if (host.includes('@')) {
+    hostValid = false;
+    issues.push(
+      'Invalid SMTP_HOST: value contains "@" (looks like an email address; set SMTP_HOST to an SMTP server hostname such as smtp.gmail.com)'
+    );
+  } else if (!isValidSmtpHostname(host)) {
+    hostValid = false;
+    issues.push('Invalid SMTP_HOST hostname format');
+  }
+
+  const portValid = Number.isInteger(port) && port >= 1 && port <= 65535;
+  if (!portValid) {
+    issues.push(`Invalid SMTP_PORT ("${rawPort}")`);
+  }
+
+  const hasUser = Boolean(user);
+  if (!hasUser) {
+    issues.push('Missing SMTP_USER');
+  }
+
+  const hasPass = Boolean(pass);
+  if (!hasPass) {
+    issues.push('Missing SMTP_PASS');
+  }
+
+  const fromValid = Boolean(from && from.includes('@'));
+  if (!fromValid) {
+    issues.push('Invalid SMTP_FROM: must contain an email address');
+  }
+
+  const configured = hostValid && portValid && hasUser && hasPass && fromValid;
+
+  return {
+    configured,
+    hostValid,
+    host: hostValid ? host : host.includes('@') ? '<invalid-email-as-host>' : host || '<missing>',
+    port: portValid ? port : rawPort,
+    portValid,
+    secure,
+    hasUser,
+    userDomain: extractEmailDomain(user) || (hasUser ? 'configured' : 'missing'),
+    hasPass,
+    fromValid,
+    fromDomain: extractEmailDomain(from) || 'unknown',
+    issues,
+  };
+};
+
+const logSmtpStartupDiagnostic = () => {
+  const diag = validateSmtpConfig();
+  const logPayload = {
+    configured: diag.configured,
+    hostValid: diag.hostValid,
+    host: diag.host,
+    port: diag.port,
+    secure: diag.secure,
+    hasUser: diag.hasUser,
+    userDomain: diag.userDomain,
+    hasPass: diag.hasPass,
+    fromValid: diag.fromValid,
+    fromDomain: diag.fromDomain,
+    issues: diag.issues,
+  };
+  if (diag.configured) {
+    console.info('[EmailService] SMTP config valid:', logPayload);
+  } else {
+    console.warn('[EmailService] SMTP config incomplete or invalid:', logPayload);
+  }
+  return diag;
 };
 
 const getTransporter = () => {
   if (customTestTransporter) return customTestTransporter;
 
   const { host, port, secure, user, pass } = getSmtpConfig();
-  if (!host || !user || !pass) {
+  const validation = validateSmtpConfig();
+
+  if (!validation.hasUser || !validation.hasPass || !host) {
     const err = new Error(
-      'SMTP email service is not configured on the server (missing SMTP_HOST, SMTP_USER, or SMTP_PASS)'
+      `SMTP email service is not configured on the server (${validation.issues.join('; ')})`
     );
     err.code = 'EMAIL_NOT_CONFIGURED';
+    throw err;
+  }
+
+  if (!validation.hostValid || !validation.portValid) {
+    const err = new Error(
+      `SMTP configuration is invalid (${validation.issues.join('; ')})`
+    );
+    err.code = 'INVALID_SMTP_CONFIG';
     throw err;
   }
 
@@ -584,6 +683,8 @@ module.exports = {
   sendPaymentSuccessEmail,
   sendPaymentFailureEmail,
   sendAdminNewOrderEmail,
+  validateSmtpConfig,
+  logSmtpStartupDiagnostic,
   setEmailSenderForTests,
   setTransporterForTests,
   resetTransporterCache,

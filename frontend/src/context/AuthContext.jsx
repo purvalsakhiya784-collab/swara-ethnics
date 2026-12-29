@@ -37,7 +37,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const refreshProfile = useCallback(async () => {
-    const token = user?.token;
+    const token = getStoredAuth()?.token || user?.token;
     if (!token) return null;
     try {
       const { data } = await api.get('/auth/profile');
@@ -47,8 +47,8 @@ export function AuthProvider({ children }) {
       const updated = {
         ...data,
         token,
-        sessionId: user?.sessionId || null,
-        sessionExpiresAt: user?.sessionExpiresAt || null,
+        sessionId: user?.sessionId || getStoredAuth()?.sessionId || null,
+        sessionExpiresAt: user?.sessionExpiresAt || getStoredAuth()?.sessionExpiresAt || null,
       };
       persistUser(updated);
       return updated;
@@ -76,20 +76,6 @@ export function AuthProvider({ children }) {
       persistUser(null);
       setSessionReady(true);
     };
-    const handlePageHide = (event) => {
-      if (event.persisted) return;
-      const current = getStoredAuth();
-      if (!current?.token) return;
-      setStoredAuth(null);
-      if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
-        const beaconUrl = `${API_BASE}/auth/logout-beacon`;
-        const payload = new Blob(
-          [JSON.stringify({ token: current.token, reason: 'tab_close' })],
-          { type: 'application/json' }
-        );
-        navigator.sendBeacon(beaconUrl, payload);
-      }
-    };
     const handlePageShow = (event) => {
       if (event.persisted && getStoredAuth()?.token) {
         refreshProfile();
@@ -97,11 +83,9 @@ export function AuthProvider({ children }) {
     };
 
     window.addEventListener('swara:auth-unauthorized', handleUnauthorized);
-    window.addEventListener('pagehide', handlePageHide);
     window.addEventListener('pageshow', handlePageShow);
     return () => {
       window.removeEventListener('swara:auth-unauthorized', handleUnauthorized);
-      window.removeEventListener('pagehide', handlePageHide);
       window.removeEventListener('pageshow', handlePageShow);
     };
   }, [persistUser, refreshProfile]);

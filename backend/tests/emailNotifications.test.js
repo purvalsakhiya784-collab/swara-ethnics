@@ -24,6 +24,9 @@ const {
   setEmailSenderForTests,
   setTransporterForTests,
   resetTransporterCache,
+  validateSmtpConfig,
+  logSmtpStartupDiagnostic,
+  sendEmail,
   sendAdminResetOtpEmail,
   sendWelcomeEmail,
   sendOrderConfirmationEmail,
@@ -343,5 +346,62 @@ describe('Nodemailer Email Notification System Tests', () => {
     const shippedMails = sentMails.filter((m) => /Order Shipped/i.test(m.subject));
     assert.equal(shippedMails.length, 1);
     assert.match(shippedMails[0].html, /DLV999/);
+  });
+
+  it('validates SMTP_HOST, rejects email-as-host without leaking SMTP_PASS, and keeps auth/orders non-blocking', async () => {
+    const prevHost = process.env.SMTP_HOST;
+    const prevPort = process.env.SMTP_PORT;
+    const prevPass = process.env.SMTP_PASS;
+    try {
+      setTransporterForTests(null);
+      resetTransporterCache();
+
+      process.env.SMTP_HOST = 'swaraethincs1@gmail.com';
+      process.env.SMTP_PORT = '587';
+      process.env.SMTP_PASS = 'super-secret-smtp-password';
+
+      const diag = logSmtpStartupDiagnostic();
+      assert.equal(diag.configured, false);
+      assert.equal(diag.hostValid, false);
+      assert.equal(diag.hasPass, true);
+      assert.equal(JSON.stringify(diag).includes('super-secret-smtp-password'), false);
+      assert.ok(diag.issues.some((msg) => /SMTP_HOST/i.test(msg)));
+
+      await assert.rejects(
+        () => sendEmail({ to: 'customer@example.com', subject: 'Test', text: 'Hi', html: '<p>Hi</p>' }),
+        (err) => err.code === 'INVALID_SMTP_CONFIG'
+      );
+
+      // Registration still succeeds even with invalid SMTP_HOST
+      const reg = await request('/api/auth/register', {
+        method: 'POST',
+        body: {
+          name: 'Neha Shah',
+          email: 'neha.smtp@example.com',
+          password: 'password123',
+        },
+      });
+      assert.equal(reg.status, 201);
+      assert.ok(reg.data.token);
+
+      process.env.SMTP_HOST = 'smtp.gmail.com';
+      process.env.SMTP_PORT = '99999';
+      const badPort = validateSmtpConfig();
+      assert.equal(badPort.hostValid, true);
+      assert.equal(badPort.portValid, false);
+      assert.equal(badPort.configured, false);
+    } finally {
+      process.env.SMTP_HOST = prevHost;
+      process.env.SMTP_PORT = prevPort;
+      process.env.SMTP_PASS = prevPass;
+      setTransporterForTests({
+        async sendMail(mailOptions) {
+          if (shouldTransporterFail) throw new Error('Simulated SMTP connection failure');
+          sentMails.push(mailOptions);
+          return { messageId: `mock-msg-${sentMails.length}` };
+        },
+      });
+      resetTransporterCache();
+    }
   });
 });

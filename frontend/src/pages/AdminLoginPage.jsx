@@ -31,7 +31,10 @@ export default function AdminLoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const rawFrom = location.state?.from || '/admin/dashboard';
+  const rawFrom =
+    location.state?.from ||
+    new URLSearchParams(location.search).get('redirect') ||
+    '/admin/dashboard';
   const redirectTo =
     rawFrom.startsWith('/admin') && rawFrom !== '/admin/login'
       ? rawFrom
@@ -60,11 +63,11 @@ export default function AdminLoginPage() {
   useEffect(() => {
     if (!sessionReady || !isAuthenticated) return;
     if (isAdmin) {
-      navigate('/admin/dashboard', { replace: true });
+      navigate(redirectTo, { replace: true });
     } else {
       navigate('/', { replace: true });
     }
-  }, [sessionReady, isAuthenticated, isAdmin, navigate]);
+  }, [sessionReady, isAuthenticated, isAdmin, navigate, redirectTo]);
 
   useEffect(() => {
     if (cooldown <= 0) return undefined;
