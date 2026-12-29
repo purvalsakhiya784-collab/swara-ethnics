@@ -3,6 +3,9 @@ const {
   registerUser,
   loginUser,
   adminLogin,
+  adminForgotPassword,
+  adminVerifyResetOtp,
+  adminResetPassword,
   googleLogin,
   logoutSession,
   getProfile,
@@ -33,9 +36,19 @@ const loginLimiter = createRateLimiter({
   message: 'Too many login attempts. Please try again shortly.',
 });
 
+const adminResetLimiter = createRateLimiter({
+  keyPrefix: 'admin-reset',
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  message: 'Too many password reset requests. Please wait a few minutes.',
+});
+
 router.post('/register', registerLimiter, registerUser);
 router.post('/login', loginLimiter, loginUser);
 router.post('/admin/login', loginLimiter, adminLogin);
+router.post('/admin/forgot-password', adminResetLimiter, adminForgotPassword);
+router.post('/admin/verify-reset-otp', adminResetLimiter, adminVerifyResetOtp);
+router.post('/admin/reset-password', adminResetLimiter, adminResetPassword);
 router.post('/google', googleLogin);
 router.post('/logout', logoutSession);
 router.post('/logout-beacon', express.text({ type: '*/*' }), logoutSession);

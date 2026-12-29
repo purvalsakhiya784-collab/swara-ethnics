@@ -8,9 +8,41 @@ const TermsAcceptance = require('../models/TermsAcceptance');
 const TermsPolicy = require('../models/TermsPolicy');
 const { uploadProductImages, deleteProductImage } = require('../middleware/uploadMiddleware');
 const { createCustomerNotification } = require('../utils/customerNotifications');
+const { sendAdminResetOtpEmail } = require('../utils/emailService');
+
+const ADMIN_RESET_OTP_TTL_MS = 5 * 60 * 1000;
+const ADMIN_RESET_COOLDOWN_MS = 60 * 1000;
+const ADMIN_RESET_MAX_ATTEMPTS = 5;
+const ADMIN_RESET_LOCKOUT_MS = 10 * 60 * 1000;
+const ADMIN_RESET_TOKEN_TTL_MS = 10 * 60 * 1000;
 
 const isValidEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
 const isValidUsername = (value) => /^[a-z0-9_.-]{3,30}$/i.test(String(value || '').trim());
+const isStrongPassword = (value) => {
+  const pw = String(value || '');
+  return (
+    pw.length >= 8 &&
+    /[A-Z]/.test(pw) &&
+    /[a-z]/.test(pw) &&
+    /\d/.test(pw) &&
+    /[^A-Za-z0-9]/.test(pw)
+  );
+};
+
+const hashAdminResetValue = (purpose, email, value) =>
+  crypto
+    .createHmac('sha256', process.env.JWT_SECRET || 'swara-admin-reset-secret')
+    .update(`admin-reset:${purpose}:${String(email).toLowerCase().trim()}:${String(value).trim()}`)
+    .digest('hex');
+
+const verifyAdminResetHash = (storedHash, purpose, email, value) => {
+  if (!storedHash || !value) return false;
+  const candidate = hashAdminResetValue(purpose, email, value);
+  const a = Buffer.from(String(storedHash), 'hex');
+  const b = Buffer.from(candidate, 'hex');
+  if (a.length !== b.length || a.length === 0) return false;
+  return crypto.timingSafeEqual(a, b);
+};
 
 const reconcileUserTerms = async (user) => {
   if (!user || user.termsAccepted || user.termsAcceptance?.accepted) return user;
@@ -307,6 +339,222 @@ const adminLogin = async (req, res, next) => {
     await recordUserLogin(user, req, 'AdminPassword');
     const session = await createUserSession(user, req, 'AdminPassword');
     res.json(formatUserResponse(user, true, session));
+  } catch (err) {
+    next(err);
+  }
+};
+
+const adminForgotPassword = async (req, res, next) => {
+  try {
+    const email = req.body?.email;
+    if (!isValidEmail(email)) {
+      res.status(400);
+      return next(new Error('Please enter a valid email address'));
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const genericResponse = {
+      sent: true,
+      message:
+        'If an active admin account exists for this email, a 6-digit reset OTP has been sent.',
+      resendCooldownSeconds: Math.round(ADMIN_RESET_COOLDOWN_MS / 1000),
+      expiresInSeconds: Math.round(ADMIN_RESET_OTP_TTL_MS / 1000),
+    };
+
+    const user = await User.findOne({ email: normalizedEmail });
+    // Never reveal whether an email belongs to an admin account
+    if (!user || user.role !== 'admin' || user.isActive === false) {
+      return res.json(genericResponse);
+    }
+
+    if (user.adminResetOtpLastSentAt) {
+      const elapsed = Date.now() - new Date(user.adminResetOtpLastSentAt).getTime();
+      if (elapsed < ADMIN_RESET_COOLDOWN_MS) {
+        const retryAfterSeconds = Math.max(
+          1,
+          Math.ceil((ADMIN_RESET_COOLDOWN_MS - elapsed) / 1000)
+        );
+        res.setHeader('Retry-After', String(retryAfterSeconds));
+        return res.status(429).json({
+          message: `Please wait ${retryAfterSeconds} seconds before requesting another OTP.`,
+          retryAfterSeconds,
+        });
+      }
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const now = new Date();
+    user.adminResetOtpHash = hashAdminResetValue('otp', normalizedEmail, otp);
+    user.adminResetOtpExpiresAt = new Date(now.getTime() + ADMIN_RESET_OTP_TTL_MS);
+    user.adminResetOtpAttempts = 0;
+    user.adminResetOtpLockedUntil = null;
+    user.adminResetOtpLastSentAt = now;
+    user.adminResetTokenHash = '';
+    user.adminResetTokenExpiresAt = null;
+    await user.save();
+
+    try {
+      await sendAdminResetOtpEmail({
+        to: user.email,
+        name: user.name,
+        otp,
+        expiresMinutes: 5,
+      });
+    } catch (emailErr) {
+      user.adminResetOtpHash = '';
+      user.adminResetOtpExpiresAt = null;
+      user.adminResetOtpLastSentAt = null;
+      await user.save().catch(() => {});
+      console.error('[AdminReset] Email delivery failed:', {
+        code: emailErr?.code || 'EMAIL_DELIVERY_FAILED',
+        status: emailErr?.status || null,
+        resendName: emailErr?.resendName || null,
+        message: emailErr?.message || 'Unknown email error',
+      });
+      res.status(503);
+      return next(new Error('Unable to send reset OTP email right now. Please try again later.'));
+    }
+
+    res.json(genericResponse);
+  } catch (err) {
+    next(err);
+  }
+};
+
+const adminVerifyResetOtp = async (req, res, next) => {
+  try {
+    const email = req.body?.email;
+    const otp = String(req.body?.otp || '').trim();
+
+    if (!isValidEmail(email) || !/^\d{6}$/.test(otp)) {
+      res.status(400);
+      return next(new Error('Please enter a valid email and 6-digit OTP code'));
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const user = await User.findOne({ email: normalizedEmail }).select('+adminResetOtpHash');
+    if (!user || user.role !== 'admin' || user.isActive === false) {
+      res.status(400);
+      return next(new Error('Invalid or expired verification code'));
+    }
+
+    if (user.adminResetOtpLockedUntil && new Date(user.adminResetOtpLockedUntil) > new Date()) {
+      return res.status(429).json({
+        message: 'Too many incorrect OTP attempts. Please request a new reset code.',
+      });
+    }
+
+    if (
+      !user.adminResetOtpHash ||
+      !user.adminResetOtpExpiresAt ||
+      new Date(user.adminResetOtpExpiresAt) < new Date()
+    ) {
+      res.status(400);
+      return next(new Error('Verification code has expired. Please request a new OTP.'));
+    }
+
+    if (!verifyAdminResetHash(user.adminResetOtpHash, 'otp', normalizedEmail, otp)) {
+      user.adminResetOtpAttempts = (user.adminResetOtpAttempts || 0) + 1;
+      const locked = user.adminResetOtpAttempts >= ADMIN_RESET_MAX_ATTEMPTS;
+      if (locked) {
+        user.adminResetOtpLockedUntil = new Date(Date.now() + ADMIN_RESET_LOCKOUT_MS);
+      }
+      await user.save();
+
+      if (locked) {
+        return res.status(429).json({
+          message: 'Too many incorrect OTP attempts. Please request a new reset code.',
+        });
+      }
+      const remaining = ADMIN_RESET_MAX_ATTEMPTS - user.adminResetOtpAttempts;
+      return res.status(400).json({
+        message: `Invalid verification code. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`,
+      });
+    }
+
+    const resetToken = crypto.randomBytes(32).toString('hex');
+    const now = new Date();
+    user.adminResetTokenHash = hashAdminResetValue('token', normalizedEmail, resetToken);
+    user.adminResetTokenExpiresAt = new Date(now.getTime() + ADMIN_RESET_TOKEN_TTL_MS);
+    user.adminResetOtpHash = '';
+    user.adminResetOtpExpiresAt = null;
+    user.adminResetOtpAttempts = 0;
+    user.adminResetOtpLockedUntil = null;
+    await user.save();
+
+    res.json({
+      verified: true,
+      resetToken,
+      message: 'OTP verified. Please enter your new admin password.',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const adminResetPassword = async (req, res, next) => {
+  try {
+    const { email, resetToken, newPassword, confirmPassword } = req.body;
+
+    if (!isValidEmail(email) || !resetToken || typeof resetToken !== 'string') {
+      res.status(400);
+      return next(new Error('Valid email and reset verification token are required'));
+    }
+    if (!isStrongPassword(newPassword)) {
+      res.status(400);
+      return next(
+        new Error(
+          'Password must be at least 8 characters with uppercase, lowercase, number, and special character'
+        )
+      );
+    }
+    if (newPassword !== confirmPassword) {
+      res.status(400);
+      return next(new Error('New Password and Confirm Password do not match'));
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const user = await User.findOne({ email: normalizedEmail }).select('+adminResetTokenHash');
+
+    if (
+      !user ||
+      user.role !== 'admin' ||
+      user.isActive === false ||
+      !user.adminResetTokenHash ||
+      !user.adminResetTokenExpiresAt ||
+      new Date(user.adminResetTokenExpiresAt) <= new Date() ||
+      !verifyAdminResetHash(user.adminResetTokenHash, 'token', normalizedEmail, resetToken)
+    ) {
+      res.status(400);
+      return next(new Error('Reset session expired or invalid. Please verify OTP again.'));
+    }
+
+    user.password = newPassword;
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
+    user.adminResetTokenHash = '';
+    user.adminResetTokenExpiresAt = null;
+    user.adminResetOtpHash = '';
+    user.adminResetOtpExpiresAt = null;
+    user.adminResetOtpAttempts = 0;
+    user.adminResetOtpLockedUntil = null;
+    await user.save();
+
+    if (
+      mongoose.connection.readyState === 1 &&
+      typeof UserSession.updateMany === 'function'
+    ) {
+      await UserSession.updateMany(
+        { userId: user._id, revokedAt: null },
+        { $set: { revokedAt: new Date(), revokedReason: 'admin_password_reset' } }
+      ).catch(() => {});
+    } else if (typeof UserSession.revokeAllForUser === 'function') {
+      await UserSession.revokeAllForUser(user._id, 'admin_password_reset');
+    }
+
+    res.json({
+      reset: true,
+      message: 'Admin password reset successfully. Please sign in with your new password.',
+    });
   } catch (err) {
     next(err);
   }
@@ -666,6 +914,9 @@ module.exports = {
   registerUser,
   loginUser,
   adminLogin,
+  adminForgotPassword,
+  adminVerifyResetOtp,
+  adminResetPassword,
   googleLogin,
   logoutSession,
   getProfile,
