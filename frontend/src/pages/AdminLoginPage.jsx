@@ -6,7 +6,7 @@ import { useToast } from '../context/ToastContext';
 import { getErrorMessage } from '../utils/api';
 
 export default function AdminLoginPage() {
-  const { adminLogin, isAuthenticated, isAdmin, loading } = useAuth();
+  const { adminLogin, isAuthenticated, isAdmin, loading, sessionReady } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -23,13 +23,28 @@ export default function AdminLoginPage() {
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (import.meta.env.DEV) {
+      console.debug('[AdminLoginPage]', {
+        pathname: location.pathname,
+        isAuthenticated,
+        isAdmin,
+        sessionReady,
+        loading,
+      });
+    }
+    if (!sessionReady || !isAuthenticated) return;
     if (isAdmin) {
+      if (import.meta.env.DEV) {
+        console.debug('[AdminLoginPage] Redirecting authenticated admin -> /admin/dashboard');
+      }
       navigate('/admin/dashboard', { replace: true });
     } else {
+      if (import.meta.env.DEV) {
+        console.debug('[AdminLoginPage] Redirecting authenticated customer -> /');
+      }
       navigate('/', { replace: true });
     }
-  }, [isAuthenticated, isAdmin, navigate]);
+  }, [sessionReady, isAuthenticated, isAdmin, loading, location.pathname, navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -44,6 +59,14 @@ export default function AdminLoginPage() {
       showToast(msg, 'error');
     }
   };
+
+  if (!sessionReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#FAF8F5]">
+        <div className="w-8 h-8 rounded-full border-2 border-[#8B1E3F] border-t-transparent animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#FAF8F5] px-4 py-12">

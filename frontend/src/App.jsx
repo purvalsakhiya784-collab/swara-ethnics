@@ -14,6 +14,7 @@ import FloatingActionButtons from './components/FloatingActionButtons';
 import ProtectedRoute from './components/ProtectedRoute';
 import TrustFeaturesSection from './components/TrustFeaturesSection';
 import HomePage from './pages/HomePage';
+import AdminLoginPage from './pages/AdminLoginPage';
 
 const DelayedLoginModal = lazy(() => import('./components/DelayedLoginModal'));
 const AdPopupBanner = lazy(() => import('./components/AdPopupBanner'));
@@ -26,7 +27,6 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const WishlistPage = lazy(() => import('./pages/WishlistPage'));
 const ReelsPage = lazy(() => import('./pages/ReelsPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
-const AdminLoginPage = lazy(() => import('./pages/AdminLoginPage'));
 const TermsAndConditionsPage = lazy(() => import('./pages/TermsAndConditionsPage'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 const AdminPersistentShell = lazy(() =>
@@ -64,6 +64,9 @@ function AppShell() {
   const isAdminRoute = location.pathname.startsWith('/admin');
 
   useEffect(() => {
+    if (import.meta.env.DEV) {
+      console.debug('[Router]', { pathname: location.pathname, isAdminRoute });
+    }
     if (!isAdminRoute) {
       trackPageView(location.pathname);
     }
