@@ -112,6 +112,7 @@ const orderSchema = new mongoose.Schema(
     trackingId: { type: String, trim: true, default: '' },
     trackingUrl: { type: String, trim: true, default: '' },
     shippedAt: { type: Date, default: null },
+    emailNotificationsSent: { type: [String], default: [] },
     termsAcceptance: {
       accepted: { type: Boolean, default: false },
       version: { type: String, default: '' },

@@ -1,0 +1,347 @@
+const { describe, it, before, after, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const mongoose = require('mongoose');
+const jwt = require('jsonwebtoken');
+
+process.env.JWT_SECRET = 'test-jwt-secret-for-nodemailer-notifications';
+process.env.SMTP_HOST = 'smtp.test.local';
+process.env.SMTP_PORT = '587';
+process.env.SMTP_SECURE = 'false';
+process.env.SMTP_USER = 'mailer@swaraethnics.in';
+process.env.SMTP_PASS = 'test-smtp-pass';
+process.env.SMTP_FROM = 'Swara Ethnics <mailer@swaraethnics.in>';
+process.env.ADMIN_NOTIFICATION_EMAIL = 'admin@swaraethnics.in';
+
+const { createApp } = require('../server');
+const User = require('../models/User');
+const Order = require('../models/Order');
+const Product = require('../models/Product');
+const Notification = require('../models/Notification');
+const TermsPolicy = require('../models/TermsPolicy');
+const TermsAcceptance = require('../models/TermsAcceptance');
+const {
+  setEmailSenderForTests,
+  setTransporterForTests,
+  resetTransporterCache,
+  sendAdminResetOtpEmail,
+  sendWelcomeEmail,
+  sendOrderConfirmationEmail,
+  sendOrderStatusUpdateEmail,
+  sendOrderCancelledEmail,
+  sendPaymentSuccessEmail,
+  sendPaymentFailureEmail,
+  sendAdminNewOrderEmail,
+} = require('../utils/emailService');
+const { resetRateLimitersForTests } = require('../middleware/rateLimitMiddleware');
+
+let server;
+let baseUrl;
+const userStore = new Map();
+const orderStore = new Map();
+const productStore = new Map();
+const sentMails = [];
+let shouldTransporterFail = false;
+
+const wrapDocQuery = (doc) => ({
+  select: () => wrapDocQuery(doc),
+  populate: () => wrapDocQuery(doc),
+  lean: async () => doc,
+  then: (resolve, reject) => Promise.resolve(doc).then(resolve, reject),
+});
+
+const request = async (path, { method = 'GET', body, token } = {}) => {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, data };
+};
+
+describe('Nodemailer Email Notification System Tests', () => {
+  before(async () => {
+    setEmailSenderForTests(null);
+    resetTransporterCache();
+    setTransporterForTests({
+      async sendMail(mailOptions) {
+        if (shouldTransporterFail) {
+          throw new Error('Simulated SMTP connection failure');
+        }
+        sentMails.push(mailOptions);
+        return { messageId: `mock-msg-${sentMails.length}` };
+      },
+    });
+
+    User.findOne = (query) => {
+      let found = null;
+      if (query?.email) {
+        const target = String(query.email).toLowerCase().trim();
+        for (const u of userStore.values()) {
+          if (u.email === target) {
+            found = u;
+            break;
+          }
+        }
+      }
+      return wrapDocQuery(found);
+    };
+    User.findById = (id) => wrapDocQuery(userStore.get(String(id)) || null);
+    User.find = () => ({
+      select: () => ({
+        lean: async () =>
+          Array.from(userStore.values()).filter(
+            (u) => u.role === 'admin' && u.isActive !== false
+          ),
+      }),
+    });
+    User.create = async (payload) => {
+      const doc = {
+        _id: new mongoose.Types.ObjectId(),
+        ...payload,
+        isActive: payload.isActive !== undefined ? payload.isActive : true,
+        loginHistory: [],
+        addresses: [],
+        async save() {
+          userStore.set(String(this._id), this);
+          return this;
+        },
+      };
+      userStore.set(String(doc._id), doc);
+      return doc;
+    };
+
+    Product.findOneAndUpdate = async (query, update) => {
+      const prod = productStore.get(String(query._id));
+      if (!prod) return null;
+      const qtyDelta = update?.$inc?.['variants.$.stock'] || 0;
+      const variant = prod.variants.find((v) => v.ageGroup === query.variants?.$elemMatch?.ageGroup);
+      if (!variant || variant.stock + qtyDelta < 0) return null;
+      variant.stock += qtyDelta;
+      return prod;
+    };
+    Product.updateOne = async () => ({ modifiedCount: 1 });
+
+    Order.__isMocked = true;
+    Order.find = () => ({
+      select: () => ({
+        lean: async () => Array.from(orderStore.values()),
+      }),
+    });
+    Order.findById = (id) => wrapDocQuery(orderStore.get(String(id)) || null);
+    Order.findOne = () => ({
+      select: () => ({
+        lean: async () => null,
+      }),
+    });
+    Order.countDocuments = async () => orderStore.size;
+    Order.create = async (payload) => {
+      const doc = {
+        _id: new mongoose.Types.ObjectId(),
+        ...payload,
+        emailNotificationsSent: payload.emailNotificationsSent || [],
+        async save() {
+          orderStore.set(String(this._id), this);
+          return this;
+        },
+      };
+      orderStore.set(String(doc._id), doc);
+      return doc;
+    };
+    Order.updateOne = async (filter, update) => {
+      const doc = orderStore.get(String(filter._id));
+      const key = update?.$addToSet?.emailNotificationsSent;
+      if (!doc || !key) return { modifiedCount: 0 };
+      if (!Array.isArray(doc.emailNotificationsSent)) {
+        doc.emailNotificationsSent = [];
+      }
+      if (doc.emailNotificationsSent.includes(key)) {
+        return { modifiedCount: 0 };
+      }
+      doc.emailNotificationsSent.push(key);
+      return { modifiedCount: 1 };
+    };
+
+    Notification.create = async (payload) => ({ _id: new mongoose.Types.ObjectId(), ...payload });
+    TermsPolicy.findOne = () => ({
+      sort: () => ({
+        lean: async () => ({ _id: new mongoose.Types.ObjectId(), version: '1.0' }),
+      }),
+    });
+    TermsAcceptance.findOne = () => ({
+      sort: () => ({
+        lean: async () => null,
+      }),
+    });
+
+    const app = createApp();
+    server = http.createServer(app);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    baseUrl = `http://127.0.0.1:${server.address().port}`;
+  });
+
+  after(async () => {
+    setTransporterForTests(null);
+    setEmailSenderForTests(null);
+    resetTransporterCache();
+    delete Order.__isMocked;
+    if (server) await new Promise((resolve) => server.close(resolve));
+  });
+
+  beforeEach(() => {
+    userStore.clear();
+    orderStore.clear();
+    productStore.clear();
+    sentMails.length = 0;
+    shouldTransporterFail = false;
+    resetRateLimitersForTests();
+  });
+
+  it('sends all Swara Ethnics branded templates via mocked Nodemailer transporter', async () => {
+    const sampleOrder = {
+      orderId: 'ORD-2026-1001',
+      orderStatus: 'Shipped',
+      paymentMethod: 'WhatsApp',
+      paymentStatus: 'Paid',
+      subtotalAmount: 2499,
+      discountAmount: 200,
+      totalAmount: 2299,
+      couponCode: 'FESTIVE200',
+      courierName: 'BlueDart',
+      trackingId: 'BD123456789',
+      trackingUrl: 'https://bluedart.example/BD123456789',
+      invoiceNumber: 'INV-2026-0001',
+      items: [{ name: 'Mirror Work Chaniya Choli', ageGroup: '5-6 Years', quantity: 1, price: 2499 }],
+      shippingAddress: {
+        fullName: 'Meera Patel',
+        phone: '9876543210',
+        street: '12 Navrangpura',
+        city: 'Ahmedabad',
+        state: 'Gujarat',
+        pincode: '380009',
+      },
+    };
+
+    await sendAdminResetOtpEmail({ to: 'admin@swaraethnics.in', name: 'Admin', otp: '482910' });
+    await sendWelcomeEmail({ to: 'meera@example.com', name: 'Meera Patel' });
+    await sendOrderConfirmationEmail({ to: 'meera@example.com', customerName: 'Meera Patel', order: sampleOrder });
+    await sendOrderStatusUpdateEmail({ to: 'meera@example.com', customerName: 'Meera Patel', order: sampleOrder });
+    await sendOrderCancelledEmail({ to: 'meera@example.com', customerName: 'Meera Patel', order: sampleOrder, reason: 'Requested by customer' });
+    await sendPaymentSuccessEmail({ to: 'meera@example.com', customerName: 'Meera Patel', order: sampleOrder });
+    await sendPaymentFailureEmail({ to: 'meera@example.com', customerName: 'Meera Patel', order: sampleOrder, reason: 'UTR mismatch' });
+    await sendAdminNewOrderEmail({ to: 'admin@swaraethnics.in', order: sampleOrder, customerName: 'Meera Patel', customerEmail: 'meera@example.com' });
+
+    assert.equal(sentMails.length, 8);
+    assert.match(sentMails[0].html, /482910/);
+    assert.match(sentMails[1].subject, /Welcome to Swara Ethnics/i);
+    assert.match(sentMails[2].html, /ORD-2026-1001/);
+    assert.match(sentMails[3].html, /BD123456789/);
+    assert.match(sentMails[4].subject, /Cancelled/i);
+    assert.match(sentMails[5].subject, /Payment Confirmed/i);
+    assert.match(sentMails[6].html, /UTR mismatch/);
+    assert.match(sentMails[7].subject, /\[Admin\] New Order ORD-2026-1001/);
+  });
+
+  it('sends welcome email on registration and still succeeds when SMTP fails', async () => {
+    shouldTransporterFail = true;
+    const reg = await request('/api/auth/register', {
+      method: 'POST',
+      body: {
+        name: 'Ananya Desai',
+        email: 'ananya@example.com',
+        password: 'password123',
+      },
+    });
+    assert.equal(reg.status, 201);
+    assert.ok(reg.data.token);
+  });
+
+  it('sends order confirmation, admin alert, payment success, status updates without duplicates', async () => {
+    const customer = await User.create({
+      name: 'Kavya Shah',
+      email: 'kavya.shah@example.com',
+      role: 'customer',
+      isActive: true,
+      tokenVersion: 0,
+      termsAccepted: true,
+      termsVersion: '1.0',
+      termsAccessStatus: 'allowed',
+      termsAcceptance: { accepted: true, version: '1.0', acceptedAt: new Date() },
+    });
+    const admin = await User.create({
+      name: 'Store Admin',
+      email: 'owner@swaraethnics.in',
+      role: 'admin',
+      isActive: true,
+      tokenVersion: 0,
+    });
+    const prodId = new mongoose.Types.ObjectId();
+    productStore.set(String(prodId), {
+      _id: prodId,
+      name: 'Bandhani Garba Set',
+      isActive: true,
+      images: [{ url: 'https://cdn.example/bandhani.jpg' }],
+      variants: [{ ageGroup: '7-8 Years', price: 1899, stock: 5 }],
+    });
+
+    const custToken = jwt.sign({ id: customer._id, tv: 0 }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    const adminToken = jwt.sign({ id: admin._id, tv: 0 }, process.env.JWT_SECRET, { expiresIn: '1h' });
+
+    const createRes = await request('/api/orders', {
+      method: 'POST',
+      token: custToken,
+      body: {
+        termsAccepted: true,
+        paymentMethod: 'WhatsApp',
+        shippingAddress: {
+          fullName: 'Kavya Shah',
+          phone: '9876543210',
+          street: 'CG Road',
+          city: 'Ahmedabad',
+          state: 'Gujarat',
+          pincode: '380009',
+        },
+        items: [{ product: String(prodId), ageGroup: '7-8 Years', quantity: 1 }],
+      },
+    });
+    assert.equal(createRes.status, 201);
+    const createdOrderId = createRes.data.order._id;
+
+    // Allow async fire-and-forget dispatch to complete
+    await new Promise((r) => setTimeout(r, 40));
+
+    const confirmationMail = sentMails.find((m) => m.to === 'kavya.shah@example.com' && /Order Confirmed/i.test(m.subject));
+    const adminMails = sentMails.filter((m) => /\[Admin\] New Order/i.test(m.subject));
+    assert.ok(confirmationMail);
+    assert.ok(adminMails.length >= 1);
+
+    // Approve payment -> Payment Success email
+    const approveRes = await request(`/api/orders/admin/${createdOrderId}/approve-payment`, {
+      method: 'PUT',
+      token: adminToken,
+    });
+    assert.equal(approveRes.status, 200);
+    await new Promise((r) => setTimeout(r, 40));
+    const paidMails = sentMails.filter((m) => /Payment Confirmed/i.test(m.subject));
+    assert.equal(paidMails.length, 1);
+
+    // Update status to Shipped twice -> only ONE Shipped email
+    await request(`/api/orders/admin/${createdOrderId}/status`, {
+      method: 'PUT',
+      token: adminToken,
+      body: { orderStatus: 'Shipped', courierName: 'Delhivery', trackingId: 'DLV999' },
+    });
+    await request(`/api/orders/admin/${createdOrderId}/status`, {
+      method: 'PUT',
+      token: adminToken,
+      body: { orderStatus: 'Shipped', courierName: 'Delhivery', trackingId: 'DLV999' },
+    });
+    await new Promise((r) => setTimeout(r, 40));
+    const shippedMails = sentMails.filter((m) => /Order Shipped/i.test(m.subject));
+    assert.equal(shippedMails.length, 1);
+    assert.match(shippedMails[0].html, /DLV999/);
+  });
+});

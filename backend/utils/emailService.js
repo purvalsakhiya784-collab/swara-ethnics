@@ -1,157 +1,92 @@
-const RESEND_API_URL = 'https://api.resend.com/emails';
-const RESEND_TIMEOUT_MS = 10000;
+const nodemailer = require('nodemailer');
 
 let customTestSender = null;
+let customTestTransporter = null;
+let cachedTransporter = null;
+let cachedTransporterKey = '';
 
 const setEmailSenderForTests = (senderFn) => {
   customTestSender = typeof senderFn === 'function' ? senderFn : null;
 };
 
-const UNVERIFIED_PUBLIC_DOMAINS = new Set([
-  'gmail.com',
-  'yahoo.com',
-  'outlook.com',
-  'hotmail.com',
-  'icloud.com',
-  'live.com',
-]);
+const setTransporterForTests = (transporter) => {
+  customTestTransporter = transporter || null;
+};
+
+const resetTransporterCache = () => {
+  cachedTransporter = null;
+  cachedTransporterKey = '';
+};
+
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const formatCurrency = (amount) =>
+  `₹${Number(amount || 0).toLocaleString('en-IN')}`;
 
 const extractEmailDomain = (address) => {
   const match = String(address || '').match(/@([a-z0-9.-]+)>?$/i);
   return match ? match[1].toLowerCase() : '';
 };
 
+const getClientBaseUrl = () => {
+  const raw = (process.env.CLIENT_URL || '').split(',')[0].trim();
+  return raw || 'https://swara-ethnics-frontend.onrender.com';
+};
+
 const resolveFromAddress = () => {
-  const configured =
-    (process.env.RESEND_FROM || '').trim() ||
-    (process.env.EMAIL_FROM || '').trim();
-  if (configured) {
-    const domain = extractEmailDomain(configured);
-    if (!domain || UNVERIFIED_PUBLIC_DOMAINS.has(domain)) {
-      console.warn(
-        `[EmailService] Invalid or unverified RESEND_FROM/EMAIL_FROM ("${domain || 'missing @'}"); falling back to Swara Ethnics <onboarding@resend.dev>.`
-      );
-      return 'Swara Ethnics <onboarding@resend.dev>';
-    }
-    return configured;
-  }
-  return 'Swara Ethnics <onboarding@resend.dev>';
+  const configuredFrom = (process.env.SMTP_FROM || '').trim();
+  if (configuredFrom) return configuredFrom;
+  const smtpUser = (process.env.SMTP_USER || '').trim();
+  if (smtpUser) return `Swara Ethnics <${smtpUser}>`;
+  return 'Swara Ethnics <no-reply@swaraethnics.in>';
 };
 
-const buildAdminResetOtpHtml = ({ name, otp, expiresMinutes = 5 }) => {
-  const safeName = String(name || 'Administrator')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+const getSmtpConfig = () => {
+  const host = (process.env.SMTP_HOST || '').trim();
+  const port = Number(process.env.SMTP_PORT || 587);
+  const secureEnv = (process.env.SMTP_SECURE || '').trim().toLowerCase();
+  const secure =
+    secureEnv === 'true' ? true : secureEnv === 'false' ? false : port === 465;
+  const user = (process.env.SMTP_USER || '').trim();
+  const pass = process.env.SMTP_PASS || '';
 
-  return `
-  <!DOCTYPE html>
-  <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Swara Ethnics Admin - Password Reset OTP</title>
-  </head>
-  <body style="margin:0;padding:0;background-color:#FAF8F5;font-family:Arial,Helvetica,sans-serif;color:#292524;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:24px 12px;background-color:#FAF8F5;">
-      <tr>
-        <td align="center">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background-color:#FFFFFF;border-radius:16px;overflow:hidden;border:1px solid #FDE68A;">
-            <tr>
-              <td style="background:linear-gradient(135deg,#8B1E3F,#6E1631);padding:24px 28px;text-align:center;">
-                <h1 style="margin:0;color:#FFFFFF;font-size:22px;letter-spacing:1.2px;font-family:Georgia,serif;">SWARA ETHNICS ADMIN PORTAL</h1>
-                <p style="margin:6px 0 0;color:#FCE4EC;font-size:12px;">Security Verification • Password Reset Request</p>
-              </td>
-            </tr>
-            <tr>
-              <td style="padding:28px;">
-                <h2 style="margin:0 0 10px;color:#8B1E3F;font-size:20px;font-family:Georgia,serif;">Reset Your Admin Password</h2>
-                <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#44403C;">
-                  Hello ${safeName},<br />
-                  We received a request to reset the password for your Swara Ethnics Admin account. Enter this one-time verification code to continue:
-                </p>
-                <div style="margin:22px 0;padding:18px;background-color:#FCE4EC;border:1px dashed #8B1E3F;border-radius:12px;text-align:center;">
-                  <span style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:#8B1E3F;font-weight:700;margin-bottom:6px;">Admin Reset OTP</span>
-                  <span style="display:inline-block;font-size:32px;font-weight:800;letter-spacing:8px;color:#8B1E3F;font-family:'Courier New',monospace;">${otp}</span>
-                </div>
-                <p style="margin:0 0 14px;font-size:13px;line-height:1.6;color:#44403C;">
-                  This code expires in <strong>${expiresMinutes} minutes</strong> and can be used once.
-                </p>
-                <div style="background-color:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:12px 14px;font-size:12px;line-height:1.55;color:#78350F;">
-                  <strong>Security Notice:</strong> Never share this code with anyone. If you did not request an admin password reset, ignore this email and review your admin account security.
-                </div>
-              </td>
-            </tr>
-            <tr>
-              <td style="background-color:#FAF8F5;padding:16px 28px;text-align:center;border-top:1px solid #F5F5F4;font-size:11px;color:#78716C;">
-                © ${new Date().getFullYear()} Swara Ethnics • Admin Security Notification
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-    </table>
-  </body>
-  </html>
-  `;
+  return { host, port, secure, user, pass };
 };
 
-const sendViaResend = async ({ apiKey, from, to, subject, text, html }) => {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), RESEND_TIMEOUT_MS);
+const getTransporter = () => {
+  if (customTestTransporter) return customTestTransporter;
 
-  try {
-    const response = await fetch(RESEND_API_URL, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from,
-        to: [to],
-        subject,
-        html,
-        text,
-      }),
-      signal: controller.signal,
-    });
-
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const err = new Error(data?.message || `Resend API error (${response.status})`);
-      err.code = 'RESEND_API_ERROR';
-      err.status = response.status;
-      err.resendName = data?.name || 'ResendError';
-      console.error('[EmailService] Resend API error:', {
-        status: response.status,
-        name: err.resendName,
-        message: err.message,
-      });
-      throw err;
-    }
-
-    console.info('[EmailService] Resend OTP email sent:', {
-      id: data?.id || 'ok',
-    });
-    return { delivered: true, transport: 'resend', id: data?.id || null };
-  } catch (err) {
-    if (err?.name === 'AbortError') {
-      const timeoutErr = new Error('Email service request timed out');
-      timeoutErr.code = 'RESEND_TIMEOUT';
-      console.error('[EmailService] Resend API timed out after ms:', RESEND_TIMEOUT_MS);
-      throw timeoutErr;
-    }
-    if (err?.code !== 'RESEND_API_ERROR') {
-      console.error('[EmailService] Resend network error:', {
-        code: err?.code || 'NETWORK_ERROR',
-        message: err?.message || 'Failed to reach Resend API',
-      });
-    }
+  const { host, port, secure, user, pass } = getSmtpConfig();
+  if (!host || !user || !pass) {
+    const err = new Error(
+      'SMTP email service is not configured on the server (missing SMTP_HOST, SMTP_USER, or SMTP_PASS)'
+    );
+    err.code = 'EMAIL_NOT_CONFIGURED';
     throw err;
-  } finally {
-    clearTimeout(timer);
   }
+
+  const key = `${host}:${port}:${secure}:${user}`;
+  if (cachedTransporter && cachedTransporterKey === key) {
+    return cachedTransporter;
+  }
+
+  cachedTransporter = nodemailer.createTransport({
+    host,
+    port,
+    secure,
+    auth: { user, pass },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+  });
+  cachedTransporterKey = key;
+  return cachedTransporter;
 };
 
 const resolveRecipientAddress = (actualTo) => {
@@ -166,46 +101,64 @@ const resolveRecipientAddress = (actualTo) => {
   return actualTo;
 };
 
-const sendAdminResetOtpEmail = async ({ to, name, otp, expiresMinutes = 5 }) => {
-  const from = resolveFromAddress();
-  const recipient = resolveRecipientAddress(to);
-  const subject = 'Swara Ethnics Admin — Password Reset OTP';
-  const text = `Hello ${name || 'Administrator'},\n\nYour Swara Ethnics Admin password reset OTP is: ${otp}\nThis code is valid for ${expiresMinutes} minutes.\n\nSecurity Notice: Never share this code with anyone. If you did not request this, please ignore this email.\n\n— Swara Ethnics`;
-  const html = buildAdminResetOtpHtml({ name, otp, expiresMinutes });
-
-  if (customTestSender) {
-    await customTestSender({ from, to: recipient, originalTo: to, subject, text, html, otp });
-    return { delivered: true, transport: 'test' };
-  }
-
-  const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
-  console.info('[EmailService] Resend config check:', {
-    hasResendKey: Boolean(resendApiKey),
-    fromDomain: extractEmailDomain(from) || 'unknown',
-  });
-  if (!resendApiKey) {
-    const err = new Error(
-      'Email service is not configured on the server (missing RESEND_API_KEY)'
-    );
-    err.code = 'EMAIL_NOT_CONFIGURED';
+const sendEmail = async ({ to, subject, text, html, meta = {} }) => {
+  if (!to || !String(to).trim()) {
+    const err = new Error('Recipient email address is required');
+    err.code = 'INVALID_RECIPIENT';
     throw err;
   }
 
-  return sendViaResend({
-    apiKey: resendApiKey,
+  const from = resolveFromAddress();
+
+  if (customTestSender) {
+    await customTestSender({ from, to, subject, text, html, ...meta });
+    return { delivered: true, transport: 'test' };
+  }
+
+  const transporter = getTransporter();
+  const info = await transporter.sendMail({
     from,
-    to: recipient,
+    to,
     subject,
     text,
     html,
   });
+
+  console.info('[EmailService] Email sent:', {
+    event: meta.event || 'general',
+    messageId: info?.messageId || 'ok',
+    recipientDomain: extractEmailDomain(to) || 'unknown',
+  });
+
+  return {
+    delivered: true,
+    transport: 'smtp',
+    messageId: info?.messageId || null,
+  };
 };
 
-const buildCustomerOtpHtml = ({ name, otp, expiresMinutes = 5 }) => {
-  const safeName = String(name || 'Valued Customer')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+const wrapSwaraEmailLayout = ({
+  headerTitle = 'SWARA ETHNICS',
+  headerSubtitle = 'Traditional Elegance for Little Stars • Girls Ethnic Wear (1–12 Years)',
+  badge = '',
+  heading,
+  bodyHtml,
+  ctaLabel = '',
+  ctaUrl = '',
+  footerNote = 'Handcrafted Kids Chaniya Choli &amp; Festive Wear',
+}) => {
+  const safeHeaderTitle = escapeHtml(headerTitle);
+  const safeSubtitle = escapeHtml(headerSubtitle);
+  const safeHeading = escapeHtml(heading);
+  const safeBadge = badge
+    ? `<span style="display:inline-block;margin-bottom:10px;padding:4px 12px;border-radius:999px;background-color:#FCE4EC;color:#8B1E3F;font-size:11px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;">${escapeHtml(badge)}</span><br />`
+    : '';
+  const ctaBlock =
+    ctaLabel && ctaUrl
+      ? `<div style="margin:24px 0 8px;text-align:center;">
+           <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;padding:12px 26px;background:linear-gradient(135deg,#8B1E3F,#A6264C);color:#FFFFFF;text-decoration:none;border-radius:999px;font-size:14px;font-weight:700;">${escapeHtml(ctaLabel)}</a>
+         </div>`
+      : '';
 
   return `
   <!DOCTYPE html>
@@ -213,41 +166,30 @@ const buildCustomerOtpHtml = ({ name, otp, expiresMinutes = 5 }) => {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Swara Ethnics - Verify Your Email</title>
+    <title>${safeHeading}</title>
   </head>
   <body style="margin:0;padding:0;background-color:#FAF8F5;font-family:Arial,Helvetica,sans-serif;color:#292524;">
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:24px 12px;background-color:#FAF8F5;">
       <tr>
         <td align="center">
-          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background-color:#FFFFFF;border-radius:16px;overflow:hidden;border:1px solid #FDE68A;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background-color:#FFFFFF;border-radius:16px;overflow:hidden;border:1px solid #FDE68A;">
             <tr>
               <td style="background:linear-gradient(135deg,#8B1E3F,#6E1631);padding:24px 28px;text-align:center;">
-                <h1 style="margin:0;color:#FFFFFF;font-size:22px;letter-spacing:1.2px;font-family:Georgia,serif;">SWARA ETHNICS</h1>
-                <p style="margin:6px 0 0;color:#FCE4EC;font-size:12px;">Traditional Elegance for Little Stars • Girls Ethnic Wear (1–12 Years)</p>
+                <h1 style="margin:0;color:#FFFFFF;font-size:22px;letter-spacing:1.2px;font-family:Georgia,serif;">${safeHeaderTitle}</h1>
+                <p style="margin:6px 0 0;color:#FCE4EC;font-size:12px;">${safeSubtitle}</p>
               </td>
             </tr>
             <tr>
               <td style="padding:28px;">
-                <h2 style="margin:0 0 10px;color:#8B1E3F;font-size:20px;font-family:Georgia,serif;">Verify Your Email Address</h2>
-                <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#44403C;">
-                  Namaste ${safeName},<br />
-                  Thank you for creating an account with <strong>Swara Ethnics</strong>. Please use this 6-digit OTP to verify your email address:
-                </p>
-                <div style="margin:22px 0;padding:18px;background-color:#FCE4EC;border:1px dashed #8B1E3F;border-radius:12px;text-align:center;">
-                  <span style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:#8B1E3F;font-weight:700;margin-bottom:6px;">Email Verification OTP</span>
-                  <span style="display:inline-block;font-size:32px;font-weight:800;letter-spacing:8px;color:#8B1E3F;font-family:'Courier New',monospace;">${otp}</span>
-                </div>
-                <p style="margin:0 0 14px;font-size:13px;line-height:1.6;color:#44403C;">
-                  This code expires in <strong>${expiresMinutes} minutes</strong> and can be used once.
-                </p>
-                <div style="background-color:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:12px 14px;font-size:12px;line-height:1.55;color:#78350F;">
-                  <strong>Security Notice:</strong> Never share this code with anyone. If you did not create an account, you can safely ignore this email.
-                </div>
+                ${safeBadge}
+                <h2 style="margin:0 0 12px;color:#8B1E3F;font-size:20px;font-family:Georgia,serif;">${safeHeading}</h2>
+                ${bodyHtml}
+                ${ctaBlock}
               </td>
             </tr>
             <tr>
               <td style="background-color:#FAF8F5;padding:16px 28px;text-align:center;border-top:1px solid #F5F5F4;font-size:11px;color:#78716C;">
-                © ${new Date().getFullYear()} Swara Ethnics • Handcrafted Kids Chaniya Choli &amp; Festive Wear
+                © ${new Date().getFullYear()} Swara Ethnics • ${footerNote}
               </td>
             </tr>
           </table>
@@ -259,42 +201,390 @@ const buildCustomerOtpHtml = ({ name, otp, expiresMinutes = 5 }) => {
   `;
 };
 
-const sendCustomerVerificationOtpEmail = async ({ to, name, otp, expiresMinutes = 5 }) => {
-  const from = resolveFromAddress();
-  const subject = 'Verify your Swara Ethnics account — Email OTP';
-  const text = `Namaste ${name || 'Customer'},\n\nYour Swara Ethnics email verification OTP is: ${otp}\nThis code is valid for ${expiresMinutes} minutes.\n\nSecurity Notice: Never share this code with anyone.\n\n— Swara Ethnics`;
-  const html = buildCustomerOtpHtml({ name, otp, expiresMinutes });
+const renderOrderItemsTable = (items = []) => {
+  const rows = items
+    .map(
+      (item) => `
+      <tr>
+        <td style="padding:10px 8px;border-bottom:1px solid #F5F5F4;font-size:13px;color:#292524;">
+          <strong>${escapeHtml(item.name)}</strong><br />
+          <span style="font-size:11px;color:#78716C;">Size: ${escapeHtml(item.ageGroup || 'Standard')}</span>
+        </td>
+        <td align="center" style="padding:10px 8px;border-bottom:1px solid #F5F5F4;font-size:13px;color:#44403C;">${Number(item.quantity) || 1}</td>
+        <td align="right" style="padding:10px 8px;border-bottom:1px solid #F5F5F4;font-size:13px;font-weight:600;color:#292524;">${formatCurrency((Number(item.price) || 0) * (Number(item.quantity) || 1))}</td>
+      </tr>`
+    )
+    .join('');
 
-  if (customTestSender) {
-    await customTestSender({ from, to, subject, text, html, otp });
-    return { delivered: true, transport: 'test' };
-  }
+  return `
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:16px 0;border:1px solid #F5F5F4;border-radius:10px;overflow:hidden;">
+    <thead>
+      <tr style="background-color:#FAF8F5;">
+        <th align="left" style="padding:10px 8px;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#78716C;">Item</th>
+        <th align="center" style="padding:10px 8px;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#78716C;">Qty</th>
+        <th align="right" style="padding:10px 8px;font-size:11px;text-transform:uppercase;letter-spacing:0.6px;color:#78716C;">Amount</th>
+      </tr>
+    </thead>
+    <tbody>${rows}</tbody>
+  </table>
+  `;
+};
 
-  const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
-  console.info('[EmailService] Resend config check (customer OTP):', {
-    hasResendKey: Boolean(resendApiKey),
-    fromDomain: extractEmailDomain(from) || 'unknown',
+const renderAddressBlock = (address) => {
+  if (!address) return '';
+  return `
+  <div style="margin-top:16px;padding:14px 16px;background-color:#FAF8F5;border:1px solid #F5F5F4;border-radius:10px;font-size:13px;line-height:1.55;color:#44403C;">
+    <strong style="color:#8B1E3F;">Delivery Address</strong><br />
+    ${escapeHtml(address.fullName)} (${escapeHtml(address.phone)})<br />
+    ${escapeHtml(address.street)}, ${escapeHtml(address.city)}, ${escapeHtml(address.state)} - ${escapeHtml(address.pincode)}
+  </div>
+  `;
+};
+
+const sendAdminResetOtpEmail = async ({ to, name, otp, expiresMinutes = 5 }) => {
+  const recipient = resolveRecipientAddress(to);
+  const subject = 'Swara Ethnics Admin — Password Reset OTP';
+  const text = `Hello ${name || 'Administrator'},\n\nYour Swara Ethnics Admin password reset OTP is: ${otp}\nThis code is valid for ${expiresMinutes} minutes.\n\nSecurity Notice: Never share this code with anyone. If you did not request this, please ignore this email.\n\n— Swara Ethnics`;
+  const bodyHtml = `
+    <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#44403C;">
+      Hello ${escapeHtml(name || 'Administrator')},<br />
+      We received a request to reset the password for your Swara Ethnics Admin account. Enter this one-time verification code to continue:
+    </p>
+    <div style="margin:22px 0;padding:18px;background-color:#FCE4EC;border:1px dashed #8B1E3F;border-radius:12px;text-align:center;">
+      <span style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:#8B1E3F;font-weight:700;margin-bottom:6px;">Admin Reset OTP</span>
+      <span style="display:inline-block;font-size:32px;font-weight:800;letter-spacing:8px;color:#8B1E3F;font-family:'Courier New',monospace;">${escapeHtml(otp)}</span>
+    </div>
+    <p style="margin:0 0 14px;font-size:13px;line-height:1.6;color:#44403C;">
+      This code expires in <strong>${expiresMinutes} minutes</strong> and can be used once.
+    </p>
+    <div style="background-color:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:12px 14px;font-size:12px;line-height:1.55;color:#78350F;">
+      <strong>Security Notice:</strong> Never share this code with anyone. If you did not request an admin password reset, ignore this email and review your admin account security.
+    </div>
+  `;
+
+  const html = wrapSwaraEmailLayout({
+    headerTitle: 'SWARA ETHNICS ADMIN PORTAL',
+    headerSubtitle: 'Security Verification • Password Reset Request',
+    heading: 'Reset Your Admin Password',
+    bodyHtml,
+    footerNote: 'Admin Security Notification',
   });
-  if (!resendApiKey) {
-    const err = new Error(
-      'Email service is not configured on the server (missing RESEND_API_KEY)'
-    );
-    err.code = 'EMAIL_NOT_CONFIGURED';
-    throw err;
-  }
 
-  return sendViaResend({
-    apiKey: resendApiKey,
-    from,
+  return sendEmail({
+    to: recipient,
+    subject,
+    text,
+    html,
+    meta: { event: 'admin_reset_otp', originalTo: to, otp },
+  });
+};
+
+const sendWelcomeEmail = async ({ to, name }) => {
+  const safeName = escapeHtml(name || 'Valued Customer');
+  const subject = 'Welcome to Swara Ethnics! ✨';
+  const shopUrl = `${getClientBaseUrl()}/shop`;
+  const text = `Namaste ${name || 'Valued Customer'},\n\nWelcome to Swara Ethnics! Your account is ready.\nExplore our handcrafted girls ethnic wear and festive Chaniya Cholis at ${shopUrl}.\n\n— Swara Ethnics`;
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#44403C;">
+      Namaste <strong>${safeName}</strong>,<br />
+      Thank you for joining <strong>Swara Ethnics</strong>! Your customer account is active and ready.
+    </p>
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#44403C;">
+      Discover handcrafted kids Chaniya Cholis, Navratri collections, and comfortable festive ethnic wear designed for girls aged 1–12 years.
+    </p>
+    <div style="background-color:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:12px 14px;font-size:12px;line-height:1.55;color:#78350F;">
+      Need help choosing the right size? Our family studio team is happy to help on WhatsApp anytime.
+    </div>
+  `;
+
+  const html = wrapSwaraEmailLayout({
+    badge: 'Welcome',
+    heading: 'Welcome to the Swara Ethnics Family',
+    bodyHtml,
+    ctaLabel: 'Explore Festive Collection',
+    ctaUrl: shopUrl,
+  });
+
+  return sendEmail({
     to,
     subject,
     text,
     html,
+    meta: { event: 'welcome' },
+  });
+};
+
+const sendOrderConfirmationEmail = async ({ to, customerName, order }) => {
+  const safeName = escapeHtml(customerName || order?.shippingAddress?.fullName || 'Valued Customer');
+  const orderId = order?.orderId || '';
+  const ordersUrl = `${getClientBaseUrl()}/orders?orderId=${encodeURIComponent(orderId)}`;
+  const subject = `Order Confirmed (${orderId}) — Swara Ethnics`;
+  const text = `Namaste ${customerName || 'Customer'},\n\nThank you for your order ${orderId}!\nTotal Amount: ${formatCurrency(order?.totalAmount)}\nPayment Method: ${order?.paymentMethod || 'WhatsApp'} (${order?.paymentStatus || 'Pending'})\n\nTrack your order: ${ordersUrl}\n\n— Swara Ethnics`;
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#44403C;">
+      Namaste <strong>${safeName}</strong>,<br />
+      Thank you for shopping with Swara Ethnics! We have received your order <strong>${escapeHtml(orderId)}</strong>.
+    </p>
+    <div style="padding:12px 16px;background-color:#FCE4EC;border-radius:10px;font-size:13px;color:#8B1E3F;">
+      <strong>Order ID:</strong> ${escapeHtml(orderId)} &nbsp;|&nbsp;
+      <strong>Status:</strong> ${escapeHtml(order?.orderStatus || 'Pending')} &nbsp;|&nbsp;
+      <strong>Payment:</strong> ${escapeHtml(order?.paymentMethod || 'WhatsApp')} (${escapeHtml(order?.paymentStatus || 'Pending')})
+    </div>
+    ${renderOrderItemsTable(order?.items || [])}
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:13px;color:#44403C;">
+      <tr>
+        <td style="padding:4px 0;">Subtotal</td>
+        <td align="right" style="padding:4px 0;">${formatCurrency(order?.subtotalAmount || order?.totalAmount)}</td>
+      </tr>
+      ${
+        Number(order?.discountAmount) > 0
+          ? `<tr>
+               <td style="padding:4px 0;color:#15803D;">Discount ${order?.couponCode ? `(${escapeHtml(order.couponCode)})` : ''}</td>
+               <td align="right" style="padding:4px 0;color:#15803D;">-${formatCurrency(order.discountAmount)}</td>
+             </tr>`
+          : ''
+      }
+      <tr>
+        <td style="padding:8px 0 0;border-top:1px solid #E7E5E4;font-size:15px;font-weight:700;color:#8B1E3F;">Total Payable</td>
+        <td align="right" style="padding:8px 0 0;border-top:1px solid #E7E5E4;font-size:15px;font-weight:700;color:#8B1E3F;">${formatCurrency(order?.totalAmount)}</td>
+      </tr>
+    </table>
+    ${renderAddressBlock(order?.shippingAddress)}
+  `;
+
+  const html = wrapSwaraEmailLayout({
+    badge: 'Order Received',
+    heading: `Order Confirmation — ${orderId}`,
+    bodyHtml,
+    ctaLabel: 'View Your Order',
+    ctaUrl: ordersUrl,
+  });
+
+  return sendEmail({
+    to,
+    subject,
+    text,
+    html,
+    meta: { event: 'order_confirmation', orderId },
+  });
+};
+
+const sendOrderStatusUpdateEmail = async ({ to, customerName, order }) => {
+  const safeName = escapeHtml(customerName || order?.shippingAddress?.fullName || 'Valued Customer');
+  const orderId = order?.orderId || '';
+  const status = order?.orderStatus || 'Updated';
+  const ordersUrl = `${getClientBaseUrl()}/orders?orderId=${encodeURIComponent(orderId)}`;
+  const subject = `Order ${status} (${orderId}) — Swara Ethnics`;
+  const text = `Namaste ${customerName || 'Customer'},\n\nYour order ${orderId} is now "${status}".${order?.trackingId ? `\nTracking ID: ${order.trackingId} (${order.courierName || 'Courier'})` : ''}\n\nTrack your order: ${ordersUrl}\n\n— Swara Ethnics`;
+
+  const trackingHtml =
+    order?.trackingId || order?.courierName || order?.trackingUrl
+      ? `<div style="margin-top:14px;padding:12px 14px;background-color:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;font-size:13px;color:#78350F;">
+           <strong>Shipping Details:</strong><br />
+           ${order?.courierName ? `Courier: ${escapeHtml(order.courierName)}<br />` : ''}
+           ${order?.trackingId ? `Tracking ID: <strong>${escapeHtml(order.trackingId)}</strong><br />` : ''}
+           ${order?.trackingUrl ? `<a href="${escapeHtml(order.trackingUrl)}" style="color:#8B1E3F;font-weight:700;">Track Shipment</a>` : ''}
+         </div>`
+      : '';
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#44403C;">
+      Namaste <strong>${safeName}</strong>,<br />
+      There is an update on your Swara Ethnics order <strong>${escapeHtml(orderId)}</strong>.
+    </p>
+    <div style="padding:14px 16px;background-color:#FCE4EC;border-left:4px solid #8B1E3F;border-radius:8px;font-size:14px;color:#8B1E3F;">
+      Current Order Status: <strong>${escapeHtml(status)}</strong>
+    </div>
+    ${trackingHtml}
+    ${renderOrderItemsTable(order?.items || [])}
+  `;
+
+  const html = wrapSwaraEmailLayout({
+    badge: `Order ${status}`,
+    heading: `Order Status Updated — ${orderId}`,
+    bodyHtml,
+    ctaLabel: 'Track Order',
+    ctaUrl: ordersUrl,
+  });
+
+  return sendEmail({
+    to,
+    subject,
+    text,
+    html,
+    meta: { event: 'order_status_update', orderId, status },
+  });
+};
+
+const sendOrderCancelledEmail = async ({ to, customerName, order, reason = '' }) => {
+  const safeName = escapeHtml(customerName || order?.shippingAddress?.fullName || 'Valued Customer');
+  const orderId = order?.orderId || '';
+  const ordersUrl = `${getClientBaseUrl()}/orders?orderId=${encodeURIComponent(orderId)}`;
+  const subject = `Order Cancelled (${orderId}) — Swara Ethnics`;
+  const text = `Namaste ${customerName || 'Customer'},\n\nYour order ${orderId} has been cancelled.${reason ? `\nReason: ${reason}` : ''}\nIf you paid online or via WhatsApp, our team will assist you with any applicable refund.\n\nView order: ${ordersUrl}\n\n— Swara Ethnics`;
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#44403C;">
+      Namaste <strong>${safeName}</strong>,<br />
+      Your Swara Ethnics order <strong>${escapeHtml(orderId)}</strong> (${formatCurrency(order?.totalAmount)}) has been cancelled.
+    </p>
+    ${
+      reason
+        ? `<div style="margin:12px 0;padding:12px 14px;background-color:#FEF2F2;border:1px solid #FECACA;border-radius:10px;font-size:13px;color:#991B1B;">
+             <strong>Note:</strong> ${escapeHtml(reason)}
+           </div>`
+        : ''
+    }
+    <p style="margin:12px 0 0;font-size:13px;line-height:1.6;color:#57534E;">
+      If any payment was already completed, our support team will reach out regarding your refund.
+    </p>
+  `;
+
+  const html = wrapSwaraEmailLayout({
+    badge: 'Order Cancelled',
+    heading: `Order Cancelled — ${orderId}`,
+    bodyHtml,
+    ctaLabel: 'View Order Details',
+    ctaUrl: ordersUrl,
+  });
+
+  return sendEmail({
+    to,
+    subject,
+    text,
+    html,
+    meta: { event: 'order_cancelled', orderId },
+  });
+};
+
+const sendPaymentSuccessEmail = async ({ to, customerName, order }) => {
+  const safeName = escapeHtml(customerName || order?.shippingAddress?.fullName || 'Valued Customer');
+  const orderId = order?.orderId || '';
+  const ordersUrl = `${getClientBaseUrl()}/orders?orderId=${encodeURIComponent(orderId)}`;
+  const subject = `Payment Confirmed (${orderId}) — Swara Ethnics`;
+  const text = `Namaste ${customerName || 'Customer'},\n\nWe have confirmed your payment of ${formatCurrency(order?.totalAmount)} for order ${orderId}.\nYour order is now ${order?.orderStatus || 'Confirmed'}.\n\nView order & invoice: ${ordersUrl}\n\n— Swara Ethnics`;
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#44403C;">
+      Namaste <strong>${safeName}</strong>,<br />
+      Your payment of <strong>${formatCurrency(order?.totalAmount)}</strong> for order <strong>${escapeHtml(orderId)}</strong> has been verified and confirmed!
+    </p>
+    <div style="padding:12px 16px;background-color:#ECFDF5;border:1px solid #A7F3D0;border-radius:10px;font-size:13px;color:#065F46;">
+      <strong>Payment Status:</strong> Paid &nbsp;|&nbsp;
+      <strong>Method:</strong> ${escapeHtml(order?.paymentMethod || 'WhatsApp')}
+      ${order?.invoiceNumber ? `&nbsp;|&nbsp; <strong>Invoice:</strong> ${escapeHtml(order.invoiceNumber)}` : ''}
+    </div>
+    ${renderOrderItemsTable(order?.items || [])}
+  `;
+
+  const html = wrapSwaraEmailLayout({
+    badge: 'Payment Verified',
+    heading: `Payment Successful — ${orderId}`,
+    bodyHtml,
+    ctaLabel: 'View Order & Invoice',
+    ctaUrl: ordersUrl,
+  });
+
+  return sendEmail({
+    to,
+    subject,
+    text,
+    html,
+    meta: { event: 'payment_success', orderId },
+  });
+};
+
+const sendPaymentFailureEmail = async ({ to, customerName, order, reason = '' }) => {
+  const safeName = escapeHtml(customerName || order?.shippingAddress?.fullName || 'Valued Customer');
+  const orderId = order?.orderId || '';
+  const ordersUrl = `${getClientBaseUrl()}/orders?orderId=${encodeURIComponent(orderId)}`;
+  const subject = `Payment Issue for Order (${orderId}) — Swara Ethnics`;
+  const text = `Namaste ${customerName || 'Customer'},\n\nPayment for order ${orderId} (${formatCurrency(order?.totalAmount)}) could not be verified.${reason ? `\nReason: ${reason}` : ''}\nPlease visit your Orders page to retry or resubmit payment details: ${ordersUrl}\n\n— Swara Ethnics`;
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#44403C;">
+      Namaste <strong>${safeName}</strong>,<br />
+      We could not confirm your payment of <strong>${formatCurrency(order?.totalAmount)}</strong> for order <strong>${escapeHtml(orderId)}</strong>.
+    </p>
+    <div style="padding:12px 16px;background-color:#FEF2F2;border:1px solid #FECACA;border-radius:10px;font-size:13px;color:#991B1B;">
+      <strong>Payment Status:</strong> ${escapeHtml(order?.paymentStatus || 'Failed')}
+      ${reason ? `<br /><strong>Reason:</strong> ${escapeHtml(reason)}` : ''}
+    </div>
+    <p style="margin:14px 0 0;font-size:13px;line-height:1.6;color:#57534E;">
+      You can review your order and resubmit payment details from your My Orders page.
+    </p>
+  `;
+
+  const html = wrapSwaraEmailLayout({
+    badge: 'Payment Attention Required',
+    heading: `Payment Failed — ${orderId}`,
+    bodyHtml,
+    ctaLabel: 'Review Order Payment',
+    ctaUrl: ordersUrl,
+  });
+
+  return sendEmail({
+    to,
+    subject,
+    text,
+    html,
+    meta: { event: 'payment_failure', orderId },
+  });
+};
+
+const sendAdminNewOrderEmail = async ({ to, order, customerName, customerEmail }) => {
+  const orderId = order?.orderId || '';
+  const adminOrdersUrl = `${getClientBaseUrl()}/admin/orders`;
+  const subject = `[Admin] New Order ${orderId} — ${formatCurrency(order?.totalAmount)}`;
+  const text = `New order received on Swara Ethnics!\n\nOrder ID: ${orderId}\nCustomer: ${customerName || order?.shippingAddress?.fullName || 'Customer'}${customerEmail ? ` (${customerEmail})` : ''}\nPhone: ${order?.shippingAddress?.phone || ''}\nAmount: ${formatCurrency(order?.totalAmount)}\nPayment Method: ${order?.paymentMethod || 'WhatsApp'}\n\nOpen Admin Orders: ${adminOrdersUrl}`;
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#44403C;">
+      A new customer order has been placed on <strong>Swara Ethnics</strong>.
+    </p>
+    <div style="padding:14px 16px;background-color:#FAF8F5;border:1px solid #FDE68A;border-radius:10px;font-size:13px;line-height:1.6;color:#292524;">
+      <strong>Order ID:</strong> ${escapeHtml(orderId)}<br />
+      <strong>Customer:</strong> ${escapeHtml(customerName || order?.shippingAddress?.fullName || 'Customer')} ${customerEmail ? `(${escapeHtml(customerEmail)})` : ''}<br />
+      <strong>Phone:</strong> ${escapeHtml(order?.shippingAddress?.phone || '')}<br />
+      <strong>Total Amount:</strong> ${formatCurrency(order?.totalAmount)}<br />
+      <strong>Payment Method:</strong> ${escapeHtml(order?.paymentMethod || 'WhatsApp')} (${escapeHtml(order?.paymentStatus || 'Pending')})
+    </div>
+    ${renderOrderItemsTable(order?.items || [])}
+    ${renderAddressBlock(order?.shippingAddress)}
+  `;
+
+  const html = wrapSwaraEmailLayout({
+    headerTitle: 'SWARA ETHNICS ADMIN PORTAL',
+    headerSubtitle: 'New Customer Order Alert',
+    badge: 'New Order',
+    heading: `New Order Received — ${orderId}`,
+    bodyHtml,
+    ctaLabel: 'Manage Order in Admin',
+    ctaUrl: adminOrdersUrl,
+    footerNote: 'Admin Order Notification',
+  });
+
+  return sendEmail({
+    to,
+    subject,
+    text,
+    html,
+    meta: { event: 'admin_new_order', orderId },
   });
 };
 
 module.exports = {
+  sendEmail,
   sendAdminResetOtpEmail,
-  sendCustomerVerificationOtpEmail,
+  sendWelcomeEmail,
+  sendOrderConfirmationEmail,
+  sendOrderStatusUpdateEmail,
+  sendOrderCancelledEmail,
+  sendPaymentSuccessEmail,
+  sendPaymentFailureEmail,
+  sendAdminNewOrderEmail,
   setEmailSenderForTests,
+  setTransporterForTests,
+  resetTransporterCache,
 };

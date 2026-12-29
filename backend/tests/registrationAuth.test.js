@@ -192,7 +192,9 @@ describe('Unified Customer Account (Email OTP + Google OAuth) & Admin RBAC Tests
     assert.deepEqual(reg.data.authProviders, ['email']);
     assert.ok(reg.data.token);
     assert.ok(reg.data.sessionId);
-    assert.equal(sentEmails.length, 0);
+    assert.equal(sentEmails.length, 1);
+    assert.equal(sentEmails[0].event, 'welcome');
+    assert.equal(sentEmails[0].otp, undefined);
     assert.equal(sessionStore.size, 1);
 
     // Normal email/password login works immediately
@@ -237,7 +239,9 @@ describe('Unified Customer Account (Email OTP + Google OAuth) & Admin RBAC Tests
       },
     });
     assert.equal(first.status, 201);
-    assert.equal(sentEmails.length, 0);
+    assert.equal(sentEmails.length, 1);
+    assert.equal(sentEmails[0].event, 'welcome');
+    assert.equal(sentEmails[0].otp, undefined);
 
     // Duplicate email registration rejected immediately
     const dupEmail = await request('/api/auth/register', {

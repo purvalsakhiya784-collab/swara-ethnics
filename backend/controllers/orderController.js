@@ -1,13 +1,127 @@
 const crypto = require('crypto');
+const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const Coupon = require('../models/Coupon');
 const InventoryLog = require('../models/InventoryLog');
 const Notification = require('../models/Notification');
+const User = require('../models/User');
 const { ensureDefaultPublishedTerms } = require('./termsController');
 const { emitToAdmins, emitToUser } = require('../socket');
 const { uploadProductImages } = require('../middleware/uploadMiddleware');
 const { createCustomerNotification } = require('../utils/customerNotifications');
+const {
+  sendOrderConfirmationEmail,
+  sendOrderStatusUpdateEmail,
+  sendOrderCancelledEmail,
+  sendPaymentSuccessEmail,
+  sendPaymentFailureEmail,
+  sendAdminNewOrderEmail,
+} = require('../utils/emailService');
+
+const dispatchEmailSafely = (label, fn) => {
+  Promise.resolve()
+    .then(fn)
+    .catch((err) => {
+      console.error(`[EmailService] ${label} failed:`, {
+        code: err?.code || 'EMAIL_ERROR',
+        message: err?.message || 'Email dispatch failed',
+      });
+    });
+};
+
+const claimOrderEmailEvent = async (order, eventKey) => {
+  if (!order || !eventKey) return false;
+  const sentList = Array.isArray(order.emailNotificationsSent)
+    ? order.emailNotificationsSent
+    : [];
+  if (sentList.includes(eventKey)) {
+    return false;
+  }
+
+  if (
+    order._id &&
+    typeof Order.updateOne === 'function' &&
+    (mongoose.connection.readyState === 1 || Order.__isMocked === true)
+  ) {
+    try {
+      const res = await Order.updateOne(
+        { _id: order._id, emailNotificationsSent: { $ne: eventKey } },
+        { $addToSet: { emailNotificationsSent: eventKey } }
+      );
+      if (res && typeof res.modifiedCount === 'number' && res.modifiedCount === 0) {
+        return false;
+      }
+      order.emailNotificationsSent = [...sentList, eventKey];
+      return true;
+    } catch {
+      // fall back to in-memory dedup below
+    }
+  }
+
+  order.emailNotificationsSent = [...sentList, eventKey];
+  return true;
+};
+
+const resolveOrderCustomerContact = async (order, reqUser = null) => {
+  let email = '';
+  let name = '';
+
+  if (order?.user && typeof order.user === 'object' && order.user.email) {
+    email = String(order.user.email).trim();
+    name = String(order.user.name || '').trim();
+  } else if (order?.user && typeof User.findById === 'function') {
+    try {
+      const dbUser = await User.findById(order.user).select('name email').lean();
+      if (dbUser) {
+        email = String(dbUser.email || '').trim();
+        name = String(dbUser.name || '').trim();
+      }
+    } catch {
+      // non-blocking
+    }
+  }
+
+  if (!email && reqUser?.email) {
+    email = String(reqUser.email).trim();
+    name = name || String(reqUser.name || '').trim();
+  }
+  if (!email && order?.billingAddress?.email) {
+    email = String(order.billingAddress.email).trim();
+  }
+  if (!name) {
+    name =
+      String(order?.billingAddress?.fullName || '').trim() ||
+      String(order?.shippingAddress?.fullName || '').trim() ||
+      'Valued Customer';
+  }
+
+  return { email, name };
+};
+
+const resolveAdminNotificationEmails = async () => {
+  const emails = new Set();
+  const configured = String(process.env.ADMIN_NOTIFICATION_EMAIL || '').trim();
+  if (configured) {
+    for (const part of configured.split(',')) {
+      const trimmed = part.trim();
+      if (trimmed) emails.add(trimmed);
+    }
+  }
+  if (typeof User.find === 'function') {
+    try {
+      const admins = await User.find({ role: 'admin', isActive: { $ne: false } })
+        .select('email')
+        .lean();
+      for (const adm of admins || []) {
+        if (adm?.email) emails.add(String(adm.email).trim());
+      }
+    } catch {
+      // non-blocking
+    }
+  }
+  return Array.from(emails);
+};
 
 const generateUniqueInvoiceNumber = async () => {
   const year = new Date().getFullYear();
@@ -432,6 +546,30 @@ const createOrder = async (req, res, next) => {
       });
     }
 
+    dispatchEmailSafely('order_confirmation_and_admin_alert', async () => {
+      const contact = await resolveOrderCustomerContact(order, req.user);
+      if (contact.email && (await claimOrderEmailEvent(order, 'order_confirmation'))) {
+        await sendOrderConfirmationEmail({
+          to: contact.email,
+          customerName: contact.name,
+          order,
+        });
+      }
+      const adminEmails = await resolveAdminNotificationEmails();
+      if (adminEmails.length > 0 && (await claimOrderEmailEvent(order, 'admin_new_order'))) {
+        await Promise.all(
+          adminEmails.map((adminEmail) =>
+            sendAdminNewOrderEmail({
+              to: adminEmail,
+              order,
+              customerName: contact.name,
+              customerEmail: contact.email,
+            })
+          )
+        );
+      }
+    });
+
     res.status(201).json({
       order,
       storeWhatsappNumber: process.env.STORE_WHATSAPP_NUMBER || '919925917011',
@@ -465,9 +603,23 @@ const verifyRazorpayPayment = async (req, res, next) => {
       .update(`${razorpay_order_id}|${razorpay_payment_id}`)
       .digest('hex');
 
+    const previousPaymentStatus = order.paymentStatus;
     if (expectedSignature !== razorpay_signature) {
       order.paymentStatus = 'Failed';
       await order.save();
+      if (previousPaymentStatus !== 'Failed') {
+        dispatchEmailSafely('razorpay_payment_failed', async () => {
+          const contact = await resolveOrderCustomerContact(order, req.user);
+          if (contact.email && (await claimOrderEmailEvent(order, 'payment:Failed'))) {
+            await sendPaymentFailureEmail({
+              to: contact.email,
+              customerName: contact.name,
+              order,
+              reason: 'Invalid Razorpay payment signature',
+            });
+          }
+        });
+      }
       res.status(400);
       return next(new Error('Invalid payment signature'));
     }
@@ -478,6 +630,19 @@ const verifyRazorpayPayment = async (req, res, next) => {
       order.orderStatus = 'Confirmed';
     }
     await order.save();
+
+    if (previousPaymentStatus !== 'Paid') {
+      dispatchEmailSafely('razorpay_payment_success', async () => {
+        const contact = await resolveOrderCustomerContact(order, req.user);
+        if (contact.email && (await claimOrderEmailEvent(order, 'payment:Paid'))) {
+          await sendPaymentSuccessEmail({
+            to: contact.email,
+            customerName: contact.name,
+            order,
+          });
+        }
+      });
+    }
 
     res.json({ order });
   } catch (err) {
@@ -696,6 +861,7 @@ const updateOrderStatusAdmin = async (req, res, next) => {
     }
 
     const previousStatus = order.orderStatus;
+    const previousPaymentStatus = order.paymentStatus;
 
     if (orderStatus) {
       if (
@@ -785,6 +951,66 @@ const updateOrderStatusAdmin = async (req, res, next) => {
           actionUrl: `/orders?orderId=${updated.orderId}`,
           actionLabel: 'Track Order',
           eventKey: `cust:order:${updated._id}:status:${orderStatus}`,
+        });
+      }
+    }
+
+    if (orderStatus && orderStatus !== previousStatus) {
+      const emailableStatuses = new Set([
+        'Confirmed',
+        'Processing',
+        'Packed',
+        'Shipped',
+        'Out for Delivery',
+        'Delivered',
+        'Cancelled',
+      ]);
+      if (emailableStatuses.has(orderStatus)) {
+        dispatchEmailSafely(`order_status_${orderStatus}`, async () => {
+          const contact = await resolveOrderCustomerContact(updated);
+          if (!contact.email) return;
+          const claimed = await claimOrderEmailEvent(updated, `status:${orderStatus}`);
+          if (!claimed) return;
+          if (orderStatus === 'Cancelled') {
+            await sendOrderCancelledEmail({
+              to: contact.email,
+              customerName: contact.name,
+              order: updated,
+            });
+          } else {
+            await sendOrderStatusUpdateEmail({
+              to: contact.email,
+              customerName: contact.name,
+              order: updated,
+            });
+          }
+        });
+      }
+    }
+
+    if (paymentStatus && paymentStatus !== previousPaymentStatus) {
+      if (paymentStatus === 'Paid') {
+        dispatchEmailSafely('admin_payment_paid', async () => {
+          const contact = await resolveOrderCustomerContact(updated);
+          if (contact.email && (await claimOrderEmailEvent(updated, 'payment:Paid'))) {
+            await sendPaymentSuccessEmail({
+              to: contact.email,
+              customerName: contact.name,
+              order: updated,
+            });
+          }
+        });
+      } else if (['Failed', 'Rejected'].includes(paymentStatus)) {
+        dispatchEmailSafely(`admin_payment_${paymentStatus}`, async () => {
+          const contact = await resolveOrderCustomerContact(updated);
+          if (contact.email && (await claimOrderEmailEvent(updated, `payment:${paymentStatus}`))) {
+            await sendPaymentFailureEmail({
+              to: contact.email,
+              customerName: contact.name,
+              order: updated,
+              reason: updated.paymentRejectionReason || '',
+            });
+          }
         });
       }
     }
@@ -919,6 +1145,7 @@ const approveOrderPaymentAdmin = async (req, res, next) => {
     }
 
     const previousStatus = order.orderStatus;
+    const previousPaymentStatus = order.paymentStatus;
     order.paymentStatus = 'Paid';
     order.orderStatus = 'Confirmed';
     order.paymentVerifiedAt = new Date();
@@ -948,6 +1175,17 @@ const approveOrderPaymentAdmin = async (req, res, next) => {
       });
     }
 
+    dispatchEmailSafely('approve_order_payment', async () => {
+      const contact = await resolveOrderCustomerContact(updated);
+      if (contact.email && (await claimOrderEmailEvent(updated, 'payment:Paid'))) {
+        await sendPaymentSuccessEmail({
+          to: contact.email,
+          customerName: contact.name,
+          order: updated,
+        });
+      }
+    });
+
     res.json({ order: updated, message: 'Payment approved and order confirmed' });
   } catch (err) {
     next(err);
@@ -974,6 +1212,7 @@ const rejectOrderPaymentAdmin = async (req, res, next) => {
     }
 
     const previousStatus = order.orderStatus;
+    const previousPaymentStatus = order.paymentStatus;
     order.paymentStatus = 'Rejected';
     order.orderStatus = 'Payment Failed';
     order.paymentRejectionReason = reason;
@@ -998,6 +1237,18 @@ const rejectOrderPaymentAdmin = async (req, res, next) => {
         eventKey: `cust:order:${updated._id}:payment-rejected:${Date.now()}`,
       });
     }
+
+    dispatchEmailSafely('reject_order_payment', async () => {
+      const contact = await resolveOrderCustomerContact(updated);
+      if (contact.email) {
+        await sendPaymentFailureEmail({
+          to: contact.email,
+          customerName: contact.name,
+          order: updated,
+          reason,
+        });
+      }
+    });
 
     res.json({ order: updated, message: 'Payment rejected and customer notified' });
   } catch (err) {

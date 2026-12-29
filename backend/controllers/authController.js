@@ -8,7 +8,7 @@ const TermsAcceptance = require('../models/TermsAcceptance');
 const TermsPolicy = require('../models/TermsPolicy');
 const { uploadProductImages, deleteProductImage } = require('../middleware/uploadMiddleware');
 const { createCustomerNotification } = require('../utils/customerNotifications');
-const { sendAdminResetOtpEmail } = require('../utils/emailService');
+const { sendAdminResetOtpEmail, sendWelcomeEmail } = require('../utils/emailService');
 
 const ADMIN_RESET_OTP_TTL_MS = 5 * 60 * 1000;
 const ADMIN_RESET_COOLDOWN_MS = 60 * 1000;
@@ -282,6 +282,13 @@ const registerUser = async (req, res, next) => {
       actionUrl: '/shop',
       actionLabel: 'Start Shopping',
       eventKey: `cust:user:${user._id}:registered`,
+    });
+
+    sendWelcomeEmail({ to: user.email, name: user.name }).catch((emailErr) => {
+      console.error('[EmailService] Welcome email failed (register):', {
+        code: emailErr?.code || 'EMAIL_ERROR',
+        message: emailErr?.message || 'Failed to send welcome email',
+      });
     });
 
     res.status(201).json(formatUserResponse(user, true, session));
@@ -658,6 +665,12 @@ const googleLogin = async (req, res, next) => {
         actionUrl: '/shop',
         actionLabel: 'Browse Collection',
         eventKey: `cust:user:${user._id}:google-created`,
+      });
+      sendWelcomeEmail({ to: user.email, name: user.name }).catch((emailErr) => {
+        console.error('[EmailService] Welcome email failed (google):', {
+          code: emailErr?.code || 'EMAIL_ERROR',
+          message: emailErr?.message || 'Failed to send welcome email',
+        });
       });
     }
 
