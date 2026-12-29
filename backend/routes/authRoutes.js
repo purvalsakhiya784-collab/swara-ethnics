@@ -1,6 +1,7 @@
 const express = require('express');
 const {
   loginUser,
+  adminLogin,
   googleLogin,
   logoutSession,
   getProfile,
@@ -30,6 +31,7 @@ router.post('/register', (req, res) => {
   });
 });
 router.post('/login', loginLimiter, loginUser);
+router.post('/admin/login', loginLimiter, adminLogin);
 router.post('/google', googleLogin);
 router.post('/logout', logoutSession);
 router.post('/logout-beacon', express.text({ type: '*/*' }), logoutSession);

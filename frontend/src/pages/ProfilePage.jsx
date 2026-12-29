@@ -248,7 +248,7 @@ export default function ProfilePage() {
 
   const handleLogout = () => {
     logout();
-    navigate('/');
+    navigate('/login');
   };
 
   const addresses = user?.addresses || [];

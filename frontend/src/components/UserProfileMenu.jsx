@@ -34,7 +34,7 @@ export function AdminProfileMenu({ variant = 'storefront' }) {
   const handleLogout = () => {
     setOpen(false);
     logout();
-    navigate('/login');
+    navigate(isAdmin ? '/admin/login' : '/login');
   };
 
   return (

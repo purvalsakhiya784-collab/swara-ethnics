@@ -122,7 +122,7 @@ function AdminShellUI({
 
   const handleLogout = () => {
     logout();
-    navigate('/login');
+    navigate('/admin/login');
   };
 
   const renderNavItems = (isMobile = false) => (

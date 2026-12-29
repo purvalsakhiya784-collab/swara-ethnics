@@ -338,8 +338,10 @@ export default function Navbar() {
                 )}
                 <button
                   onClick={() => {
+                    const wasAdmin = isAdmin;
                     logout();
                     setMobileOpen(false);
+                    navigate(wasAdmin ? '/admin/login' : '/login');
                   }}
                   className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 text-left"
                 >

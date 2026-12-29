@@ -26,6 +26,7 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const WishlistPage = lazy(() => import('./pages/WishlistPage'));
 const ReelsPage = lazy(() => import('./pages/ReelsPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
+const AdminLoginPage = lazy(() => import('./pages/AdminLoginPage'));
 const TermsAndConditionsPage = lazy(() => import('./pages/TermsAndConditionsPage'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 const AdminPersistentShell = lazy(() =>
@@ -90,6 +91,7 @@ function AppShell() {
           <Route path="/checkout" element={<CheckoutPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<Navigate to="/login" replace />} />
+          <Route path="/admin/login" element={<AdminLoginPage />} />
           <Route path="/terms-and-conditions" element={<TermsAndConditionsPage />} />
 
           <Route
@@ -134,6 +136,7 @@ function AppShell() {
             }
           >
             <Route index element={<AdminDashboardPage />} />
+            <Route path="dashboard" element={<AdminDashboardPage />} />
             <Route path="products" element={<AdminProductsPage />} />
             <Route path="categories" element={<AdminCategoriesPage />} />
             <Route path="homepage-products" element={<AdminHomepageProductsPage />} />

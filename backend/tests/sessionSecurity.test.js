@@ -141,9 +141,10 @@ describe('Backend Session Expiration & Tab-Close Security Tests', () => {
 
   it('creates unique sessions for multiple tabs and revokes only the closed tab via beacon without affecting other tabs', async () => {
     const user = makeUserDoc({
-      name: 'Multi Tab Customer',
+      name: 'Multi Tab Admin',
       email: 'multitab@example.com',
       password: 'password123',
+      role: 'admin',
     });
     userStore.set(String(user._id), user);
 
@@ -182,9 +183,10 @@ describe('Backend Session Expiration & Tab-Close Security Tests', () => {
 
   it('revokes session on manual logout and rejects expired sessions or tokens without sid', async () => {
     const user = makeUserDoc({
-      name: 'Session User',
+      name: 'Session Admin',
       email: 'session@example.com',
       password: 'password123',
+      role: 'admin',
     });
     userStore.set(String(user._id), user);
 

@@ -118,6 +118,18 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const adminLogin = async (email, password) => {
+    setLoading(true);
+    try {
+      const { data } = await api.post('/auth/admin/login', { email, password });
+      persistUser(data);
+      setSessionReady(true);
+      return data;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const googleLogin = async (credential) => {
     setLoading(true);
     try {
@@ -183,6 +195,7 @@ export function AuthProvider({ children }) {
         isAuthenticated: Boolean(user?.token),
         isAdmin: user?.role === 'admin',
         login,
+        adminLogin,
         googleLogin,
         logout,
         refreshProfile,

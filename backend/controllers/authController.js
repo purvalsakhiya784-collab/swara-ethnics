@@ -133,15 +133,23 @@ const loginUser = async (req, res, next) => {
       res.status(403);
       return next(new Error('Your account has been deactivated. Please contact support.'));
     }
+    if (user.role !== 'admin') {
+      res.status(403);
+      return next(
+        new Error('Access denied: Customers must sign in securely with Google.')
+      );
+    }
 
     await reconcileUserTerms(user);
-    await recordUserLogin(user, req, 'Password');
-    const session = await createUserSession(user, req, 'Password');
+    await recordUserLogin(user, req, 'AdminPassword');
+    const session = await createUserSession(user, req, 'AdminPassword');
     res.json(formatUserResponse(user, true, session));
   } catch (err) {
     next(err);
   }
 };
+
+const adminLogin = loginUser;
 
 const googleLogin = async (req, res, next) => {
   try {
@@ -164,7 +172,13 @@ const googleLogin = async (req, res, next) => {
       audience: clientId,
     });
     const payload = ticket.getPayload();
-    if (!payload?.email || payload.email_verified !== true) {
+    const validIssuers = new Set(['accounts.google.com', 'https://accounts.google.com']);
+    if (
+      !payload?.email ||
+      payload.email_verified !== true ||
+      (payload.iss && !validIssuers.has(payload.iss)) ||
+      (payload.exp && payload.exp * 1000 <= Date.now())
+    ) {
       res.status(401);
       return next(new Error('Google account email must be verified'));
     }
@@ -173,6 +187,10 @@ const googleLogin = async (req, res, next) => {
     let user = await User.findOne({ email: normalizedEmail });
 
     if (user) {
+      if (user.role === 'admin') {
+        res.status(403);
+        return next(new Error('Admin accounts must sign in through the Admin Portal.'));
+      }
       if (user.isActive === false) {
         res.status(403);
         return next(new Error('Your account has been deactivated. Please contact support.'));
@@ -485,6 +503,7 @@ const logoutSession = async (req, res) => {
 
 module.exports = {
   loginUser,
+  adminLogin,
   googleLogin,
   logoutSession,
   getProfile,

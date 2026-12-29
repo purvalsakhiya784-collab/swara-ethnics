@@ -209,7 +209,7 @@ export default function AdminProfilePage() {
       await api.post('/admin/profile/logout-all');
       showToast('Logged out from all devices', 'info');
       logout();
-      navigate('/login');
+      navigate('/admin/login');
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to invalidate sessions'), 'error');
     } finally {
