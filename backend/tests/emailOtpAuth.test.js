@@ -386,4 +386,64 @@ describe('Inline Email OTP Registration & Verification Tests', () => {
     assert.ok(googleRes.data.token);
     assert.equal(googleRes.data.isEmailVerified, true);
   });
+
+  it('sends OTP via Resend HTTPS API when RESEND_API_KEY is set, handles Resend errors, and rolls back cooldown on failure', async () => {
+    setEmailSenderForTests(null);
+    const originalFetch = global.fetch;
+    const prevKey = process.env.RESEND_API_KEY;
+    const prevFrom = process.env.RESEND_FROM;
+    process.env.RESEND_API_KEY = 're_test_dummy_key_123';
+    process.env.RESEND_FROM = 'Swara Ethnics <verify@swaraethnics.com>';
+
+    const resendCalls = [];
+    let shouldFail = false;
+
+    global.fetch = async (url, init) => {
+      if (String(url) === 'https://api.resend.com/emails') {
+        const body = JSON.parse(init.body);
+        resendCalls.push({ url, headers: init.headers, body });
+        if (shouldFail) {
+          return new Response(
+            JSON.stringify({ name: 'validation_error', message: 'Sender not verified' }),
+            { status: 403, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
+        return new Response(JSON.stringify({ id: 'email_resend_123' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return originalFetch(url, init);
+    };
+
+    try {
+      // 1. Failure rolls back challenge cooldown -> returns 503
+      shouldFail = true;
+      const failRes = await request('/api/auth/send-registration-otp', {
+        method: 'POST',
+        body: { name: 'Resend Test', email: 'resend@example.com' },
+      });
+      assert.equal(failRes.status, 503);
+
+      // 2. Immediate retry succeeds once Resend recovers (no false 429)
+      shouldFail = false;
+      const okRes = await request('/api/auth/send-registration-otp', {
+        method: 'POST',
+        body: { name: 'Resend Test', email: 'resend@example.com' },
+      });
+      assert.equal(okRes.status, 200);
+      assert.equal(okRes.data.sent, true);
+      assert.equal(resendCalls.length, 2);
+      assert.equal(resendCalls[1].headers.Authorization, 'Bearer re_test_dummy_key_123');
+      assert.equal(resendCalls[1].body.from, 'Swara Ethnics <verify@swaraethnics.com>');
+      assert.deepEqual(resendCalls[1].body.to, ['resend@example.com']);
+      assert.ok(resendCalls[1].body.html.includes('SWARA ETHNICS'));
+    } finally {
+      global.fetch = originalFetch;
+      if (prevKey === undefined) delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = prevKey;
+      if (prevFrom === undefined) delete process.env.RESEND_FROM;
+      else process.env.RESEND_FROM = prevFrom;
+    }
+  });
 });

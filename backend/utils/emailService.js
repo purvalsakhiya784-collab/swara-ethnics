@@ -113,11 +113,74 @@ const buildOtpEmailHtml = ({ name, otp, expiresMinutes = 5 }) => {
   `;
 };
 
+const RESEND_API_URL = 'https://api.resend.com/emails';
+const RESEND_TIMEOUT_MS = 10000;
+
+const resolveFromAddress = () =>
+  (process.env.RESEND_FROM || '').trim() ||
+  (process.env.EMAIL_FROM || '').trim() ||
+  (process.env.SMTP_USER || process.env.EMAIL_USER || '').trim() ||
+  'Swara Ethnics <onboarding@resend.dev>';
+
+const sendViaResend = async ({ apiKey, from, to, subject, text, html }) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), RESEND_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(RESEND_API_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from,
+        to: [to],
+        subject,
+        html,
+        text,
+      }),
+      signal: controller.signal,
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const err = new Error(data?.message || `Resend API error (${response.status})`);
+      err.code = 'RESEND_API_ERROR';
+      err.status = response.status;
+      console.error('[EmailService] Resend API failed:', {
+        status: response.status,
+        name: data?.name || 'ResendError',
+        message: err.message,
+      });
+      throw err;
+    }
+
+    console.info('[EmailService] Resend OTP email sent:', {
+      id: data?.id || 'ok',
+    });
+    return { delivered: true, transport: 'resend', id: data?.id || null };
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      const timeoutErr = new Error('Resend email request timed out');
+      timeoutErr.code = 'RESEND_TIMEOUT';
+      console.error('[EmailService] Resend API timed out after ms:', RESEND_TIMEOUT_MS);
+      throw timeoutErr;
+    }
+    if (err?.code !== 'RESEND_API_ERROR') {
+      console.error('[EmailService] Resend network error:', {
+        code: err?.code || 'NETWORK_ERROR',
+        message: err?.message || 'Failed to reach Resend API',
+      });
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 const sendVerificationOtpEmail = async ({ to, name, otp, expiresMinutes = 5 }) => {
-  const from =
-    (process.env.EMAIL_FROM || '').trim() ||
-    (process.env.SMTP_USER || process.env.EMAIL_USER || '').trim() ||
-    'Swara Ethnics <no-reply@swaraethnics.com>';
+  const from = resolveFromAddress();
   const subject = 'Verify your Swara Ethnics account — Email OTP';
   const text = `Namaste ${name || 'Customer'},\n\nYour Swara Ethnics email verification OTP is: ${otp}\nThis code is valid for ${expiresMinutes} minutes.\n\nSecurity Notice: Never share this OTP with anyone. If you did not request this, please ignore this email.\n\n— Swara Ethnics`;
   const html = buildOtpEmailHtml({ name, otp, expiresMinutes });
@@ -127,12 +190,36 @@ const sendVerificationOtpEmail = async ({ to, name, otp, expiresMinutes = 5 }) =
     return { delivered: true, transport: 'test' };
   }
 
+  const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
+  const hasFrom = Boolean((process.env.RESEND_FROM || process.env.EMAIL_FROM || '').trim());
+  const hasSmtpFallback = Boolean(
+    (process.env.SMTP_USER || process.env.EMAIL_USER || '').trim() &&
+      (process.env.SMTP_PASS || process.env.EMAIL_PASS || '').trim()
+  );
+
+  console.info('[EmailService] Provider config check:', {
+    hasResendApiKey: Boolean(resendApiKey),
+    hasFrom,
+    hasSmtpFallback,
+  });
+
+  if (resendApiKey) {
+    return sendViaResend({
+      apiKey: resendApiKey,
+      from,
+      to,
+      subject,
+      text,
+      html,
+    });
+  }
+
   const transporter = createTransporter();
   if (!transporter) {
     const err = new Error(
-      'Email service is not configured on the server (missing SMTP credentials)'
+      'Email service is not configured on the server (missing RESEND_API_KEY)'
     );
-    err.code = 'SMTP_NOT_CONFIGURED';
+    err.code = 'EMAIL_NOT_CONFIGURED';
     throw err;
   }
 
@@ -144,7 +231,7 @@ const sendVerificationOtpEmail = async ({ to, name, otp, expiresMinutes = 5 }) =
       text,
       html,
     });
-    console.info('[EmailService] OTP email sent:', {
+    console.info('[EmailService] SMTP fallback OTP email sent:', {
       messageId: info?.messageId || 'ok',
     });
   } catch (smtpErr) {
