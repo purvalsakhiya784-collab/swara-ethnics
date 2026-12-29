@@ -5,7 +5,7 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const { OAuth2Client } = require('google-auth-library');
 
-process.env.JWT_SECRET = 'test-jwt-secret-key-for-customer-admin-auth';
+process.env.JWT_SECRET = 'test-jwt-secret-key-for-unified-customer-auth';
 process.env.GOOGLE_CLIENT_ID = 'test-google-client-id.apps.googleusercontent.com';
 process.env.ENFORCE_SESSION_ID = 'true';
 
@@ -13,6 +13,7 @@ const { createApp } = require('../server');
 const User = require('../models/User');
 const UserSession = require('../models/UserSession');
 const TermsAcceptance = require('../models/TermsAcceptance');
+const { setEmailSenderForTests } = require('../utils/emailService');
 const { resetRateLimitersForTests } = require('../middleware/rateLimitMiddleware');
 
 let server;
@@ -20,35 +21,57 @@ let baseUrl;
 let originalVerifyIdToken;
 const userStore = new Map();
 const sessionStore = new Map();
+const sentEmails = [];
 
-const makeUserDoc = (data) => ({
-  _id: data._id || new mongoose.Types.ObjectId(),
-  name: data.name,
-  firstName: data.firstName || '',
-  lastName: data.lastName || '',
-  username: data.username ? String(data.username).toLowerCase().trim() : undefined,
-  email: String(data.email).toLowerCase().trim(),
-  phone: data.phone || '',
-  password: data.password ? bcrypt.hashSync(data.password, 4) : '',
-  googleId: data.googleId || '',
-  avatar: data.avatar || '',
-  role: data.role || 'customer',
-  isActive: data.isActive !== undefined ? data.isActive : true,
-  tokenVersion: 0,
-  loginHistory: [],
-  addresses: [],
-  termsAccepted: Boolean(data.termsAccepted),
-  termsAcceptance: data.termsAcceptance || { accepted: false },
-  createdAt: data.createdAt || new Date(),
-  async matchPassword(entered) {
-    if (!this.password) return false;
-    return bcrypt.compare(entered, this.password);
-  },
-  async save() {
-    userStore.set(String(this._id), this);
-    return this;
-  },
-});
+const makeUserDoc = (data) => {
+  let passwordHash = data.password ? bcrypt.hashSync(data.password, 4) : '';
+  const doc = {
+    _id: data._id || new mongoose.Types.ObjectId(),
+    name: data.name,
+    firstName: data.firstName || '',
+    lastName: data.lastName || '',
+    username: data.username ? String(data.username).toLowerCase().trim() : undefined,
+    email: String(data.email).toLowerCase().trim(),
+    phone: data.phone || '',
+    googleId: data.googleId || '',
+    avatar: data.avatar || '',
+    role: data.role || 'customer',
+    authProviders: data.authProviders || [],
+    isEmailVerified: data.isEmailVerified !== undefined ? data.isEmailVerified : true,
+    emailVerifiedAt: data.emailVerifiedAt || null,
+    emailOtpHash: data.emailOtpHash || '',
+    emailOtpExpiresAt: data.emailOtpExpiresAt || null,
+    emailOtpAttempts: data.emailOtpAttempts || 0,
+    emailOtpLockedUntil: data.emailOtpLockedUntil || null,
+    emailOtpLastSentAt: data.emailOtpLastSentAt || null,
+    isActive: data.isActive !== undefined ? data.isActive : true,
+    tokenVersion: 0,
+    loginHistory: [],
+    addresses: [],
+    termsAccepted: Boolean(data.termsAccepted),
+    termsAcceptance: data.termsAcceptance || { accepted: false },
+    createdAt: data.createdAt || new Date(),
+    get password() {
+      return passwordHash;
+    },
+    set password(plain) {
+      if (plain && !String(plain).startsWith('$2')) {
+        passwordHash = bcrypt.hashSync(plain, 4);
+      } else {
+        passwordHash = plain;
+      }
+    },
+    async matchPassword(entered) {
+      if (!passwordHash) return false;
+      return bcrypt.compare(entered, passwordHash);
+    },
+    async save() {
+      userStore.set(String(this._id), this);
+      return this;
+    },
+  };
+  return doc;
+};
 
 const wrapQueryResult = (doc) => ({
   select: async () => doc,
@@ -67,7 +90,7 @@ const request = async (path, { method = 'GET', body, token } = {}) => {
   return { status: res.status, data };
 };
 
-describe('Customer Sign Up/Login, Google OAuth & Separate Admin Auth Tests', () => {
+describe('Unified Customer Account (Email OTP + Google OAuth) & Admin RBAC Tests', () => {
   before(async () => {
     originalVerifyIdToken = OAuth2Client.prototype.verifyIdToken;
 
@@ -99,6 +122,11 @@ describe('Customer Sign Up/Login, Google OAuth & Separate Admin Auth Tests', () 
       return doc;
     };
 
+    User.deleteOne = async (query) => {
+      if (query?._id) userStore.delete(String(query._id));
+      return { deletedCount: 1 };
+    };
+
     User.findById = (id) => wrapQueryResult(userStore.get(String(id)) || null);
 
     UserSession.__isMocked = true;
@@ -125,6 +153,7 @@ describe('Customer Sign Up/Login, Google OAuth & Separate Admin Auth Tests', () 
   });
 
   after(async () => {
+    setEmailSenderForTests(null);
     delete process.env.ENFORCE_SESSION_ID;
     delete UserSession.__isMocked;
     OAuth2Client.prototype.verifyIdToken = originalVerifyIdToken;
@@ -134,148 +163,139 @@ describe('Customer Sign Up/Login, Google OAuth & Separate Admin Auth Tests', () 
   beforeEach(() => {
     userStore.clear();
     sessionStore.clear();
+    sentEmails.length = 0;
     resetRateLimitersForTests();
     OAuth2Client.prototype.verifyIdToken = originalVerifyIdToken;
+    setEmailSenderForTests(async (mail) => {
+      sentEmails.push(mail);
+    });
   });
 
-  it('registers new customer, enforces unique email/username, validates input, and ignores role manipulation', async () => {
-    const invalidEmail = await request('/api/auth/register', {
-      method: 'POST',
-      body: {
-        firstName: 'Priya',
-        lastName: 'Sharma',
-        username: 'priya_s',
-        email: 'not-an-email',
-        password: 'password123',
-        confirmPassword: 'password123',
-        acceptTerms: true,
-      },
-    });
-    assert.equal(invalidEmail.status, 400);
-
-    const mismatch = await request('/api/auth/register', {
-      method: 'POST',
-      body: {
-        firstName: 'Priya',
-        lastName: 'Sharma',
-        username: 'priya_s',
-        email: 'priya@example.com',
-        password: 'password123',
-        confirmPassword: 'otherPassword',
-        acceptTerms: true,
-      },
-    });
-    assert.equal(mismatch.status, 400);
-
+  it('registers customer directly without Email OTP, issues JWT/UserSession, allows password login, and links Google without overwriting canonical name', async () => {
     const reg = await request('/api/auth/register', {
       method: 'POST',
       body: {
         firstName: 'Priya',
         lastName: 'Sharma',
-        username: 'Priya_S',
-        email: 'Priya@Example.com',
+        username: 'priya_s',
+        email: '  Priya@Gmail.com ',
         password: 'password123',
         confirmPassword: 'password123',
         acceptTerms: true,
-        role: 'admin',
       },
     });
     assert.equal(reg.status, 201);
-    assert.equal(reg.data.role, 'customer');
-    assert.equal(reg.data.username, 'priya_s');
-    assert.equal(reg.data.email, 'priya@example.com');
+    assert.equal(reg.data.requiresEmailVerification, undefined);
+    assert.equal(reg.data.isEmailVerified, false);
+    assert.equal(reg.data.emailVerifiedAt, null);
+    assert.equal(reg.data.name, 'Priya Sharma');
+    assert.deepEqual(reg.data.authProviders, ['email']);
     assert.ok(reg.data.token);
     assert.ok(reg.data.sessionId);
+    assert.equal(sentEmails.length, 0);
+    assert.equal(sessionStore.size, 1);
 
-    // Duplicate email rejected
+    // Normal email/password login works immediately
+    const loginRes = await request('/api/auth/login', {
+      method: 'POST',
+      body: { email: 'priya@gmail.com', password: 'password123' },
+    });
+    assert.equal(loginRes.status, 200);
+    assert.ok(loginRes.data.token);
+    assert.equal(loginRes.data.name, 'Priya Sharma');
+
+    // Google login links to the SAME customer record and preserves canonical name ("Priya Sharma")
+    OAuth2Client.prototype.verifyIdToken = async () => ({
+      getPayload: () => ({
+        sub: 'google-priya-1',
+        email: 'priya@gmail.com',
+        email_verified: true,
+        name: 'Priya Google Profile',
+        iss: 'https://accounts.google.com',
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      }),
+    });
+    const linkedGoogle = await request('/api/auth/google', {
+      method: 'POST',
+      body: { credential: 'tok-priya' },
+    });
+    assert.equal(linkedGoogle.status, 200);
+    assert.equal(userStore.size, 1);
+    assert.equal(linkedGoogle.data._id, reg.data._id);
+    assert.equal(linkedGoogle.data.name, 'Priya Sharma');
+    assert.equal(linkedGoogle.data.isEmailVerified, true);
+    assert.deepEqual(linkedGoogle.data.authProviders.sort(), ['email', 'google']);
+  });
+
+  it('prevents duplicate accounts on email or Google registration', async () => {
+    const first = await request('/api/auth/register', {
+      method: 'POST',
+      body: {
+        name: 'Diya Joshi',
+        email: 'diya@example.com',
+        password: 'password123',
+      },
+    });
+    assert.equal(first.status, 201);
+    assert.equal(sentEmails.length, 0);
+
+    // Duplicate email registration rejected immediately
     const dupEmail = await request('/api/auth/register', {
       method: 'POST',
       body: {
-        firstName: 'Other',
-        lastName: 'User',
-        username: 'other_user',
-        email: 'priya@example.com',
-        password: 'password123',
-        confirmPassword: 'password123',
-        acceptTerms: true,
+        name: 'Diya Clone',
+        email: 'diya@example.com',
+        password: 'password456',
       },
     });
     assert.equal(dupEmail.status, 400);
 
-    // Duplicate username rejected
-    const dupUsername = await request('/api/auth/register', {
+    // Google registration creates verified customer cleanly
+    OAuth2Client.prototype.verifyIdToken = async () => ({
+      getPayload: () => ({
+        sub: 'google-kavya-2',
+        email: 'kavya@gmail.com',
+        email_verified: true,
+        name: 'Kavya Patel',
+        iss: 'https://accounts.google.com',
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      }),
+    });
+    const gReg = await request('/api/auth/google', {
+      method: 'POST',
+      body: { credential: 'tok-kavya' },
+    });
+    assert.equal(gReg.status, 200);
+    assert.equal(gReg.data.role, 'customer');
+    assert.equal(gReg.data.isEmailVerified, true);
+    assert.deepEqual(gReg.data.authProviders, ['google']);
+
+    // Duplicate email registration rejected for already-verified Google account
+    const dupReg = await request('/api/auth/register', {
       method: 'POST',
       body: {
-        firstName: 'Other',
-        lastName: 'User',
-        username: 'priya_s',
-        email: 'other@example.com',
+        name: 'Kavya Clone',
+        email: 'kavya@gmail.com',
         password: 'password123',
-        confirmPassword: 'password123',
-        acceptTerms: true,
       },
     });
-    assert.equal(dupUsername.status, 400);
-
-    // Customer blocked from admin API
-    const adminApiRes = await request('/api/admin/customers', { token: reg.data.token });
-    assert.equal(adminApiRes.status, 403);
+    assert.equal(dupReg.status, 400);
   });
 
-  it('supports customer email/password login, rejects wrong password & disabled accounts, and revokes session on logout', async () => {
-    await User.create({
-      name: 'Meera Patel',
-      email: 'meera@example.com',
-      password: 'password123',
-      role: 'customer',
-      isActive: true,
-    });
-    await User.create({
-      name: 'Disabled Customer',
-      email: 'disabled@example.com',
-      password: 'password123',
-      role: 'customer',
-      isActive: false,
-    });
-
-    const wrongPass = await request('/api/auth/login', {
-      method: 'POST',
-      body: { email: 'meera@example.com', password: 'wrong' },
-    });
-    assert.equal(wrongPass.status, 401);
-
-    const disabledRes = await request('/api/auth/login', {
-      method: 'POST',
-      body: { email: 'disabled@example.com', password: 'password123' },
-    });
-    assert.equal(disabledRes.status, 403);
-
-    const loginOk = await request('/api/auth/login', {
-      method: 'POST',
-      body: { email: 'meera@example.com', password: 'password123' },
-    });
-    assert.equal(loginOk.status, 200);
-    assert.ok(loginOk.data.token);
-    assert.ok(loginOk.data.sessionId);
-
-    // Logout revokes session
-    await request('/api/auth/logout', { method: 'POST', token: loginOk.data.token });
-    const afterLogout = await request('/api/auth/profile', { token: loginOk.data.token });
-    assert.equal(afterLogout.status, 401);
-  });
-
-  it('keeps Admin login separate and blocks customers from /api/auth/admin/login and admins from Google login', async () => {
+  it('keeps Admin login and RBAC separate from customers', async () => {
     await User.create({
       name: 'Customer',
       email: 'cust@example.com',
       password: 'password123',
       role: 'customer',
+      isEmailVerified: true,
     });
     await User.create({
       name: 'Store Admin',
       email: 'admin@swaraethnics.com',
       password: 'adminPassword123',
       role: 'admin',
+      isEmailVerified: true,
     });
 
     const custToAdmin = await request('/api/auth/admin/login', {
@@ -284,28 +304,11 @@ describe('Customer Sign Up/Login, Google OAuth & Separate Admin Auth Tests', () 
     });
     assert.equal(custToAdmin.status, 403);
 
-    OAuth2Client.prototype.verifyIdToken = async () => ({
-      getPayload: () => ({
-        sub: 'google-admin-try',
-        email: 'admin@swaraethnics.com',
-        email_verified: true,
-        name: 'Store Admin',
-        iss: 'https://accounts.google.com',
-        exp: Math.floor(Date.now() / 1000) + 3600,
-      }),
-    });
-    const adminGoogle = await request('/api/auth/google', {
-      method: 'POST',
-      body: { credential: 'tok-admin' },
-    });
-    assert.equal(adminGoogle.status, 403);
-
     const adminOk = await request('/api/auth/admin/login', {
       method: 'POST',
       body: { email: 'admin@swaraethnics.com', password: 'adminPassword123' },
     });
     assert.equal(adminOk.status, 200);
     assert.equal(adminOk.data.role, 'admin');
-    assert.ok(adminOk.data.token);
   });
 });

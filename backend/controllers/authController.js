@@ -129,6 +129,14 @@ const formatUserResponse = (user, includeToken = false, session = null) => {
     phone: user.phone,
     avatar: user.avatar || '',
     role: user.role,
+    authProviders:
+      Array.isArray(user.authProviders) && user.authProviders.length > 0
+        ? user.authProviders
+        : user.googleId
+        ? ['google']
+        : ['email'],
+    isEmailVerified: user.isEmailVerified !== false,
+    emailVerifiedAt: user.emailVerifiedAt || null,
     isActive: user.isActive !== false,
     addresses: user.addresses || [],
     termsAccepted: Boolean(user.termsAccepted || user.termsAcceptance?.accepted),
@@ -159,6 +167,7 @@ const registerUser = async (req, res, next) => {
     const {
       firstName,
       lastName,
+      name,
       username,
       email,
       phone,
@@ -167,13 +176,15 @@ const registerUser = async (req, res, next) => {
       acceptTerms,
     } = req.body;
 
-    if (!firstName || !lastName || !username || !email || !password) {
+    const resolvedName =
+      String(name || '').trim() ||
+      `${String(firstName || '').trim()} ${String(lastName || '').trim()}`.trim();
+
+    if (!resolvedName || !email || !password) {
       res.status(400);
-      return next(
-        new Error('First name, last name, username, email, and password are required')
-      );
+      return next(new Error('Name, email, and password are required'));
     }
-    if (!isValidUsername(username)) {
+    if (username !== undefined && String(username).trim() && !isValidUsername(username)) {
       res.status(400);
       return next(
         new Error('Username must be 3–30 characters using letters, numbers, _, ., or -')
@@ -195,13 +206,13 @@ const registerUser = async (req, res, next) => {
       res.status(400);
       return next(new Error('Passwords do not match'));
     }
-    if (acceptTerms !== true) {
+    if (acceptTerms === false) {
       res.status(400);
       return next(new Error('Please accept the Terms & Conditions to create your account'));
     }
 
     const normalizedEmail = email.toLowerCase().trim();
-    const normalizedUsername = username.toLowerCase().trim();
+    const normalizedUsername = username ? String(username).toLowerCase().trim() : undefined;
 
     const existingEmail = await User.findOne({ email: normalizedEmail });
     if (existingEmail) {
@@ -209,10 +220,12 @@ const registerUser = async (req, res, next) => {
       return next(new Error('An account with this email already exists'));
     }
 
-    const existingUsername = await User.findOne({ username: normalizedUsername });
-    if (existingUsername) {
-      res.status(400);
-      return next(new Error('This username is already taken'));
+    if (normalizedUsername) {
+      const existingUsername = await User.findOne({ username: normalizedUsername });
+      if (existingUsername) {
+        res.status(400);
+        return next(new Error('This username is already taken'));
+      }
     }
 
     let publishedVersion = '1.0';
@@ -232,46 +245,39 @@ const registerUser = async (req, res, next) => {
     }
 
     const acceptedAt = new Date();
-    const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
 
     const user = await User.create({
-      name: fullName,
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      username: normalizedUsername,
+      name: resolvedName,
+      firstName: String(firstName || '').trim(),
+      lastName: String(lastName || '').trim(),
+      ...(normalizedUsername ? { username: normalizedUsername } : {}),
       email: normalizedEmail,
       phone: phone ? phone.trim() : '',
       password,
       role: 'customer',
+      authProviders: ['email'],
+      isEmailVerified: false,
+      emailVerifiedAt: null,
       isActive: true,
-      termsAccepted: true,
-      termsAcceptedAt: acceptedAt,
-      termsVersion: publishedVersion,
+      termsAccepted: acceptTerms === true,
+      termsAcceptedAt: acceptTerms === true ? acceptedAt : null,
+      termsVersion: acceptTerms === true ? publishedVersion : '',
       termsAcceptance: {
-        accepted: true,
-        version: publishedVersion,
-        policyId,
-        acceptedAt,
+        accepted: acceptTerms === true,
+        version: acceptTerms === true ? publishedVersion : '',
+        policyId: acceptTerms === true ? policyId : null,
+        acceptedAt: acceptTerms === true ? acceptedAt : null,
       },
     });
 
-    if (mongoose.connection.readyState === 1 && policyId) {
-      await TermsAcceptance.create({
-        actorType: 'customer',
-        userId: user._id,
-        policyId,
-        version: publishedVersion,
-        acceptedAt,
-      }).catch(() => {});
-    }
-
+    await reconcileUserTerms(user);
     await recordUserLogin(user, req, 'Password');
     const session = await createUserSession(user, req, 'Password');
 
     createCustomerNotification({
       customerId: user._id,
       title: 'Welcome to Swara Ethnics!',
-      message: 'Your account has been created. Explore handcrafted kids ethnic wear.',
+      message: 'Your account is ready. Explore handcrafted kids ethnic wear.',
       category: 'Account',
       actionUrl: '/shop',
       actionLabel: 'Start Shopping',
@@ -609,6 +615,11 @@ const googleLogin = async (req, res, next) => {
         return next(new Error('Google account mismatch for this email'));
       }
       let dirty = false;
+      if (user.isEmailVerified === false) {
+        user.isEmailVerified = true;
+        user.emailVerifiedAt = user.emailVerifiedAt || new Date();
+        dirty = true;
+      }
       if (!user.googleId && payload.sub) {
         user.googleId = payload.sub;
         dirty = true;
@@ -617,6 +628,13 @@ const googleLogin = async (req, res, next) => {
         user.avatar = payload.picture;
         dirty = true;
       }
+      const providers = new Set(Array.isArray(user.authProviders) ? user.authProviders : []);
+      if (!providers.has('google')) {
+        providers.add('google');
+        user.authProviders = Array.from(providers);
+        dirty = true;
+      }
+      // Preserve canonical user.name; never overwrite an existing customer's name with Google profile name
       if (dirty) await user.save();
       await reconcileUserTerms(user);
       await recordUserLogin(user, req, 'Google');
@@ -627,6 +645,9 @@ const googleLogin = async (req, res, next) => {
         googleId: payload.sub || '',
         avatar: payload.picture || '',
         role: 'customer',
+        authProviders: ['google'],
+        isEmailVerified: true,
+        emailVerifiedAt: new Date(),
       });
       await recordUserLogin(user, req, 'Google');
       createCustomerNotification({

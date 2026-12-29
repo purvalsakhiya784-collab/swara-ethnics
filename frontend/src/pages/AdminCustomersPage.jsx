@@ -314,6 +314,21 @@ export default function AdminCustomersPage() {
                             <p className="text-xs text-stone-500 truncate max-w-[170px]">
                               {c.email}
                             </p>
+                            <div className="flex flex-wrap gap-1 mt-0.5">
+                              {(c.authProviders || []).map((p) => (
+                                <span
+                                  key={p}
+                                  className="px-1.5 py-0.2 rounded bg-stone-100 text-stone-600 text-[9px] font-semibold uppercase"
+                                >
+                                  {p}
+                                </span>
+                              ))}
+                              {c.isEmailVerified === false && (
+                                <span className="px-1.5 py-0.2 rounded bg-amber-100 text-[#8B1E3F] text-[9px] font-semibold uppercase">
+                                  Unverified
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </td>

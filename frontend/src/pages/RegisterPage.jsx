@@ -84,7 +84,7 @@ export default function RegisterPage() {
     }
 
     try {
-      const created = await register({
+      const res = await register({
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
         username: form.username.trim().toLowerCase(),
@@ -93,7 +93,7 @@ export default function RegisterPage() {
         confirmPassword: form.confirmPassword,
         acceptTerms: form.acceptTerms,
       });
-      showToast(`Welcome to SwaraEthnics, ${created.name}!`);
+      showToast(`Welcome to SwaraEthnics, ${res.name}!`);
       navigate('/', { replace: true });
     } catch (err) {
       const msg = getErrorMessage(err, 'Registration failed');

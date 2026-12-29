@@ -146,8 +146,10 @@ export function AuthProvider({ children }) {
     setLoading(true);
     try {
       const { data } = await api.post('/auth/register', payload);
-      persistUser(data);
-      setSessionReady(true);
+      if (data?.token) {
+        persistUser(data);
+        setSessionReady(true);
+      }
       return data;
     } finally {
       setLoading(false);

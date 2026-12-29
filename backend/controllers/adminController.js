@@ -441,6 +441,14 @@ const getCustomersAdmin = async (req, res, next) => {
         email: c.email,
         phone: c.phone || '',
         avatar: c.avatar || '',
+        authProviders:
+          Array.isArray(c.authProviders) && c.authProviders.length > 0
+            ? c.authProviders
+            : c.googleId
+            ? ['google']
+            : ['email'],
+        isEmailVerified: c.isEmailVerified !== false,
+        emailVerifiedAt: c.emailVerifiedAt || null,
         isActive,
         deactivatedAt: c.deactivatedAt || null,
         reactivatedAt: c.reactivatedAt || null,
