@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { X, LogIn, Eye, EyeOff, Sparkles } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
+import { X, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useTerms } from '../context/TermsContext';
-import { getErrorMessage } from '../utils/api';
 import GoogleAuthButton from './GoogleAuthButton';
 import TermsPopupModal from './TermsPopupModal';
 
@@ -12,7 +11,7 @@ const LOGIN_SESSION_KEY = 'swara_login_popup_seen';
 const TERMS_SESSION_KEY = 'swara_terms_popup_seen';
 
 export default function DelayedLoginModal() {
-  const { isAuthenticated, login, loading } = useAuth();
+  const { isAuthenticated } = useAuth();
   const { showToast } = useToast();
   const {
     publishedPolicy,
@@ -25,9 +24,6 @@ export default function DelayedLoginModal() {
   const location = useLocation();
 
   const [isOpen, setIsOpen] = useState(false);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
 
   const termsTimerRef = useRef(null);
   const hasAcceptedRef = useRef(hasAcceptedLatest);
@@ -46,7 +42,6 @@ export default function DelayedLoginModal() {
 
   const isExcludedRoute =
     location.pathname === '/login' ||
-    location.pathname === '/register' ||
     location.pathname === '/checkout' ||
     location.pathname === '/terms-and-conditions' ||
     location.pathname.startsWith('/admin');
@@ -192,77 +187,18 @@ export default function DelayedLoginModal() {
             Welcome to SwaraEthnics
           </h2>
           <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-            Sign in to track orders, save favourites, and get early access to new festive drops.
+            Sign in securely with your Google Account.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1">
-              Email Address
-            </label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="priya@example.com"
-              className="w-full px-3.5 py-2.5 text-sm bg-white border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-stone-700 mb-1">
-              Password
-            </label>
-            <div className="relative">
-              <input
-                type={showPassword ? 'text' : 'password'}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full pl-3.5 pr-10 py-2.5 text-sm bg-white border border-stone-200 rounded-xl focus:outline-none focus:border-[#8B1E3F]"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-[#8B1E3F] transition-colors"
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] disabled:bg-stone-400 text-white font-semibold text-sm inline-flex items-center justify-center gap-2 transition-colors shadow-sm"
-          >
-            <LogIn className="w-4 h-4" />
-            {loading ? 'Signing in...' : 'Sign In'}
-          </button>
-        </form>
-
         <GoogleAuthButton
           onSuccess={(loggedIn) => {
-            showToast(`Welcome back, ${loggedIn.name}!`);
+            showToast(`Welcome to SwaraEthnics, ${loggedIn.name}!`);
             closeModal();
           }}
         />
 
-        <div className="text-center space-y-2.5 pt-1">
-          <p className="text-sm text-stone-600">
-            New to SwaraEthnics?{' '}
-            <Link
-              to="/register"
-              onClick={closeModal}
-              className="font-semibold text-[#8B1E3F] hover:underline"
-            >
-              Create an account
-            </Link>
-          </p>
+        <div className="text-center pt-1">
           <button
             type="button"
             onClick={closeModal}

@@ -8,8 +8,6 @@ const TermsAcceptance = require('../models/TermsAcceptance');
 const { uploadProductImages, deleteProductImage } = require('../middleware/uploadMiddleware');
 const { createCustomerNotification } = require('../utils/customerNotifications');
 
-const isValidEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
-
 const reconcileUserTerms = async (user) => {
   if (!user || user.termsAccepted || user.termsAcceptance?.accepted) return user;
   try {
@@ -116,67 +114,6 @@ const formatUserResponse = (user, includeToken = false, session = null) => {
 };
 
 const isValidPhone10 = (value) => /^\d{10}$/.test(String(value || '').trim());
-
-const registerUser = async (req, res, next) => {
-  try {
-    const { name, email, phone, password, confirmPassword } = req.body;
-
-    if (!name || !email || !phone || !password) {
-      res.status(400);
-      return next(new Error('Name, email, phone, and password are required'));
-    }
-    if (!isValidEmail(email)) {
-      res.status(400);
-      return next(new Error('Please enter a valid email address'));
-    }
-    if (!isValidPhone10(phone)) {
-      res.status(400);
-      return next(new Error('Please enter a valid 10-digit mobile number'));
-    }
-    if (String(password).length < 6) {
-      res.status(400);
-      return next(new Error('Password must be at least 6 characters'));
-    }
-    if (confirmPassword !== undefined && password !== confirmPassword) {
-      res.status(400);
-      return next(new Error('Password and Confirm Password do not match'));
-    }
-
-    const normalizedEmail = email.toLowerCase().trim();
-    const existing = await User.findOne({ email: normalizedEmail });
-    if (existing) {
-      res.status(400);
-      return next(new Error('An account with this email already exists'));
-    }
-
-    const user = await User.create({
-      name: name.trim(),
-      email: normalizedEmail,
-      phone: phone.trim(),
-      password,
-      role: 'customer',
-      isActive: true,
-    });
-
-    createCustomerNotification({
-      customerId: user._id,
-      title: 'Welcome to Swara Ethnics!',
-      message: 'Your account has been created successfully. Sign in to start shopping.',
-      category: 'Account',
-      actionUrl: '/login',
-      actionLabel: 'Sign In',
-      eventKey: `cust:user:${user._id}:registered`,
-    });
-
-    res.status(201).json({
-      registered: true,
-      email: user.email,
-      message: 'Account created successfully! Please sign in with your email and password.',
-    });
-  } catch (err) {
-    next(err);
-  }
-};
 
 const loginUser = async (req, res, next) => {
   try {
@@ -547,7 +484,6 @@ const logoutSession = async (req, res) => {
 };
 
 module.exports = {
-  registerUser,
   loginUser,
   googleLogin,
   logoutSession,

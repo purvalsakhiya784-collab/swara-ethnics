@@ -5,7 +5,7 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const { OAuth2Client } = require('google-auth-library');
 
-process.env.JWT_SECRET = 'test-jwt-secret-key-for-registration-auth';
+process.env.JWT_SECRET = 'test-jwt-secret-key-for-google-only-auth';
 process.env.GOOGLE_CLIENT_ID = 'test-google-client-id.apps.googleusercontent.com';
 
 const { createApp } = require('../server');
@@ -27,7 +27,6 @@ const makeUserDoc = (data) => ({
   googleId: data.googleId || '',
   avatar: data.avatar || '',
   role: data.role || 'customer',
-  isEmailVerified: data.isEmailVerified,
   isActive: data.isActive !== undefined ? data.isActive : true,
   tokenVersion: 0,
   loginHistory: [],
@@ -62,7 +61,7 @@ const request = async (path, { method = 'GET', body, token } = {}) => {
   return { status: res.status, data };
 };
 
-describe('Customer Registration & Login Tests (OTP Removed)', () => {
+describe('Google-Only Customer Auth & Admin Login Tests', () => {
   before(async () => {
     originalVerifyIdToken = OAuth2Client.prototype.verifyIdToken;
 
@@ -87,7 +86,6 @@ describe('Customer Registration & Login Tests (OTP Removed)', () => {
     };
 
     User.findById = (id) => wrapQueryResult(userStore.get(String(id)) || null);
-
     TermsAcceptance.findOne = () => ({ sort: async () => null });
 
     const app = createApp();
@@ -107,107 +105,83 @@ describe('Customer Registration & Login Tests (OTP Removed)', () => {
     OAuth2Client.prototype.verifyIdToken = originalVerifyIdToken;
   });
 
-  it('registers a customer without OTP or auto-login JWT and allows manual login afterwards', async () => {
-    const regRes = await request('/api/auth/register', {
+  it('disables public customer registration endpoint with 403 and creates no user', async () => {
+    const res = await request('/api/auth/register', {
       method: 'POST',
       body: {
-        name: 'Aarohi Patel',
-        email: 'aarohi@example.com',
+        name: 'Blocked User',
+        email: 'blocked@example.com',
         phone: '9876543210',
         password: 'password123',
-        confirmPassword: 'password123',
       },
     });
-    assert.equal(regRes.status, 201);
-    assert.equal(regRes.data.registered, true);
-    assert.equal(regRes.data.email, 'aarohi@example.com');
-    assert.equal(regRes.data.token, undefined);
-
-    const loginRes = await request('/api/auth/login', {
-      method: 'POST',
-      body: { email: 'aarohi@example.com', password: 'password123' },
-    });
-    assert.equal(loginRes.status, 200);
-    assert.ok(loginRes.data.token);
-    assert.ok(loginRes.data.sessionId);
+    assert.equal(res.status, 403);
+    assert.match(res.data.message, /disabled/i);
+    assert.equal(userStore.size, 0);
   });
 
-  it('rejects password mismatch and duplicate email registration', async () => {
-    const mismatch = await request('/api/auth/register', {
-      method: 'POST',
-      body: {
-        name: 'Test',
-        email: 'mismatch@example.com',
-        phone: '9876543210',
-        password: 'password123',
-        confirmPassword: 'differentPassword',
-      },
-    });
-    assert.equal(mismatch.status, 400);
-
+  it('keeps Admin email/password login working unchanged', async () => {
     await User.create({
-      name: 'Existing',
-      email: 'existing@example.com',
-      phone: '9876543211',
-      password: 'password123',
-    });
-
-    const dup = await request('/api/auth/register', {
-      method: 'POST',
-      body: {
-        name: 'Clone',
-        email: 'existing@example.com',
-        phone: '9876543211',
-        password: 'password123',
-        confirmPassword: 'password123',
-      },
-    });
-    assert.equal(dup.status, 400);
-  });
-
-  it('does not lock out existing users previously marked isEmailVerified: false', async () => {
-    await User.create({
-      name: 'Previously Unverified',
-      email: 'legacy-unverified@example.com',
-      phone: '9876543212',
-      password: 'password123',
-      isEmailVerified: false,
+      name: 'Admin User',
+      email: 'admin@swaraethnics.com',
+      phone: '9925917011',
+      password: 'adminPassword123',
+      role: 'admin',
     });
 
     const loginRes = await request('/api/auth/login', {
       method: 'POST',
-      body: { email: 'legacy-unverified@example.com', password: 'password123' },
+      body: { email: 'admin@swaraethnics.com', password: 'adminPassword123' },
     });
     assert.equal(loginRes.status, 200);
     assert.ok(loginRes.data.token);
+    assert.equal(loginRes.data.role, 'admin');
   });
 
-  it('returns 404 for removed OTP endpoints and keeps Google OAuth working', async () => {
-    for (const path of [
-      '/api/auth/send-registration-otp',
-      '/api/auth/verify-registration-otp',
-      '/api/auth/verify-email-otp',
-      '/api/auth/resend-email-otp',
-    ]) {
-      const res = await request(path, { method: 'POST', body: { email: 'a@b.com' } });
-      assert.equal(res.status, 404);
-    }
+  it('creates new customers via Google OAuth and links existing customer records without duplicates', async () => {
+    // Existing customer without googleId
+    await User.create({
+      name: 'Existing Customer',
+      email: 'existing@gmail.com',
+      phone: '9876543210',
+      password: 'password123',
+      role: 'customer',
+    });
 
     OAuth2Client.prototype.verifyIdToken = async () => ({
       getPayload: () => ({
-        sub: 'google-no-otp-123',
-        email: 'googleuser@gmail.com',
+        sub: 'google-existing-1',
+        email: 'existing@gmail.com',
         email_verified: true,
-        name: 'Google User',
+        name: 'Existing Customer',
         picture: '',
       }),
     });
 
-    const googleRes = await request('/api/auth/google', {
+    const existingGoogle = await request('/api/auth/google', {
       method: 'POST',
-      body: { credential: 'valid-google-token' },
+      body: { credential: 'tok-existing' },
     });
-    assert.equal(googleRes.status, 200);
-    assert.ok(googleRes.data.token);
+    assert.equal(existingGoogle.status, 200);
+    assert.ok(existingGoogle.data.token);
+    assert.equal(userStore.size, 1);
+
+    OAuth2Client.prototype.verifyIdToken = async () => ({
+      getPayload: () => ({
+        sub: 'google-new-2',
+        email: 'newcustomer@gmail.com',
+        email_verified: true,
+        name: 'New Customer',
+        picture: '',
+      }),
+    });
+
+    const newGoogle = await request('/api/auth/google', {
+      method: 'POST',
+      body: { credential: 'tok-new' },
+    });
+    assert.equal(newGoogle.status, 200);
+    assert.ok(newGoogle.data.token);
+    assert.equal(userStore.size, 2);
   });
 });

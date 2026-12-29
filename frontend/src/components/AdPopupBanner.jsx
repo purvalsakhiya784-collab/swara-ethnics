@@ -52,7 +52,6 @@ export default function AdPopupBanner() {
     location.pathname.startsWith('/admin') ||
     location.pathname === '/checkout' ||
     location.pathname === '/login' ||
-    location.pathname === '/register' ||
     location.pathname === '/terms-and-conditions';
 
   useEffect(() => {

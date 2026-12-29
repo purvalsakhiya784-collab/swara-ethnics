@@ -130,16 +130,6 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const register = async (payload) => {
-    setLoading(true);
-    try {
-      const { data } = await api.post('/auth/register', payload);
-      return data;
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const logout = () => {
     const currentToken = user?.token || getStoredAuth()?.token;
     try {
@@ -194,7 +184,6 @@ export function AuthProvider({ children }) {
         isAdmin: user?.role === 'admin',
         login,
         googleLogin,
-        register,
         logout,
         refreshProfile,
         syncUserProfile,
