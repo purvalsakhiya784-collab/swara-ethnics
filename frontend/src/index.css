@@ -178,14 +178,14 @@
 
 @keyframes swara-heading-progress {
   0% {
-    transform: translateX(-100%);
+    transform: translateX(0);
   }
   100% {
-    transform: translateX(300%);
+    transform: translateX(44px);
   }
 }
 
 .swara-heading-progress-bar {
-  animation: swara-heading-progress 1.2s linear infinite;
+  animation: swara-heading-progress 0.7s ease-in-out infinite alternate;
   will-change: transform;
 }
