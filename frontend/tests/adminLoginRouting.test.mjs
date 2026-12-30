@@ -60,4 +60,15 @@ describe('Admin Login Routing & Refresh Regression Tests', () => {
     const redirects = readSrc('public/_redirects');
     assert.match(redirects, /^\/\*\s+\/index\.html\s+200$/m);
   });
+
+  it('declares isAdmin safely in UserProfileMenu and avoids unused hero image preload in index.html', () => {
+    const menuSrc = readSrc('src/components/UserProfileMenu.jsx');
+    assert.match(
+      menuSrc,
+      /export function AdminProfileMenu[\s\S]*?const\s+\{\s*user,\s*isAdmin,\s*logout\s*\}\s*=\s*useAuth\(\);/,
+      'AdminProfileMenu must destructure isAdmin from useAuth()'
+    );
+    const indexHtml = readSrc('index.html');
+    assert.doesNotMatch(indexHtml, /rel="preload"[^>]*coord-magenta-1\.jpg/);
+  });
 });

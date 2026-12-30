@@ -16,7 +16,8 @@ import { useWishlist } from '../context/WishlistContext';
 import UserAvatar from './UserAvatar';
 
 export function AdminProfileMenu({ variant = 'storefront' }) {
-  const { user, logout } = useAuth();
+  const { user, isAdmin, logout } = useAuth();
+  const resolvedIsAdmin = typeof isAdmin === 'boolean' ? isAdmin : user?.role === 'admin';
   const [open, setOpen] = useState(false);
   const menuRef = useRef(null);
   const navigate = useNavigate();
@@ -34,7 +35,7 @@ export function AdminProfileMenu({ variant = 'storefront' }) {
   const handleLogout = () => {
     setOpen(false);
     logout();
-    navigate(isAdmin ? '/admin/login' : '/login');
+    navigate(resolvedIsAdmin ? '/admin/login' : '/login');
   };
 
   return (

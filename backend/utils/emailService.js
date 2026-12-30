@@ -133,7 +133,19 @@ const validateSmtpConfig = () => {
 
 const logSmtpStartupDiagnostic = () => {
   const diag = validateSmtpConfig();
+  const gmail = getGmailApiConfig();
+  const gmailMissing = [];
+  if (!gmail.clientId) gmailMissing.push('GOOGLE_CLIENT_ID');
+  if (!gmail.clientSecret) gmailMissing.push('GOOGLE_CLIENT_SECRET');
+  if (!gmail.refreshToken) gmailMissing.push('GOOGLE_REFRESH_TOKEN');
+  if (!gmail.user) gmailMissing.push('GMAIL_API_USER');
+
   const logPayload = {
+    gmailApi: {
+      configured: gmail.configured,
+      userDomain: extractEmailDomain(gmail.user) || 'unset',
+      missing: gmailMissing,
+    },
     configured: diag.configured,
     hostValid: diag.hostValid,
     host: diag.host,
@@ -146,10 +158,10 @@ const logSmtpStartupDiagnostic = () => {
     fromDomain: diag.fromDomain,
     issues: diag.issues,
   };
-  if (diag.configured) {
-    console.info('[EmailService] SMTP config valid:', logPayload);
+  if (gmail.configured || diag.configured) {
+    console.info('[EmailService] Email transport config:', logPayload);
   } else {
-    console.warn('[EmailService] SMTP config incomplete or invalid:', logPayload);
+    console.warn('[EmailService] Email transport config incomplete or invalid:', logPayload);
   }
   return diag;
 };
