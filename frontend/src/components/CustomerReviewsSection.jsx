@@ -314,7 +314,7 @@ export default function CustomerReviewsSection({ products = [] }) {
           {/* Independent Continuous Heading Progress Indicator */}
           <div
             aria-hidden="true"
-            className="relative mx-auto mt-3.5 h-[8px] w-[220px] rounded-full bg-stone-200/90 overflow-hidden"
+            className="relative mx-auto mt-3.5 h-[8px] w-[120px] rounded-full bg-stone-200/90 overflow-hidden"
           >
             <div className="swara-heading-progress-bar absolute top-0 left-0 h-[8px] w-[120px] rounded-full bg-gradient-to-r from-[#D97706] via-[#EA580C] to-[#F59E0B]" />
           </div>
@@ -387,11 +387,10 @@ export default function CustomerReviewsSection({ products = [] }) {
                         }
                       }}
                       style={cardStyle}
-                      className={`absolute inset-x-0 mx-auto w-full overflow-hidden rounded-3xl bg-white p-6 sm:p-8 cursor-pointer select-none transition-all duration-500 ease-out motion-reduce:transition-none ${
-                        isActive
-                          ? 'border-2 border-[#D97706]/55 shadow-[0_22px_55px_-15px_rgba(139,30,63,0.22)]'
-                          : 'border border-amber-200/70 shadow-md hover:opacity-90'
-                      }`}
+                      className={`absolute inset-x-0 mx-auto w-full overflow-hidden rounded-3xl bg-white p-6 sm:p-8 cursor-pointer select-none transition-all duration-500 ease-out motion-reduce:transition-none ${isActive
+                        ? 'border-2 border-[#D97706]/55 shadow-[0_22px_55px_-15px_rgba(139,30,63,0.22)]'
+                        : 'border border-amber-200/70 shadow-md hover:opacity-90'
+                        }`}
                     >
                       {/* Top-border animated progress line on the active center review card */}
                       {isActive && reviews.length > 1 && (
@@ -411,11 +410,10 @@ export default function CustomerReviewsSection({ products = [] }) {
                           {[1, 2, 3, 4, 5].map((n) => (
                             <Star
                               key={n}
-                              className={`w-4 h-4 ${
-                                n <= Number(review.rating)
-                                  ? 'text-[#D97706] fill-[#D97706]'
-                                  : 'text-stone-200'
-                              }`}
+                              className={`w-4 h-4 ${n <= Number(review.rating)
+                                ? 'text-[#D97706] fill-[#D97706]'
+                                : 'text-stone-200'
+                                }`}
                             />
                           ))}
                         </div>
@@ -584,11 +582,10 @@ export default function CustomerReviewsSection({ products = [] }) {
                 {[1, 2, 3, 4, 5].map((n) => (
                   <Star
                     key={n}
-                    className={`w-4 h-4 ${
-                      n <= Number(detailReview.rating)
-                        ? 'text-[#D97706] fill-[#D97706]'
-                        : 'text-stone-300'
-                    }`}
+                    className={`w-4 h-4 ${n <= Number(detailReview.rating)
+                      ? 'text-[#D97706] fill-[#D97706]'
+                      : 'text-stone-300'
+                      }`}
                   />
                 ))}
               </div>
@@ -674,11 +671,10 @@ export default function CustomerReviewsSection({ products = [] }) {
                   key={f.id}
                   type="button"
                   onClick={() => setAllReviewsFilter(f.id)}
-                  className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
-                    allReviewsFilter === f.id
-                      ? 'bg-[#8B1E3F] text-white border-[#8B1E3F]'
-                      : 'bg-white text-stone-700 border-[#EFA4BC]'
-                  }`}
+                  className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${allReviewsFilter === f.id
+                    ? 'bg-[#8B1E3F] text-white border-[#8B1E3F]'
+                    : 'bg-white text-stone-700 border-[#EFA4BC]'
+                    }`}
                 >
                   {f.label}
                 </button>
@@ -723,11 +719,10 @@ export default function CustomerReviewsSection({ products = [] }) {
                             {[1, 2, 3, 4, 5].map((n) => (
                               <Star
                                 key={n}
-                                className={`w-3.5 h-3.5 ${
-                                  n <= r.rating
-                                    ? 'text-[#D97706] fill-[#D97706]'
-                                    : 'text-stone-300'
-                                }`}
+                                className={`w-3.5 h-3.5 ${n <= r.rating
+                                  ? 'text-[#D97706] fill-[#D97706]'
+                                  : 'text-stone-300'
+                                  }`}
                               />
                             ))}
                           </div>
@@ -818,11 +813,10 @@ export default function CustomerReviewsSection({ products = [] }) {
                       aria-label={`Rate ${star} stars`}
                     >
                       <Star
-                        className={`w-6 h-6 ${
-                          star <= form.rating
-                            ? 'text-[#D97706] fill-[#D97706]'
-                            : 'text-stone-300'
-                        }`}
+                        className={`w-6 h-6 ${star <= form.rating
+                          ? 'text-[#D97706] fill-[#D97706]'
+                          : 'text-stone-300'
+                          }`}
                       />
                     </button>
                   ))}
