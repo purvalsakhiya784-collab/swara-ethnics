@@ -31,8 +31,13 @@ describe('Admin Login Routing & Refresh Regression Tests', () => {
     const loginSrc = readSrc('src/pages/AdminLoginPage.jsx');
     assert.match(
       loginSrc,
-      /if\s*\(!sessionReady\s*\|\|\s*!isAuthenticated\s*\|\|\s*!isAdmin\)\s*return;/,
-      'AdminLoginPage must only auto-redirect when sessionReady && isAuthenticated && isAdmin'
+      /const\s+resolvedIsAdmin\s*=\s*typeof\s+isAdmin\s*===\s*'boolean'\s*\?\s*isAdmin\s*:\s*user\?\.role\s*===\s*'admin'/,
+      'AdminLoginPage must safely derive resolvedIsAdmin if isAdmin is undefined'
+    );
+    assert.match(
+      loginSrc,
+      /if\s*\(!sessionReady\s*\|\|\s*!isAuthenticated\s*\|\|\s*!resolvedIsAdmin\)\s*return;/,
+      'AdminLoginPage must only auto-redirect when sessionReady && isAuthenticated && resolvedIsAdmin'
     );
     assert.doesNotMatch(
       loginSrc,

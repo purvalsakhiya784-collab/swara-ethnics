@@ -26,7 +26,8 @@ const getPasswordChecks = (pw) => ({
 });
 
 export default function AdminLoginPage() {
-  const { adminLogin, isAuthenticated, isAdmin, loading, sessionReady } = useAuth();
+  const { adminLogin, user, isAuthenticated, isAdmin, loading, sessionReady } = useAuth();
+  const resolvedIsAdmin = typeof isAdmin === 'boolean' ? isAdmin : user?.role === 'admin';
   const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -61,9 +62,9 @@ export default function AdminLoginPage() {
   const [infoMsg, setInfoMsg] = useState('');
 
   useEffect(() => {
-    if (!sessionReady || !isAuthenticated || !isAdmin) return;
+    if (!sessionReady || !isAuthenticated || !resolvedIsAdmin) return;
     navigate(redirectTo, { replace: true });
-  }, [sessionReady, isAuthenticated, isAdmin, navigate, redirectTo]);
+  }, [sessionReady, isAuthenticated, resolvedIsAdmin, navigate, redirectTo]);
 
   useEffect(() => {
     if (cooldown <= 0) return undefined;

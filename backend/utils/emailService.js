@@ -213,6 +213,47 @@ const resolveRecipientAddress = (actualTo) => {
   return actualTo;
 };
 
+const sendViaResendFallback = async ({ to, subject, text, html, meta = {} }) => {
+  const apiKey = (process.env.RESEND_API_KEY || '').trim();
+  if (!apiKey) return null;
+
+  const configuredFrom =
+    (process.env.RESEND_FROM || '').trim() ||
+    (process.env.EMAIL_FROM || '').trim();
+  const from = configuredFrom && configuredFrom.includes('@')
+    ? configuredFrom
+    : 'Swara Ethnics <onboarding@resend.dev>';
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ from, to: [to], subject, html, text }),
+      signal: controller.signal,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const err = new Error(data?.message || `Resend fallback failed (${response.status})`);
+      err.code = 'RESEND_API_ERROR';
+      err.status = response.status;
+      throw err;
+    }
+    console.info('[EmailService] Email sent via Resend HTTPS fallback:', {
+      event: meta.event || 'general',
+      id: data?.id || 'ok',
+      recipientDomain: extractEmailDomain(to) || 'unknown',
+    });
+    return { delivered: true, transport: 'resend', id: data?.id || null };
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 const sendEmail = async ({ to, subject, text, html, meta = {} }) => {
   if (!to || !String(to).trim()) {
     const err = new Error('Recipient email address is required');
@@ -227,26 +268,45 @@ const sendEmail = async ({ to, subject, text, html, meta = {} }) => {
     return { delivered: true, transport: 'test' };
   }
 
-  const transporter = getTransporter();
-  const info = await transporter.sendMail({
-    from,
-    to,
-    subject,
-    text,
-    html,
-  });
+  try {
+    const transporter = getTransporter();
+    const info = await transporter.sendMail({
+      from,
+      to,
+      subject,
+      text,
+      html,
+    });
 
-  console.info('[EmailService] Email sent:', {
-    event: meta.event || 'general',
-    messageId: info?.messageId || 'ok',
-    recipientDomain: extractEmailDomain(to) || 'unknown',
-  });
+    console.info('[EmailService] Email sent:', {
+      event: meta.event || 'general',
+      messageId: info?.messageId || 'ok',
+      recipientDomain: extractEmailDomain(to) || 'unknown',
+    });
 
-  return {
-    delivered: true,
-    transport: 'smtp',
-    messageId: info?.messageId || null,
-  };
+    return {
+      delivered: true,
+      transport: 'smtp',
+      messageId: info?.messageId || null,
+    };
+  } catch (smtpErr) {
+    const isNetworkOrConfig = new Set([
+      'EMAIL_NOT_CONFIGURED',
+      'ETIMEDOUT',
+      'ESOCKET',
+      'ECONNREFUSED',
+      'ENETUNREACH',
+    ]).has(smtpErr?.code);
+
+    if (isNetworkOrConfig && !customTestTransporter && (process.env.RESEND_API_KEY || '').trim()) {
+      console.warn('[EmailService] SMTP unavailable, trying Resend HTTPS fallback:', {
+        smtpCode: smtpErr?.code || 'SMTP_ERROR',
+        event: meta.event || 'general',
+      });
+      return sendViaResendFallback({ to, subject, text, html, meta });
+    }
+    throw smtpErr;
+  }
 };
 
 const wrapSwaraEmailLayout = ({

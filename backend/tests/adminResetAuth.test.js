@@ -407,7 +407,9 @@ describe('Admin Forgot Password & OTP Reset Tests', () => {
     userStore.set(String(admin._id), admin);
 
     setEmailSenderForTests(async () => {
-      throw new Error('Simulated SMTP outage');
+      const err = new Error('Connection timeout');
+      err.code = 'ETIMEDOUT';
+      throw err;
     });
 
     const failRes = await request('/api/auth/admin/forgot-password', {
