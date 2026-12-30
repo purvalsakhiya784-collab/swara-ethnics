@@ -240,12 +240,14 @@ describe('Nodemailer Email Notification System Tests', () => {
     assert.equal(sentMails.length, 8);
     assert.match(sentMails[0].html, /482910/);
     assert.match(sentMails[1].subject, /Welcome to Swara Ethnics/i);
+    assert.match(sentMails[2].subject, /Order Has Been Placed/i);
     assert.match(sentMails[2].html, /ORD-2026-1001/);
+    assert.match(sentMails[3].subject, /Order Has Been Shipped/i);
     assert.match(sentMails[3].html, /BD123456789/);
     assert.match(sentMails[4].subject, /Cancelled/i);
     assert.match(sentMails[5].subject, /Payment Confirmed/i);
     assert.match(sentMails[6].html, /UTR mismatch/);
-    assert.match(sentMails[7].subject, /\[Admin\] New Order ORD-2026-1001/);
+    assert.match(sentMails[7].subject, /New Order Received/i);
   });
 
   it('sends welcome email on registration and still succeeds when SMTP fails', async () => {
@@ -316,12 +318,12 @@ describe('Nodemailer Email Notification System Tests', () => {
     // Allow async fire-and-forget dispatch to complete
     await new Promise((r) => setTimeout(r, 40));
 
-    const confirmationMail = sentMails.find((m) => m.to === 'kavya.shah@example.com' && /Order Confirmed/i.test(m.subject));
-    const adminMails = sentMails.filter((m) => /\[Admin\] New Order/i.test(m.subject));
+    const confirmationMail = sentMails.find((m) => m.to === 'kavya.shah@example.com' && /Order Has Been Placed/i.test(m.subject));
+    const adminMails = sentMails.filter((m) => m.to === 'admin@swaraethnics.in' && /New Order Received/i.test(m.subject));
     assert.ok(confirmationMail);
-    assert.ok(adminMails.length >= 1);
+    assert.equal(adminMails.length, 1);
 
-    // Approve payment -> Payment Success email
+    // Approve payment -> Payment Success + Order Confirmed emails
     const approveRes = await request(`/api/orders/admin/${createdOrderId}/approve-payment`, {
       method: 'PUT',
       token: adminToken,
@@ -329,7 +331,9 @@ describe('Nodemailer Email Notification System Tests', () => {
     assert.equal(approveRes.status, 200);
     await new Promise((r) => setTimeout(r, 40));
     const paidMails = sentMails.filter((m) => /Payment Confirmed/i.test(m.subject));
+    const confirmedMails = sentMails.filter((m) => /Your Order Is Confirmed/i.test(m.subject));
     assert.equal(paidMails.length, 1);
+    assert.equal(confirmedMails.length, 1);
 
     // Update status to Shipped twice -> only ONE Shipped email
     await request(`/api/orders/admin/${createdOrderId}/status`, {
@@ -342,10 +346,158 @@ describe('Nodemailer Email Notification System Tests', () => {
       token: adminToken,
       body: { orderStatus: 'Shipped', courierName: 'Delhivery', trackingId: 'DLV999' },
     });
+    // Out for Delivery & Delivered
+    await request(`/api/orders/admin/${createdOrderId}/status`, {
+      method: 'PUT',
+      token: adminToken,
+      body: { orderStatus: 'Out for Delivery' },
+    });
+    await request(`/api/orders/admin/${createdOrderId}/status`, {
+      method: 'PUT',
+      token: adminToken,
+      body: { orderStatus: 'Delivered' },
+    });
     await new Promise((r) => setTimeout(r, 40));
-    const shippedMails = sentMails.filter((m) => /Order Shipped/i.test(m.subject));
+    const shippedMails = sentMails.filter((m) => /Your Order Has Been Shipped/i.test(m.subject));
+    const ofdMails = sentMails.filter((m) => /Out for Delivery/i.test(m.subject));
+    const deliveredMails = sentMails.filter((m) => /Has Been Delivered/i.test(m.subject));
     assert.equal(shippedMails.length, 1);
     assert.match(shippedMails[0].html, /DLV999/);
+    assert.equal(ofdMails.length, 1);
+    assert.equal(deliveredMails.length, 1);
+  });
+
+  it('sends cancellation emails to customer and admin, falls back to Resend on SMTP timeout, and never breaks orders when both fail', async () => {
+    const customer = await User.create({
+      name: 'Riya Mehta',
+      email: 'riya@example.com',
+      role: 'customer',
+      isActive: true,
+      tokenVersion: 0,
+      termsAccepted: true,
+      termsVersion: '1.0',
+      termsAccessStatus: 'allowed',
+      termsAcceptance: { accepted: true, version: '1.0', acceptedAt: new Date() },
+    });
+    const admin = await User.create({
+      name: 'Store Admin',
+      email: 'owner@swaraethnics.in',
+      role: 'admin',
+      isActive: true,
+      tokenVersion: 0,
+    });
+    const prodId = new mongoose.Types.ObjectId();
+    productStore.set(String(prodId), {
+      _id: prodId,
+      name: 'Patola Chaniya Choli',
+      isActive: true,
+      images: [],
+      variants: [{ ageGroup: '3-4 Years', price: 1599, stock: 5 }],
+    });
+    const custToken = jwt.sign({ id: customer._id, tv: 0 }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    const adminToken = jwt.sign({ id: admin._id, tv: 0 }, process.env.JWT_SECRET, { expiresIn: '1h' });
+
+    const createRes = await request('/api/orders', {
+      method: 'POST',
+      token: custToken,
+      body: {
+        termsAccepted: true,
+        paymentMethod: 'WhatsApp',
+        shippingAddress: {
+          fullName: 'Riya Mehta',
+          phone: '9876543210',
+          street: 'Ring Road',
+          city: 'Surat',
+          state: 'Gujarat',
+          pincode: '395002',
+        },
+        items: [{ product: String(prodId), ageGroup: '3-4 Years', quantity: 1 }],
+      },
+    });
+    assert.equal(createRes.status, 201);
+    const oid = createRes.data.order._id;
+
+    await request(`/api/orders/admin/${oid}/status`, {
+      method: 'PUT',
+      token: adminToken,
+      body: { orderStatus: 'Cancelled' },
+    });
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(sentMails.filter((m) => m.to === 'riya@example.com' && /Order Cancelled/i.test(m.subject)).length, 1);
+    assert.equal(sentMails.filter((m) => m.to === 'admin@swaraethnics.in' && /\[Admin\] Order Cancelled/i.test(m.subject)).length, 1);
+
+    // Test SMTP ETIMEDOUT -> Resend HTTPS fallback, and both failing
+    const prevResendKey = process.env.RESEND_API_KEY;
+    const prevFetch = globalThis.fetch;
+    try {
+      setTransporterForTests(null);
+      resetTransporterCache();
+      process.env.SMTP_HOST = '127.0.0.1';
+      process.env.SMTP_PORT = '1'; // ECONNREFUSED immediately
+      process.env.RESEND_API_KEY = 're_test_fallback_key';
+      let resendCalls = 0;
+      globalThis.fetch = async (url, opts) => {
+        if (String(url).includes('api.resend.com')) {
+          resendCalls += 1;
+          return new Response(JSON.stringify({ id: 'resend-ok-1' }), { status: 200 });
+        }
+        return prevFetch(url, opts);
+      };
+      const fallbackRes = await sendEmail({
+        to: 'riya@example.com',
+        subject: 'Fallback Test',
+        text: 'Hello',
+        html: '<p>Hello</p>',
+      });
+      assert.equal(fallbackRes.transport, 'resend');
+      assert.equal(resendCalls, 1);
+
+      // Both SMTP and Resend failing throws cleanly
+      globalThis.fetch = async (url, opts) => {
+        if (String(url).includes('api.resend.com')) {
+          return new Response(JSON.stringify({ message: 'Resend down' }), { status: 503 });
+        }
+        return prevFetch(url, opts);
+      };
+      await assert.rejects(() =>
+        sendEmail({ to: 'riya@example.com', subject: 'Fail', text: 'x', html: '<p>x</p>' })
+      );
+
+      // Order placement still succeeds even when both providers fail
+      const order2 = await request('/api/orders', {
+        method: 'POST',
+        token: custToken,
+        body: {
+          termsAccepted: true,
+          paymentMethod: 'WhatsApp',
+          shippingAddress: {
+            fullName: 'Riya Mehta',
+            phone: '9876543210',
+            street: 'Ring Road',
+            city: 'Surat',
+            state: 'Gujarat',
+            pincode: '395002',
+          },
+          items: [{ product: String(prodId), ageGroup: '3-4 Years', quantity: 1 }],
+        },
+      });
+      assert.equal(order2.status, 201);
+      await new Promise((r) => setTimeout(r, 40));
+    } finally {
+      globalThis.fetch = prevFetch;
+      if (prevResendKey === undefined) delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = prevResendKey;
+      process.env.SMTP_HOST = 'smtp.test.local';
+      process.env.SMTP_PORT = '587';
+      setTransporterForTests({
+        async sendMail(mailOptions) {
+          if (shouldTransporterFail) throw new Error('Simulated SMTP connection failure');
+          sentMails.push(mailOptions);
+          return { messageId: `mock-msg-${sentMails.length}` };
+        },
+      });
+      resetTransporterCache();
+    }
   });
 
   it('validates SMTP_HOST, rejects email-as-host without leaking SMTP_PASS, and keeps auth/orders non-blocking', async () => {

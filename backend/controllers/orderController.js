@@ -17,6 +17,7 @@ const {
   sendPaymentSuccessEmail,
   sendPaymentFailureEmail,
   sendAdminNewOrderEmail,
+  sendAdminOrderCancelledEmail,
 } = require('../utils/emailService');
 
 const dispatchEmailSafely = (label, fn) => {
@@ -100,14 +101,14 @@ const resolveOrderCustomerContact = async (order, reqUser = null) => {
 };
 
 const resolveAdminNotificationEmails = async () => {
-  const emails = new Set();
   const configured = String(process.env.ADMIN_NOTIFICATION_EMAIL || '').trim();
   if (configured) {
-    for (const part of configured.split(',')) {
-      const trimmed = part.trim();
-      if (trimmed) emails.add(trimmed);
-    }
+    return configured
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
   }
+  const emails = new Set();
   if (typeof User.find === 'function') {
     try {
       const admins = await User.find({ role: 'admin', isActive: { $ne: false } })
@@ -985,6 +986,24 @@ const updateOrderStatusAdmin = async (req, res, next) => {
             });
           }
         });
+        if (orderStatus === 'Cancelled') {
+          dispatchEmailSafely('admin_order_cancelled', async () => {
+            const adminEmails = await resolveAdminNotificationEmails();
+            if (adminEmails.length > 0 && (await claimOrderEmailEvent(updated, 'admin:status:Cancelled'))) {
+              const contact = await resolveOrderCustomerContact(updated);
+              await Promise.all(
+                adminEmails.map((adminEmail) =>
+                  sendAdminOrderCancelledEmail({
+                    to: adminEmail,
+                    order: updated,
+                    customerName: contact.name,
+                    customerEmail: contact.email,
+                  })
+                )
+              );
+            }
+          });
+        }
       }
     }
 
@@ -1179,6 +1198,13 @@ const approveOrderPaymentAdmin = async (req, res, next) => {
       const contact = await resolveOrderCustomerContact(updated);
       if (contact.email && (await claimOrderEmailEvent(updated, 'payment:Paid'))) {
         await sendPaymentSuccessEmail({
+          to: contact.email,
+          customerName: contact.name,
+          order: updated,
+        });
+      }
+      if (contact.email && previousStatus !== 'Confirmed' && (await claimOrderEmailEvent(updated, 'status:Confirmed'))) {
+        await sendOrderStatusUpdateEmail({
           to: contact.email,
           customerName: contact.name,
           order: updated,

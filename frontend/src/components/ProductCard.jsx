@@ -129,7 +129,7 @@ export default function ProductCard({ product }) {
         )}
       </div>
 
-      <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between gap-2 sm:gap-2.5">
+      <div className="p-3.5 sm:p-4 flex-1 flex flex-col justify-between gap-2.5">
         {images.length > 1 && (
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
             {images.map((img, idx) => (
@@ -170,7 +170,7 @@ export default function ProductCard({ product }) {
               product.productType ||
               product.category}
           </p>
-          <h3 className="font-display text-sm sm:text-base font-semibold text-stone-900 mt-0.5 line-clamp-2 group-hover:text-[#8B1E3F] transition-colors">
+          <h3 className="font-display text-base font-semibold text-stone-900 mt-0.5 line-clamp-2 group-hover:text-[#8B1E3F] transition-colors">
             {product.name}
           </h3>
         </div>

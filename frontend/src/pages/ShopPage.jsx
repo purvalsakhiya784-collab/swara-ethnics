@@ -310,11 +310,11 @@ export default function ShopPage() {
 
         <main className="lg:col-span-9">
           {loading ? (
-            <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
               {[1, 2, 3, 4, 5, 6].map((n) => (
                 <div
                   key={n}
-                  className="bg-white rounded-2xl h-72 sm:h-96 animate-pulse border border-stone-200"
+                  className="bg-white rounded-2xl h-80 sm:h-96 animate-pulse border border-stone-200"
                 />
               ))}
             </div>
@@ -345,7 +345,7 @@ export default function ShopPage() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
               {products.map((product) => (
                 <ProductCard key={product._id} product={product} />
               ))}

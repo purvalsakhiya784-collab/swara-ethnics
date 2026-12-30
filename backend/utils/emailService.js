@@ -292,10 +292,15 @@ const sendEmail = async ({ to, subject, text, html, meta = {} }) => {
   } catch (smtpErr) {
     const isNetworkOrConfig = new Set([
       'EMAIL_NOT_CONFIGURED',
+      'INVALID_SMTP_CONFIG',
       'ETIMEDOUT',
       'ESOCKET',
       'ECONNREFUSED',
+      'ECONNECTION',
+      'ENOTFOUND',
+      'EHOSTUNREACH',
       'ENETUNREACH',
+      'EAI_AGAIN',
     ]).has(smtpErr?.code);
 
     if (isNetworkOrConfig && !customTestTransporter && (process.env.RESEND_API_KEY || '').trim()) {
@@ -360,7 +365,10 @@ const wrapSwaraEmailLayout = ({
               </td>
             </tr>
             <tr>
-              <td style="background-color:#FAF8F5;padding:16px 28px;text-align:center;border-top:1px solid #F5F5F4;font-size:11px;color:#78716C;">
+              <td style="background-color:#FAF8F5;padding:16px 28px;text-align:center;border-top:1px solid #F5F5F4;font-size:11px;color:#78716C;line-height:1.6;">
+                Need help? Contact Swara Ethnics Support at
+                <a href="mailto:support@swaraethnics.in" style="color:#8B1E3F;font-weight:600;text-decoration:none;">support@swaraethnics.in</a>
+                or WhatsApp <strong style="color:#8B1E3F;">+91 9925917011</strong><br />
                 © ${new Date().getFullYear()} Swara Ethnics • ${footerNote}
               </td>
             </tr>
@@ -486,20 +494,34 @@ const sendWelcomeEmail = async ({ to, name }) => {
   });
 };
 
+const formatOrderDate = (value) => {
+  try {
+    return new Date(value || Date.now()).toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  } catch {
+    return '';
+  }
+};
+
 const sendOrderConfirmationEmail = async ({ to, customerName, order }) => {
   const safeName = escapeHtml(customerName || order?.shippingAddress?.fullName || 'Valued Customer');
   const orderId = order?.orderId || '';
+  const orderDate = formatOrderDate(order?.createdAt);
   const ordersUrl = `${getClientBaseUrl()}/orders?orderId=${encodeURIComponent(orderId)}`;
-  const subject = `Order Confirmed (${orderId}) — Swara Ethnics`;
-  const text = `Namaste ${customerName || 'Customer'},\n\nThank you for your order ${orderId}!\nTotal Amount: ${formatCurrency(order?.totalAmount)}\nPayment Method: ${order?.paymentMethod || 'WhatsApp'} (${order?.paymentStatus || 'Pending'})\n\nTrack your order: ${ordersUrl}\n\n— Swara Ethnics`;
+  const subject = `Your Swara Ethnics Order Has Been Placed (${orderId})`;
+  const text = `Namaste ${customerName || 'Customer'},\n\nThank you for your order ${orderId} placed on ${orderDate}!\nCurrent Status: ${order?.orderStatus || 'Pending'}\nTotal Amount: ${formatCurrency(order?.totalAmount)}\nPayment Method: ${order?.paymentMethod || 'WhatsApp'} (${order?.paymentStatus || 'Pending'})\n\nTrack your order: ${ordersUrl}\nSupport: support@swaraethnics.in | WhatsApp +91 9925917011\n\n— Swara Ethnics`;
 
   const bodyHtml = `
     <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#44403C;">
       Namaste <strong>${safeName}</strong>,<br />
-      Thank you for shopping with Swara Ethnics! We have received your order <strong>${escapeHtml(orderId)}</strong>.
+      Thank you for shopping with Swara Ethnics! Your order <strong>${escapeHtml(orderId)}</strong> has been placed on <strong>${escapeHtml(orderDate)}</strong>.
     </p>
     <div style="padding:12px 16px;background-color:#FCE4EC;border-radius:10px;font-size:13px;color:#8B1E3F;">
       <strong>Order ID:</strong> ${escapeHtml(orderId)} &nbsp;|&nbsp;
+      <strong>Date:</strong> ${escapeHtml(orderDate)}<br />
       <strong>Status:</strong> ${escapeHtml(order?.orderStatus || 'Pending')} &nbsp;|&nbsp;
       <strong>Payment:</strong> ${escapeHtml(order?.paymentMethod || 'WhatsApp')} (${escapeHtml(order?.paymentStatus || 'Pending')})
     </div>
@@ -542,18 +564,29 @@ const sendOrderConfirmationEmail = async ({ to, customerName, order }) => {
   });
 };
 
+const STATUS_SUBJECT_MAP = {
+  Confirmed: 'Your Order Is Confirmed',
+  Processing: 'Your Order Is Being Processed',
+  Packed: 'Your Order Is Packed',
+  Shipped: 'Your Order Has Been Shipped',
+  'Out for Delivery': 'Your Order Is Out for Delivery',
+  Delivered: 'Your Order Has Been Delivered',
+};
+
 const sendOrderStatusUpdateEmail = async ({ to, customerName, order }) => {
   const safeName = escapeHtml(customerName || order?.shippingAddress?.fullName || 'Valued Customer');
   const orderId = order?.orderId || '';
+  const orderDate = formatOrderDate(order?.createdAt);
   const status = order?.orderStatus || 'Updated';
   const ordersUrl = `${getClientBaseUrl()}/orders?orderId=${encodeURIComponent(orderId)}`;
-  const subject = `Order ${status} (${orderId}) — Swara Ethnics`;
-  const text = `Namaste ${customerName || 'Customer'},\n\nYour order ${orderId} is now "${status}".${order?.trackingId ? `\nTracking ID: ${order.trackingId} (${order.courierName || 'Courier'})` : ''}\n\nTrack your order: ${ordersUrl}\n\n— Swara Ethnics`;
+  const subjectPrefix = STATUS_SUBJECT_MAP[status] || `Order ${status}`;
+  const subject = `${subjectPrefix} (${orderId}) — Swara Ethnics`;
+  const text = `Namaste ${customerName || 'Customer'},\n\nYour order ${orderId} (placed ${orderDate}) is now "${status}".\nOrder Total: ${formatCurrency(order?.totalAmount)}${order?.trackingId ? `\nTracking ID: ${order.trackingId} (${order.courierName || 'Courier'})` : ''}\n\nTrack your order: ${ordersUrl}\n\n— Swara Ethnics`;
 
   const trackingHtml =
     order?.trackingId || order?.courierName || order?.trackingUrl
       ? `<div style="margin-top:14px;padding:12px 14px;background-color:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;font-size:13px;color:#78350F;">
-           <strong>Shipping Details:</strong><br />
+           <strong>Shipping &amp; Tracking Details:</strong><br />
            ${order?.courierName ? `Courier: ${escapeHtml(order.courierName)}<br />` : ''}
            ${order?.trackingId ? `Tracking ID: <strong>${escapeHtml(order.trackingId)}</strong><br />` : ''}
            ${order?.trackingUrl ? `<a href="${escapeHtml(order.trackingUrl)}" style="color:#8B1E3F;font-weight:700;">Track Shipment</a>` : ''}
@@ -563,18 +596,19 @@ const sendOrderStatusUpdateEmail = async ({ to, customerName, order }) => {
   const bodyHtml = `
     <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#44403C;">
       Namaste <strong>${safeName}</strong>,<br />
-      There is an update on your Swara Ethnics order <strong>${escapeHtml(orderId)}</strong>.
+      There is an update on your Swara Ethnics order <strong>${escapeHtml(orderId)}</strong> (placed ${escapeHtml(orderDate)}, Total: <strong>${formatCurrency(order?.totalAmount)}</strong>).
     </p>
     <div style="padding:14px 16px;background-color:#FCE4EC;border-left:4px solid #8B1E3F;border-radius:8px;font-size:14px;color:#8B1E3F;">
       Current Order Status: <strong>${escapeHtml(status)}</strong>
     </div>
     ${trackingHtml}
     ${renderOrderItemsTable(order?.items || [])}
+    ${renderAddressBlock(order?.shippingAddress)}
   `;
 
   const html = wrapSwaraEmailLayout({
     badge: `Order ${status}`,
-    heading: `Order Status Updated — ${orderId}`,
+    heading: `${subjectPrefix} — ${orderId}`,
     bodyHtml,
     ctaLabel: 'Track Order',
     ctaUrl: ordersUrl,
@@ -708,8 +742,8 @@ const sendPaymentFailureEmail = async ({ to, customerName, order, reason = '' })
 const sendAdminNewOrderEmail = async ({ to, order, customerName, customerEmail }) => {
   const orderId = order?.orderId || '';
   const adminOrdersUrl = `${getClientBaseUrl()}/admin/orders`;
-  const subject = `[Admin] New Order ${orderId} — ${formatCurrency(order?.totalAmount)}`;
-  const text = `New order received on Swara Ethnics!\n\nOrder ID: ${orderId}\nCustomer: ${customerName || order?.shippingAddress?.fullName || 'Customer'}${customerEmail ? ` (${customerEmail})` : ''}\nPhone: ${order?.shippingAddress?.phone || ''}\nAmount: ${formatCurrency(order?.totalAmount)}\nPayment Method: ${order?.paymentMethod || 'WhatsApp'}\n\nOpen Admin Orders: ${adminOrdersUrl}`;
+  const subject = `New Order Received – Swara Ethnics (${orderId} • ${formatCurrency(order?.totalAmount)})`;
+  const text = `New order received on Swara Ethnics!\n\nOrder ID: ${orderId}\nCustomer: ${customerName || order?.shippingAddress?.fullName || 'Customer'}${customerEmail ? ` (${customerEmail})` : ''}\nPhone: ${order?.shippingAddress?.phone || ''}\nAmount: ${formatCurrency(order?.totalAmount)}\nPayment Method: ${order?.paymentMethod || 'WhatsApp'} (${order?.paymentStatus || 'Pending'})\n\nOpen Admin Orders: ${adminOrdersUrl}`;
 
   const bodyHtml = `
     <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#44403C;">
@@ -746,6 +780,45 @@ const sendAdminNewOrderEmail = async ({ to, order, customerName, customerEmail }
   });
 };
 
+const sendAdminOrderCancelledEmail = async ({ to, order, customerName, customerEmail, reason = '' }) => {
+  const orderId = order?.orderId || '';
+  const adminOrdersUrl = `${getClientBaseUrl()}/admin/orders`;
+  const subject = `[Admin] Order Cancelled – Swara Ethnics (${orderId})`;
+  const text = `Order ${orderId} was cancelled.\nCustomer: ${customerName || order?.shippingAddress?.fullName || 'Customer'}${customerEmail ? ` (${customerEmail})` : ''}\nTotal: ${formatCurrency(order?.totalAmount)}${reason ? `\nReason: ${reason}` : ''}\n\nOpen Admin Orders: ${adminOrdersUrl}`;
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#44403C;">
+      Order <strong>${escapeHtml(orderId)}</strong> has been marked as <strong>Cancelled</strong>.
+    </p>
+    <div style="padding:14px 16px;background-color:#FEF2F2;border:1px solid #FECACA;border-radius:10px;font-size:13px;line-height:1.6;color:#991B1B;">
+      <strong>Order ID:</strong> ${escapeHtml(orderId)}<br />
+      <strong>Customer:</strong> ${escapeHtml(customerName || order?.shippingAddress?.fullName || 'Customer')} ${customerEmail ? `(${escapeHtml(customerEmail)})` : ''}<br />
+      <strong>Amount:</strong> ${formatCurrency(order?.totalAmount)} (${escapeHtml(order?.paymentStatus || 'Pending')})
+      ${reason ? `<br /><strong>Note:</strong> ${escapeHtml(reason)}` : ''}
+    </div>
+    ${renderOrderItemsTable(order?.items || [])}
+  `;
+
+  const html = wrapSwaraEmailLayout({
+    headerTitle: 'SWARA ETHNICS ADMIN PORTAL',
+    headerSubtitle: 'Order Cancellation Alert',
+    badge: 'Cancelled',
+    heading: `Order Cancelled — ${orderId}`,
+    bodyHtml,
+    ctaLabel: 'View Order in Admin',
+    ctaUrl: adminOrdersUrl,
+    footerNote: 'Admin Order Notification',
+  });
+
+  return sendEmail({
+    to,
+    subject,
+    text,
+    html,
+    meta: { event: 'admin_order_cancelled', orderId },
+  });
+};
+
 module.exports = {
   sendEmail,
   sendAdminResetOtpEmail,
@@ -756,6 +829,7 @@ module.exports = {
   sendPaymentSuccessEmail,
   sendPaymentFailureEmail,
   sendAdminNewOrderEmail,
+  sendAdminOrderCancelledEmail,
   validateSmtpConfig,
   logSmtpStartupDiagnostic,
   verifySmtpConnection,
