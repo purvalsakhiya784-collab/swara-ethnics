@@ -44,10 +44,6 @@ export default function CustomerReviewsSection({ products = [] }) {
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
-    typeof window !== 'undefined' &&
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  );
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1280
   );
@@ -104,14 +100,6 @@ export default function CustomerReviewsSection({ products = [] }) {
   }, []);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const onChange = (e) => setPrefersReducedMotion(e.matches);
-    mq.addEventListener?.('change', onChange);
-    return () => mq.removeEventListener?.('change', onChange);
-  }, []);
-
-  useEffect(() => {
     if (activeIndex >= reviews.length && reviews.length > 0) {
       setActiveIndex(0);
     }
@@ -121,7 +109,7 @@ export default function CustomerReviewsSection({ products = [] }) {
     elapsedRef.current = 0;
     lastFrameRef.current = null;
     if (headingIndicatorRef.current) {
-      headingIndicatorRef.current.style.left = '0%';
+      headingIndicatorRef.current.style.width = '0%';
     }
     if (cardProgressRef.current) {
       cardProgressRef.current.style.width = '0%';
@@ -147,7 +135,6 @@ export default function CustomerReviewsSection({ products = [] }) {
   }, [activeIndex, goToIndex]);
 
   const isPaused =
-    prefersReducedMotion ||
     Boolean(detailReview) ||
     allReviewsOpen ||
     modalOpen ||
@@ -173,7 +160,7 @@ export default function CustomerReviewsSection({ products = [] }) {
 
       const pct = Math.min(100, (elapsedRef.current / REVIEW_DURATION_MS) * 100);
       if (headingIndicatorRef.current) {
-        headingIndicatorRef.current.style.left = `${pct * 0.72}%`;
+        headingIndicatorRef.current.style.width = `${pct}%`;
       }
       if (cardProgressRef.current) {
         cardProgressRef.current.style.width = `${pct}%`;
@@ -183,7 +170,7 @@ export default function CustomerReviewsSection({ products = [] }) {
         elapsedRef.current = 0;
         lastFrameRef.current = now;
         if (headingIndicatorRef.current) {
-          headingIndicatorRef.current.style.left = '0%';
+          headingIndicatorRef.current.style.width = '0%';
         }
         if (cardProgressRef.current) {
           cardProgressRef.current.style.width = '0%';
@@ -340,12 +327,12 @@ export default function CustomerReviewsSection({ products = [] }) {
             aria-label="Testimonial rotation progress"
             aria-valuemin={0}
             aria-valuemax={100}
-            className="relative mx-auto mt-3.5 h-1.5 w-32 sm:w-44 rounded-full bg-stone-200/90 overflow-hidden"
+            className="relative mx-auto mt-3.5 h-1.5 w-36 sm:w-48 rounded-full bg-stone-200/90 overflow-hidden"
           >
             <div
               ref={headingIndicatorRef}
-              style={{ left: '0%' }}
-              className="absolute top-0 bottom-0 w-[28%] rounded-full bg-gradient-to-r from-[#D97706] to-[#EA580C] transition-none"
+              style={{ width: '0%' }}
+              className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-[#D97706] via-[#EA580C] to-[#F59E0B] transition-none"
             />
           </div>
           <p className="text-sm sm:text-base text-stone-600 mt-3">
