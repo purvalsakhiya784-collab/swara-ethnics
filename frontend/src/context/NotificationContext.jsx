@@ -61,7 +61,7 @@ export function NotificationProvider({ children }) {
   }, [isAuthenticated, isAdmin, sessionReady, user?.token]);
 
   const fetchCustomerNotifications = useCallback(
-    async ({ limit = 10 } = {}) => {
+    async ({ limit = 10, throwOnError = false } = {}) => {
       if (!isAuthenticated || isAdmin || !sessionReady || !user?.token || isJwtExpired(user.token)) {
         setCustomerNotifications([]);
         setCustomerUnreadCount(0);
@@ -75,7 +75,8 @@ export function NotificationProvider({ children }) {
           setCustomerUnreadCount(data.unreadCount);
         }
         return list;
-      } catch {
+      } catch (err) {
+        if (throwOnError) throw err;
         return [];
       }
     },

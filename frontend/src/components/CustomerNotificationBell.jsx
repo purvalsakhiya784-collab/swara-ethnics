@@ -60,8 +60,12 @@ export default function CustomerNotificationBell() {
     fetchCustomerNotifications,
   } = useNotifications();
   const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const ref = useRef(null);
   const navigate = useNavigate();
+
+  const safeNotifications = Array.isArray(customerNotifications) ? customerNotifications : [];
 
   useEffect(() => {
     const handleOutside = (e) => {
@@ -70,14 +74,30 @@ export default function CustomerNotificationBell() {
       }
     };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
   }, []);
+
+  const loadNotifications = async () => {
+    setLoading(true);
+    setErrorMsg('');
+    try {
+      await fetchCustomerNotifications({ limit: 8, throwOnError: true });
+    } catch {
+      setErrorMsg('Unable to load notifications right now.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleToggle = () => {
     const next = !open;
     setOpen(next);
     if (next) {
-      fetchCustomerNotifications({ limit: 8 });
+      loadNotifications();
     }
   };
 
@@ -99,7 +119,7 @@ export default function CustomerNotificationBell() {
       <button
         type="button"
         onClick={handleToggle}
-        className="relative p-2 rounded-full hover:bg-amber-50 text-stone-700 hover:text-[#8B1E3F] transition-colors"
+        className="relative p-1.5 sm:p-2 rounded-full hover:bg-amber-50 text-stone-700 hover:text-[#8B1E3F] transition-colors"
         aria-label={
           customerUnreadCount > 0
             ? `Notifications (${customerUnreadCount} unread)`
@@ -115,7 +135,11 @@ export default function CustomerNotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 max-w-[92vw] rounded-2xl bg-white border border-amber-200 shadow-2xl overflow-hidden z-50">
+        <div
+          role="dialog"
+          aria-label="Customer Notifications"
+          className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 rounded-2xl bg-white border border-amber-200 shadow-2xl overflow-hidden z-50"
+        >
           <div className="px-4 py-3 bg-[#FAF8F5] border-b border-amber-200/80 flex items-center justify-between gap-2">
             <div>
               <h3 className="font-display text-sm font-bold text-[#8B1E3F]">
@@ -140,16 +164,32 @@ export default function CustomerNotificationBell() {
           </div>
 
           <div className="max-h-80 overflow-y-auto divide-y divide-stone-100">
-            {customerNotifications.length === 0 ? (
+            {loading && safeNotifications.length === 0 ? (
+              <div className="p-8 text-center text-xs text-stone-500">
+                Loading notifications...
+              </div>
+            ) : errorMsg ? (
+              <div className="p-6 text-center space-y-2">
+                <p className="text-xs text-rose-600">{errorMsg}</p>
+                <button
+                  type="button"
+                  onClick={loadNotifications}
+                  className="px-3 py-1.5 rounded-full bg-[#8B1E3F] text-white text-[11px] font-semibold"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : safeNotifications.length === 0 ? (
               <div className="p-8 text-center text-xs text-stone-400">
                 No notifications yet.
               </div>
             ) : (
-              customerNotifications.slice(0, 8).map((n) => {
+              safeNotifications.slice(0, 8).map((n, idx) => {
+                if (!n) return null;
                 const { Icon, cls } = getCategoryMeta(n.category);
                 return (
                   <div
-                    key={n._id}
+                    key={n._id || idx}
                     onClick={() => handleItemClick(n)}
                     role="button"
                     tabIndex={0}
@@ -164,14 +204,14 @@ export default function CustomerNotificationBell() {
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex items-center justify-between gap-2">
                         <p className="text-xs font-bold text-stone-900 truncate">
-                          {n.title}
+                          {n.title || 'Notification'}
                         </p>
                         {!n.isRead && (
                           <span className="w-2 h-2 rounded-full bg-[#8B1E3F] shrink-0" />
                         )}
                       </div>
                       <p className="text-[11px] text-stone-600 line-clamp-2">
-                        {n.message || n.description}
+                        {n.message || n.description || ''}
                       </p>
                       <div className="flex items-center justify-between pt-1 text-[10px] text-stone-400">
                         <span>

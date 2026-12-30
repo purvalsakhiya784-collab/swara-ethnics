@@ -14,6 +14,7 @@ const {
   updateOrderStatusAdmin,
   approveOrderPaymentAdmin,
   rejectOrderPaymentAdmin,
+  getEmailDiagnosticsAdmin,
 } = require('../controllers/orderController');
 const { protect, optionalAuth, adminOnly } = require('../middleware/authMiddleware');
 const { requireTermsAcceptance } = require('../middleware/termsMiddleware');
@@ -30,6 +31,7 @@ router.get('/:id/invoice', protect, getOrderInvoice);
 router.post('/:id/submit-payment', protect, requireTermsAcceptance, upload.single('screenshot'), submitOrderPayment);
 router.get('/:id/payment-status', protect, getOrderPaymentStatus);
 router.get('/admin/stats', protect, adminOnly, getAdminDashboardStats);
+router.get('/admin/email-diagnostics', protect, adminOnly, getEmailDiagnosticsAdmin);
 router.get('/admin/all', protect, adminOnly, getAllOrdersAdmin);
 router.post('/admin/manual', protect, adminOnly, createManualOrderAdmin);
 router.put('/admin/:id/status', protect, adminOnly, updateOrderStatusAdmin);
