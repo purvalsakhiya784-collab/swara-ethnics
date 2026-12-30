@@ -101,11 +101,11 @@ export default function HeroBannerSlider({
               : 'items-center';
 
           const imgPosCls =
-            slide.imagePosition === 'top'
-              ? 'object-top'
-              : slide.imagePosition === 'bottom'
+            slide.imagePosition === 'bottom'
               ? 'object-bottom'
-              : 'object-center';
+              : slide.imagePosition === 'center'
+              ? 'object-[50%_18%]'
+              : 'object-top';
 
           return (
             <div
@@ -225,7 +225,7 @@ export default function HeroBannerSlider({
                   className={`${
                     forceMobile ? '' : 'lg:col-span-5'
                   } min-w-0 grid grid-cols-12 gap-2.5 sm:gap-3.5 items-stretch ${
-                    forceMobile ? 'h-[230px]' : 'h-[230px] sm:h-[260px] lg:h-[380px]'
+                    forceMobile ? 'h-[230px]' : 'h-[240px] sm:h-[310px] lg:h-[380px]'
                   }`}
                 >
                   <div className="col-span-7 relative h-full rounded-2xl overflow-hidden border-2 border-amber-300/50 shadow-2xl bg-[#4A0E20]">

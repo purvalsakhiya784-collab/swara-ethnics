@@ -128,15 +128,15 @@ export default function Navbar() {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 gap-4">
-          <Link to="/" className="flex items-center gap-2.5 shrink-0">
+          <Link to="/" className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink">
             <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#8B1E3F] to-[#D97706] flex items-center justify-center text-white shadow-sm">
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <span className="font-display text-lg sm:text-xl font-bold text-[#8B1E3F] block leading-none">
+              <span className="font-display text-base sm:text-xl font-bold text-[#8B1E3F] block leading-none truncate">
                 SwaraEthnics
               </span>
-              <span className="text-[10px] uppercase tracking-[0.2em] text-[#D97706] font-semibold">
+              <span className="text-[9px] sm:text-[10px] uppercase tracking-[0.12em] sm:tracking-[0.2em] text-[#D97706] font-semibold block truncate">
                 Ethnic Wear
               </span>
             </div>
@@ -195,11 +195,11 @@ export default function Navbar() {
             )}
           </nav>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-0.5 sm:gap-2.5 shrink-0">
             {isAuthenticated && !isAdmin && <CustomerNotificationBell />}
             <Link
               to="/wishlist"
-              className="relative p-2 rounded-full hover:bg-amber-50 text-stone-700 hover:text-[#8B1E3F] transition-colors"
+              className="relative p-1.5 sm:p-2 rounded-full hover:bg-amber-50 text-stone-700 hover:text-[#8B1E3F] transition-colors"
               aria-label="My Wishlist"
             >
               <Heart className="w-5 h-5" />
@@ -212,7 +212,7 @@ export default function Navbar() {
 
             <Link
               to="/cart"
-              className="relative p-2 rounded-full hover:bg-amber-50 text-stone-700 hover:text-[#8B1E3F] transition-colors"
+              className="relative p-1.5 sm:p-2 rounded-full hover:bg-amber-50 text-stone-700 hover:text-[#8B1E3F] transition-colors"
               aria-label="Shopping Cart"
             >
               <ShoppingBag className="w-5 h-5" />
@@ -239,7 +239,7 @@ export default function Navbar() {
 
             <button
               onClick={() => setMobileOpen((o) => !o)}
-              className="lg:hidden p-2 rounded-lg text-stone-700 hover:bg-amber-50"
+              className="lg:hidden p-1.5 sm:p-2 rounded-lg text-stone-700 hover:bg-amber-50"
               aria-label="Toggle Menu"
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}

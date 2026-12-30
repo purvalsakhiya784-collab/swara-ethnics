@@ -265,8 +265,8 @@ export default function ShopPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <form onSubmit={handleSearchSubmit} className="relative flex-1 sm:w-64">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full md:w-auto">
+          <form onSubmit={handleSearchSubmit} className="relative w-full sm:w-64">
             <input
               type="text"
               value={localSearch}
@@ -310,11 +310,11 @@ export default function ShopPage() {
 
         <main className="lg:col-span-9">
           {loading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
               {[1, 2, 3, 4, 5, 6].map((n) => (
                 <div
                   key={n}
-                  className="bg-white rounded-2xl h-96 animate-pulse border border-stone-200"
+                  className="bg-white rounded-2xl h-72 sm:h-96 animate-pulse border border-stone-200"
                 />
               ))}
             </div>
@@ -345,7 +345,7 @@ export default function ShopPage() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
               {products.map((product) => (
                 <ProductCard key={product._id} product={product} />
               ))}

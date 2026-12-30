@@ -101,7 +101,7 @@ export default function ProductCard({ product }) {
           }}
           aria-label={wishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
           title={wishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
-          className={`absolute top-3 left-3 z-20 w-8 h-8 rounded-full flex items-center justify-center shadow-sm backdrop-blur-xs transition-all duration-200 ${
+          className={`absolute top-2 left-2 sm:top-3 sm:left-3 z-20 w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center shadow-sm backdrop-blur-xs transition-all duration-200 ${
             wishlisted
               ? 'bg-white text-[#8B1E3F] scale-105'
               : 'bg-white/85 text-stone-600 hover:text-[#8B1E3F] hover:scale-105'
@@ -115,7 +115,7 @@ export default function ProductCard({ product }) {
         </button>
 
         {discount > 0 && (
-          <span className="absolute top-3 right-3 z-10 px-2 py-0.5 rounded-md text-[11px] font-bold bg-[#8B1E3F] text-amber-100">
+          <span className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10 px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-bold bg-[#8B1E3F] text-amber-100">
             {discount}% OFF
           </span>
         )}
@@ -129,7 +129,7 @@ export default function ProductCard({ product }) {
         )}
       </div>
 
-      <div className="p-4 flex-1 flex flex-col justify-between gap-2.5">
+      <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between gap-2 sm:gap-2.5">
         {images.length > 1 && (
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
             {images.map((img, idx) => (
@@ -170,7 +170,7 @@ export default function ProductCard({ product }) {
               product.productType ||
               product.category}
           </p>
-          <h3 className="font-display text-base font-semibold text-stone-900 mt-0.5 line-clamp-2 group-hover:text-[#8B1E3F] transition-colors">
+          <h3 className="font-display text-sm sm:text-base font-semibold text-stone-900 mt-0.5 line-clamp-2 group-hover:text-[#8B1E3F] transition-colors">
             {product.name}
           </h3>
         </div>
@@ -196,18 +196,18 @@ export default function ProductCard({ product }) {
             )}
           </div>
 
-          <div className="flex items-baseline justify-between pt-2 border-t border-stone-100">
-            <div className="flex items-baseline gap-1.5 tabular-nums">
-              <span className="text-base font-bold text-[#8B1E3F]">
+          <div className="flex items-baseline justify-between gap-1 pt-2 border-t border-stone-100">
+            <div className="flex items-baseline gap-1 sm:gap-1.5 tabular-nums min-w-0">
+              <span className="text-sm sm:text-base font-bold text-[#8B1E3F] truncate">
                 {min === max ? formatINR(min) : `${formatINR(min)} – ${formatINR(max)}`}
               </span>
               {firstVariant?.mrp > firstVariant?.price && min === max && (
-                <span className="text-xs text-stone-400 line-through">
+                <span className="text-[11px] sm:text-xs text-stone-400 line-through hidden sm:inline">
                   {formatINR(firstVariant.mrp)}
                 </span>
               )}
             </div>
-            <span className="text-xs font-medium text-stone-500">{product.color}</span>
+            <span className="text-[11px] sm:text-xs font-medium text-stone-500 shrink-0">{product.color}</span>
           </div>
         </div>
       </div>
