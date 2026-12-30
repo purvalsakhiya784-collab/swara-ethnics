@@ -64,7 +64,6 @@ export default function CustomerReviewsSection({ products = [] }) {
 
   const touchStartX = useRef(null);
   const touchStartY = useRef(null);
-  const headingIndicatorRef = useRef(null);
   const cardProgressRef = useRef(null);
   const elapsedRef = useRef(0);
   const lastFrameRef = useRef(null);
@@ -108,9 +107,6 @@ export default function CustomerReviewsSection({ products = [] }) {
   const resetProgressVisual = useCallback(() => {
     elapsedRef.current = 0;
     lastFrameRef.current = null;
-    if (headingIndicatorRef.current) {
-      headingIndicatorRef.current.style.width = '0%';
-    }
     if (cardProgressRef.current) {
       cardProgressRef.current.style.width = '0%';
     }
@@ -159,9 +155,6 @@ export default function CustomerReviewsSection({ products = [] }) {
       elapsedRef.current += delta;
 
       const pct = Math.min(100, (elapsedRef.current / REVIEW_DURATION_MS) * 100);
-      if (headingIndicatorRef.current) {
-        headingIndicatorRef.current.style.width = `${pct}%`;
-      }
       if (cardProgressRef.current) {
         cardProgressRef.current.style.width = `${pct}%`;
       }
@@ -169,9 +162,6 @@ export default function CustomerReviewsSection({ products = [] }) {
       if (elapsedRef.current >= REVIEW_DURATION_MS) {
         elapsedRef.current = 0;
         lastFrameRef.current = now;
-        if (headingIndicatorRef.current) {
-          headingIndicatorRef.current.style.width = '0%';
-        }
         if (cardProgressRef.current) {
           cardProgressRef.current.style.width = '0%';
         }
@@ -321,19 +311,12 @@ export default function CustomerReviewsSection({ products = [] }) {
           <h2 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-[#8B1E3F] mt-2">
             What Parents Say About Us
           </h2>
-          {/* Heading Progress Indicator */}
+          {/* Independent Continuous Heading Progress Indicator */}
           <div
-            role="progressbar"
-            aria-label="Testimonial rotation progress"
-            aria-valuemin={0}
-            aria-valuemax={100}
+            aria-hidden="true"
             className="relative mx-auto mt-3.5 h-1.5 w-36 sm:w-48 rounded-full bg-stone-200/90 overflow-hidden"
           >
-            <div
-              ref={headingIndicatorRef}
-              style={{ width: '0%' }}
-              className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-[#D97706] via-[#EA580C] to-[#F59E0B] transition-none"
-            />
+            <div className="swara-heading-progress-bar absolute inset-y-0 left-0 w-1/3 rounded-full bg-gradient-to-r from-[#D97706] via-[#EA580C] to-[#F59E0B]" />
           </div>
           <p className="text-sm sm:text-base text-stone-600 mt-3">
             Little smiles, beautiful memories and happy customers.
