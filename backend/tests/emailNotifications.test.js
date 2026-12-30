@@ -701,4 +701,166 @@ describe('Nodemailer Email Notification System Tests', () => {
       resetTransporterCache();
     }
   });
+
+  it('delivers customer & admin order emails via Gmail API OAuth2 and leaves order intact & retryable on Gmail API failure', async () => {
+    const {
+      setGmailClientForTests,
+      setTransporterForTests,
+      resetTransporterCache,
+    } = require('../utils/emailService');
+
+    const prevEnv = {
+      GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
+      GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
+      GOOGLE_REFRESH_TOKEN: process.env.GOOGLE_REFRESH_TOKEN,
+      GMAIL_API_USER: process.env.GMAIL_API_USER,
+      SMTP_HOST: process.env.SMTP_HOST,
+    };
+
+    try {
+      process.env.GOOGLE_CLIENT_ID = 'test-client-id.apps.googleusercontent.com';
+      process.env.GOOGLE_CLIENT_SECRET = 'test-client-secret';
+      process.env.GOOGLE_REFRESH_TOKEN = 'test-refresh-token';
+      process.env.GMAIL_API_USER = 'swaraethincs1@gmail.com';
+      delete process.env.SMTP_HOST;
+      setTransporterForTests(null);
+      resetTransporterCache();
+
+      const gmailSent = [];
+      let shouldGmailFail = false;
+      setGmailClientForTests({
+        users: {
+          messages: {
+            async send(params) {
+              if (shouldGmailFail) {
+                const err = new Error('invalid_client');
+                err.status = 401;
+                err.response = { status: 401, data: { error: 'invalid_client' } };
+                throw err;
+              }
+              const rawDecoded = Buffer.from(params.requestBody.raw, 'base64url').toString('utf8');
+              gmailSent.push(rawDecoded);
+              return { data: { id: `gmail-order-${gmailSent.length}` } };
+            },
+          },
+        },
+      });
+
+      const customer = await User.create({
+        name: 'Meera Patel',
+        email: 'meera.patel@example.com',
+        role: 'customer',
+        isActive: true,
+        tokenVersion: 0,
+        termsAccepted: true,
+        termsVersion: '1.0',
+        termsAccessStatus: 'allowed',
+        termsAcceptance: { accepted: true, version: '1.0', acceptedAt: new Date() },
+      });
+      const admin = await User.create({
+        name: 'Store Admin',
+        email: 'owner2@swaraethnics.in',
+        role: 'admin',
+        isActive: true,
+        tokenVersion: 0,
+      });
+      const prodId = new mongoose.Types.ObjectId();
+      productStore.set(String(prodId), {
+        _id: prodId,
+        name: 'Mirror Work Chaniya Choli',
+        isActive: true,
+        images: [{ url: 'https://cdn.example/mirror.jpg' }],
+        variants: [{ ageGroup: '5-6 Years', price: 2199, stock: 5 }],
+      });
+
+      const custToken = jwt.sign({ id: customer._id, tv: 0 }, process.env.JWT_SECRET, { expiresIn: '1h' });
+      const adminToken = jwt.sign({ id: admin._id, tv: 0 }, process.env.JWT_SECRET, { expiresIn: '1h' });
+
+      // 1. Successful Gmail API delivery on WhatsApp order creation (customer + admin)
+      const createRes = await request('/api/orders', {
+        method: 'POST',
+        token: custToken,
+        body: {
+          termsAccepted: true,
+          paymentMethod: 'WhatsApp',
+          shippingAddress: {
+            fullName: 'Meera Patel',
+            phone: '9876543211',
+            street: 'SG Highway',
+            city: 'Ahmedabad',
+            state: 'Gujarat',
+            pincode: '380015',
+          },
+          items: [{ product: String(prodId), ageGroup: '5-6 Years', quantity: 1 }],
+        },
+      });
+      assert.equal(createRes.status, 201);
+      const orderId1 = createRes.data.order._id;
+      await new Promise((r) => setTimeout(r, 40));
+
+      const decodeMimeSubjects = (raw) =>
+        raw.replace(/=\?UTF-8\?B\?([^?]+)\?=/gi, (_, b64) => Buffer.from(b64, 'base64').toString('utf8'));
+
+      assert.ok(gmailSent.some((raw) => /To:\s*meera\.patel@example\.com/i.test(raw) && /Order Has Been Placed/i.test(decodeMimeSubjects(raw))));
+      assert.ok(gmailSent.some((raw) => /To:\s*admin@swaraethnics\.in/i.test(raw) && /New Order Received/i.test(decodeMimeSubjects(raw))));
+
+      // 2. Payment confirmation + status update via Gmail API
+      const approveRes = await request(`/api/orders/admin/${orderId1}/approve-payment`, {
+        method: 'PUT',
+        token: adminToken,
+      });
+      assert.equal(approveRes.status, 200);
+      await new Promise((r) => setTimeout(r, 40));
+      assert.ok(gmailSent.some((raw) => /To:\s*meera\.patel@example\.com/i.test(raw) && /Payment Confirmed/i.test(decodeMimeSubjects(raw))));
+
+      const shipRes = await request(`/api/orders/admin/${orderId1}/status`, {
+        method: 'PUT',
+        token: adminToken,
+        body: { orderStatus: 'Shipped', courierName: 'BlueDart', trackingId: 'BD888' },
+      });
+      assert.equal(shipRes.status, 200);
+      await new Promise((r) => setTimeout(r, 40));
+      assert.ok(gmailSent.some((raw) => /To:\s*meera\.patel@example\.com/i.test(raw) && /Shipped/i.test(decodeMimeSubjects(raw))));
+
+      // 3. Gmail API failure must NOT fail order creation and must leave emailNotificationsSent retryable
+      shouldGmailFail = true;
+      const failEmailOrderRes = await request('/api/orders', {
+        method: 'POST',
+        token: custToken,
+        body: {
+          termsAccepted: true,
+          paymentMethod: 'WhatsApp',
+          shippingAddress: {
+            fullName: 'Meera Patel',
+            phone: '9876543211',
+            street: 'SG Highway',
+            city: 'Ahmedabad',
+            state: 'Gujarat',
+            pincode: '380015',
+          },
+          items: [{ product: String(prodId), ageGroup: '5-6 Years', quantity: 1 }],
+        },
+      });
+      assert.equal(failEmailOrderRes.status, 201);
+      await new Promise((r) => setTimeout(r, 40));
+      const storedFailedOrder = await Order.findById(failEmailOrderRes.data.order._id);
+      assert.ok(storedFailedOrder);
+      assert.equal((storedFailedOrder.emailNotificationsSent || []).includes('order_confirmation'), false);
+      assert.equal((storedFailedOrder.emailNotificationsSent || []).includes('admin_new_order'), false);
+    } finally {
+      setGmailClientForTests(null);
+      for (const [k, v] of Object.entries(prevEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+      setTransporterForTests({
+        async sendMail(mailOptions) {
+          if (shouldTransporterFail) throw new Error('Simulated SMTP connection failure');
+          sentMails.push(mailOptions);
+          return { messageId: `mock-msg-${sentMails.length}` };
+        },
+      });
+      resetTransporterCache();
+    }
+  });
 });

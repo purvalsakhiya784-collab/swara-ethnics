@@ -54,7 +54,14 @@ const markOrderEmailSent = async (order, eventKey) => {
   }
 };
 
-const dispatchOrderEmail = ({ event, recipientType, order, eventKey, sendFn }) => {
+const extractRecipientDomain = (email) => {
+  const value = String(email || '').trim();
+  const atIndex = value.lastIndexOf('@');
+  if (atIndex === -1 || atIndex === value.length - 1) return 'unknown';
+  return value.slice(atIndex + 1).toLowerCase();
+};
+
+const dispatchOrderEmail = ({ event, recipientType, recipientDomain, order, eventKey, sendFn }) => {
   const lockKey = order?._id && eventKey ? `${order._id}:${eventKey}` : null;
   if (eventKey && isOrderEmailSent(order, eventKey)) {
     return;
@@ -73,18 +80,26 @@ const dispatchOrderEmail = ({ event, recipientType, order, eventKey, sendFn }) =
       console.info('[EmailAudit] Delivered:', {
         event,
         recipientType,
+        recipientDomain: recipientDomain || 'unknown',
         orderId: order?.orderId || null,
         provider: result?.transport || 'unknown',
         status: 'accepted',
+        messageId: result?.messageId || null,
         delivered: true,
       });
     })
     .catch((err) => {
+      const failedProvider = String(err?.code || '').startsWith('GMAIL_')
+        ? 'gmail_api'
+        : err?.code === 'RESEND_API_ERROR'
+          ? 'resend'
+          : 'smtp';
       console.error('[EmailAudit] Delivery failed:', {
         event,
         recipientType,
+        recipientDomain: recipientDomain || 'unknown',
         orderId: order?.orderId || null,
-        provider: err?.code === 'RESEND_API_ERROR' ? 'resend' : 'smtp',
+        provider: failedProvider,
         status: err?.status || err?.code || 'ERROR',
         delivered: false,
         reason: err?.message || 'Email dispatch failed',
@@ -583,6 +598,7 @@ const createOrder = async (req, res, next) => {
       dispatchOrderEmail({
         event: 'order_placed',
         recipientType: 'customer',
+        recipientDomain: extractRecipientDomain(contact.email),
         order,
         eventKey: 'order_confirmation',
         sendFn: () =>
@@ -599,6 +615,7 @@ const createOrder = async (req, res, next) => {
           dispatchOrderEmail({
             event: 'admin_new_order',
             recipientType: 'admin',
+            recipientDomain: extractRecipientDomain(adminEmails[0]),
             order,
             eventKey: 'admin_new_order',
             sendFn: async () => {
@@ -663,6 +680,7 @@ const verifyRazorpayPayment = async (req, res, next) => {
           dispatchOrderEmail({
             event: 'payment_failed',
             recipientType: 'customer',
+            recipientDomain: extractRecipientDomain(contact.email),
             order,
             eventKey: 'payment:Failed',
             sendFn: () =>
@@ -692,6 +710,7 @@ const verifyRazorpayPayment = async (req, res, next) => {
         dispatchOrderEmail({
           event: 'payment_success',
           recipientType: 'customer',
+          recipientDomain: extractRecipientDomain(contact.email),
           order,
           eventKey: 'payment:Paid',
           sendFn: () =>
@@ -705,6 +724,7 @@ const verifyRazorpayPayment = async (req, res, next) => {
           dispatchOrderEmail({
             event: 'order_confirmed',
             recipientType: 'customer',
+            recipientDomain: extractRecipientDomain(contact.email),
             order,
             eventKey: 'status:Confirmed',
             sendFn: () =>
@@ -1045,6 +1065,7 @@ const updateOrderStatusAdmin = async (req, res, next) => {
           dispatchOrderEmail({
             event: `order_status_${orderStatus}`,
             recipientType: 'customer',
+            recipientDomain: extractRecipientDomain(contact.email),
             order: updated,
             eventKey: `status:${orderStatus}`,
             sendFn: () =>
@@ -1068,6 +1089,7 @@ const updateOrderStatusAdmin = async (req, res, next) => {
                 dispatchOrderEmail({
                   event: 'admin_order_cancelled',
                   recipientType: 'admin',
+                  recipientDomain: extractRecipientDomain(adminEmails[0]),
                   order: updated,
                   eventKey: 'admin:status:Cancelled',
                   sendFn: async () => {
@@ -1098,6 +1120,7 @@ const updateOrderStatusAdmin = async (req, res, next) => {
           dispatchOrderEmail({
             event: 'payment_success',
             recipientType: 'customer',
+            recipientDomain: extractRecipientDomain(contact.email),
             order: updated,
             eventKey: 'payment:Paid',
             sendFn: () =>
@@ -1111,6 +1134,7 @@ const updateOrderStatusAdmin = async (req, res, next) => {
           dispatchOrderEmail({
             event: `payment_${paymentStatus.toLowerCase()}`,
             recipientType: 'customer',
+            recipientDomain: extractRecipientDomain(contact.email),
             order: updated,
             eventKey: `payment:${paymentStatus}`,
             sendFn: () =>
@@ -1290,6 +1314,7 @@ const approveOrderPaymentAdmin = async (req, res, next) => {
       dispatchOrderEmail({
         event: 'payment_success',
         recipientType: 'customer',
+        recipientDomain: extractRecipientDomain(contact.email),
         order: updated,
         eventKey: 'payment:Paid',
         sendFn: () =>
@@ -1303,6 +1328,7 @@ const approveOrderPaymentAdmin = async (req, res, next) => {
         dispatchOrderEmail({
           event: 'order_confirmed',
           recipientType: 'customer',
+          recipientDomain: extractRecipientDomain(contact.email),
           order: updated,
           eventKey: 'status:Confirmed',
           sendFn: () =>
@@ -1372,6 +1398,7 @@ const rejectOrderPaymentAdmin = async (req, res, next) => {
       dispatchOrderEmail({
         event: 'payment_rejected',
         recipientType: 'customer',
+        recipientDomain: extractRecipientDomain(contact.email),
         order: updated,
         sendFn: () =>
           sendPaymentFailureEmail({
