@@ -389,6 +389,7 @@ const sendViaGmailApi = async ({ from, to, subject, text, html, meta = {} }) => 
   return {
     delivered: true,
     transport: 'gmail_api',
+    status: response?.status || 200,
     messageId,
   };
 };
@@ -435,8 +436,9 @@ const sendViaResendFallback = async ({ to, subject, text, html, meta = {} }) => 
 };
 
 const sendEmail = async ({ to, subject, text, html, meta = {} }) => {
-  if (!to || !String(to).trim()) {
-    const err = new Error('Recipient email address is required');
+  const normalizedTo = String(to || '').trim();
+  if (!normalizedTo || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedTo)) {
+    const err = new Error('Valid recipient email address is required');
     err.code = 'INVALID_RECIPIENT';
     throw err;
   }
@@ -444,7 +446,7 @@ const sendEmail = async ({ to, subject, text, html, meta = {} }) => {
   const from = resolveFromAddress();
 
   if (customTestSender) {
-    await customTestSender({ from, to, subject, text, html, ...meta });
+    await customTestSender({ from, to: normalizedTo, subject, text, html, ...meta });
     return { delivered: true, transport: 'test' };
   }
 
@@ -847,6 +849,9 @@ const STATUS_SUBJECT_MAP = {
   Shipped: 'Your Order Has Been Shipped',
   'Out for Delivery': 'Your Order Is Out for Delivery',
   Delivered: 'Your Order Has Been Delivered',
+  'Return Requested': 'Your Return Request Has Been Received',
+  Returned: 'Your Order Return Is Complete',
+  Refunded: 'Your Refund Has Been Processed',
 };
 
 const sendOrderStatusUpdateEmail = async ({ to, customerName, order }) => {
@@ -1015,6 +1020,42 @@ const sendPaymentFailureEmail = async ({ to, customerName, order, reason = '' })
   });
 };
 
+const sendPaymentUnderReviewEmail = async ({ to, customerName, order }) => {
+  const safeName = escapeHtml(customerName || order?.shippingAddress?.fullName || 'Valued Customer');
+  const orderId = order?.orderId || '';
+  const ordersUrl = `${getClientBaseUrl()}/orders?orderId=${encodeURIComponent(orderId)}`;
+  const subject = `Payment Proof Received (${orderId}) — Swara Ethnics`;
+  const text = `Namaste ${customerName || 'Customer'},\n\nWe have received your payment details for order ${orderId} (${formatCurrency(order?.totalAmount)}). Our team is verifying your payment and will notify you shortly.\n\nTrack your order: ${ordersUrl}\n\n— Swara Ethnics`;
+
+  const bodyHtml = `
+    <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#44403C;">
+      Namaste <strong>${safeName}</strong>,<br />
+      Thank you! We have received your payment details for order <strong>${escapeHtml(orderId)}</strong> (${formatCurrency(order?.totalAmount)}).
+    </p>
+    <div style="padding:12px 16px;background-color:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;font-size:13px;color:#78350F;">
+      <strong>Payment Status:</strong> Under Review<br />
+      ${order?.transactionId ? `<strong>Transaction ID / UTR:</strong> ${escapeHtml(order.transactionId)}<br />` : ''}
+      Our team will verify your payment and confirm your order shortly.
+    </div>
+  `;
+
+  const html = wrapSwaraEmailLayout({
+    badge: 'Payment Under Review',
+    heading: `Payment Proof Received — ${orderId}`,
+    bodyHtml,
+    ctaLabel: 'View Order Status',
+    ctaUrl: ordersUrl,
+  });
+
+  return sendEmail({
+    to,
+    subject,
+    text,
+    html,
+    meta: { event: 'payment_under_review', orderId },
+  });
+};
+
 const sendAdminNewOrderEmail = async ({ to, order, customerName, customerEmail }) => {
   const orderId = order?.orderId || '';
   const adminOrdersUrl = `${getClientBaseUrl()}/admin/orders`;
@@ -1105,6 +1146,7 @@ module.exports = {
   sendOrderCancelledEmail,
   sendPaymentSuccessEmail,
   sendPaymentFailureEmail,
+  sendPaymentUnderReviewEmail,
   sendAdminNewOrderEmail,
   sendAdminOrderCancelledEmail,
   validateSmtpConfig,

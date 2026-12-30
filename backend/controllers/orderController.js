@@ -16,6 +16,7 @@ const {
   sendOrderCancelledEmail,
   sendPaymentSuccessEmail,
   sendPaymentFailureEmail,
+  sendPaymentUnderReviewEmail,
   sendAdminNewOrderEmail,
   sendAdminOrderCancelledEmail,
   validateSmtpConfig,
@@ -61,6 +62,17 @@ const extractRecipientDomain = (email) => {
   return value.slice(atIndex + 1).toLowerCase();
 };
 
+const logOrderEmailSkipped = ({ event, recipientType = 'customer', order, reason }) => {
+  console.warn('[EmailAudit] Skipped:', {
+    event,
+    recipientType,
+    recipientDomain: 'missing',
+    orderId: order?.orderId || null,
+    delivered: false,
+    reason,
+  });
+};
+
 const dispatchOrderEmail = ({ event, recipientType, recipientDomain, order, eventKey, sendFn }) => {
   const lockKey = order?._id && eventKey ? `${order._id}:${eventKey}` : null;
   if (eventKey && isOrderEmailSent(order, eventKey)) {
@@ -83,6 +95,7 @@ const dispatchOrderEmail = ({ event, recipientType, recipientDomain, order, even
         recipientDomain: recipientDomain || 'unknown',
         orderId: order?.orderId || null,
         provider: result?.transport || 'unknown',
+        httpStatus: result?.status || null,
         status: 'accepted',
         messageId: result?.messageId || null,
         delivered: true,
@@ -608,6 +621,12 @@ const createOrder = async (req, res, next) => {
             order,
           }),
       });
+    } else {
+      logOrderEmailSkipped({
+        event: 'order_placed',
+        order,
+        reason: 'missing_customer_email',
+      });
     }
     resolveAdminNotificationEmails()
       .then((adminEmails) => {
@@ -881,6 +900,7 @@ const createManualOrderAdmin = async (req, res, next) => {
     const {
       fullName,
       phone,
+      email,
       street,
       city,
       state,
@@ -911,6 +931,7 @@ const createManualOrderAdmin = async (req, res, next) => {
 
     const qty = Math.max(1, Number(quantity) || 1);
     const orderId = `ORD-WA-${Date.now().toString().slice(-6)}`;
+    const customerEmail = String(email || '').trim();
 
     const order = await Order.create({
       orderId,
@@ -923,6 +944,13 @@ const createManualOrderAdmin = async (req, res, next) => {
         state: state?.trim() || 'Gujarat',
         pincode: pincode?.trim() || '380009',
       },
+      billingAddress: customerEmail
+        ? {
+            fullName: fullName.trim(),
+            phone: phone.trim(),
+            email: customerEmail,
+          }
+        : null,
       items: [
         {
           product: null,
@@ -937,6 +965,28 @@ const createManualOrderAdmin = async (req, res, next) => {
       paymentStatus: paymentStatus || 'Pending',
       orderStatus: orderStatus || 'Confirmed',
     });
+
+    if (customerEmail) {
+      dispatchOrderEmail({
+        event: 'manual_order_placed',
+        recipientType: 'customer',
+        recipientDomain: extractRecipientDomain(customerEmail),
+        order,
+        eventKey: 'order_confirmation',
+        sendFn: () =>
+          sendOrderConfirmationEmail({
+            to: customerEmail,
+            customerName: fullName.trim(),
+            order,
+          }),
+      });
+    } else {
+      logOrderEmailSkipped({
+        event: 'manual_order_placed',
+        order,
+        reason: 'missing_customer_email',
+      });
+    }
 
     res.status(201).json(order);
   } catch (err) {
@@ -1058,6 +1108,9 @@ const updateOrderStatusAdmin = async (req, res, next) => {
         'Out for Delivery',
         'Delivered',
         'Cancelled',
+        'Return Requested',
+        'Returned',
+        'Refunded',
       ]);
       if (emailableStatuses.has(orderStatus)) {
         const contact = await resolveOrderCustomerContact(updated);
@@ -1080,6 +1133,12 @@ const updateOrderStatusAdmin = async (req, res, next) => {
                     customerName: contact.name,
                     order: updated,
                   }),
+          });
+        } else {
+          logOrderEmailSkipped({
+            event: `order_status_${orderStatus}`,
+            order: updated,
+            reason: 'missing_customer_email',
           });
         }
         if (orderStatus === 'Cancelled') {
@@ -1145,7 +1204,27 @@ const updateOrderStatusAdmin = async (req, res, next) => {
                 reason: updated.paymentRejectionReason || '',
               }),
           });
+        } else if (paymentStatus === 'Refunded') {
+          dispatchOrderEmail({
+            event: 'payment_refunded',
+            recipientType: 'customer',
+            recipientDomain: extractRecipientDomain(contact.email),
+            order: updated,
+            eventKey: 'payment:Refunded',
+            sendFn: () =>
+              sendOrderStatusUpdateEmail({
+                to: contact.email,
+                customerName: contact.name,
+                order: { ...updated.toObject?.() || updated, orderStatus: 'Refunded' },
+              }),
+          });
         }
+      } else {
+        logOrderEmailSkipped({
+          event: `payment_${paymentStatus.toLowerCase()}`,
+          order: updated,
+          reason: 'missing_customer_email',
+        });
       }
     }
 
@@ -1218,6 +1297,28 @@ const submitOrderPayment = async (req, res, next) => {
       emitToAdmins('admin:notification', { notification: notif });
     } catch {
       // ignore non-blocking notification failure
+    }
+
+    const contact = await resolveOrderCustomerContact(updated, req.user);
+    if (contact.email) {
+      dispatchOrderEmail({
+        event: 'payment_under_review',
+        recipientType: 'customer',
+        recipientDomain: extractRecipientDomain(contact.email),
+        order: updated,
+        sendFn: () =>
+          sendPaymentUnderReviewEmail({
+            to: contact.email,
+            customerName: contact.name,
+            order: updated,
+          }),
+      });
+    } else {
+      logOrderEmailSkipped({
+        event: 'payment_under_review',
+        order: updated,
+        reason: 'missing_customer_email',
+      });
     }
 
     res.json({
@@ -1339,6 +1440,12 @@ const approveOrderPaymentAdmin = async (req, res, next) => {
             }),
         });
       }
+    } else {
+      logOrderEmailSkipped({
+        event: 'payment_success',
+        order: updated,
+        reason: 'missing_customer_email',
+      });
     }
 
     res.json({ order: updated, message: 'Payment approved and order confirmed' });
@@ -1407,6 +1514,12 @@ const rejectOrderPaymentAdmin = async (req, res, next) => {
             order: updated,
             reason,
           }),
+      });
+    } else {
+      logOrderEmailSkipped({
+        event: 'payment_rejected',
+        order: updated,
+        reason: 'missing_customer_email',
       });
     }
 

@@ -147,7 +147,11 @@ export default function CheckoutPage() {
       const payload = {
         shippingAddress: address,
         billingSameAsShipping,
-        billingAddress: billingSameAsShipping ? undefined : billingAddress,
+        billingAddress: billingSameAsShipping
+          ? (billingAddress.email || user?.email
+              ? { ...address, email: billingAddress.email || user?.email || '' }
+              : undefined)
+          : billingAddress,
         items: items.map((i) => ({
           product: i.productId,
           ageGroup: i.ageGroup,
