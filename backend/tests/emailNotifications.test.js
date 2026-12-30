@@ -27,6 +27,7 @@ const {
   resetTransporterCache,
   validateSmtpConfig,
   isGmailApiConfigured,
+  getGmailApiConfig,
   buildMimeMessage,
   encodeBase64Url,
   logSmtpStartupDiagnostic,
@@ -589,12 +590,29 @@ describe('Nodemailer Email Notification System Tests', () => {
       setTransporterForTests(null);
       resetTransporterCache();
 
-      // Missing config check
+      // Missing config & quote/format validation check
       delete process.env.GOOGLE_REFRESH_TOKEN;
       assert.equal(isGmailApiConfigured(), false);
 
-      // Full Gmail OAuth config check
-      process.env.GOOGLE_CLIENT_ID = 'test-client-id';
+      process.env.GOOGLE_CLIENT_ID = ' "12345.apps.googleusercontent.com" ';
+      process.env.GOOGLE_CLIENT_SECRET = ' "test-client-secret-never-logged" ';
+      process.env.GOOGLE_REFRESH_TOKEN = ' "test-refresh-token-never-logged" ';
+      process.env.GMAIL_API_USER = 'swaraethincs1@gmail.com';
+      const parsedCfg = getGmailApiConfig();
+      assert.equal(parsedCfg.configured, true);
+      assert.equal(parsedCfg.clientId, '12345.apps.googleusercontent.com');
+      assert.equal(parsedCfg.clientIdValid, true);
+      assert.equal(parsedCfg.userValid, true);
+
+      // Invalid clientId format flagged safely without exposing secrets
+      process.env.GOOGLE_CLIENT_ID = 'not-a-google-client-id';
+      const badCfg = getGmailApiConfig();
+      assert.equal(badCfg.clientIdValid, false);
+      assert.ok(badCfg.issues.length > 0);
+      assert.equal(JSON.stringify(badCfg.issues).includes('test-client-secret'), false);
+
+      // Restore valid test config
+      process.env.GOOGLE_CLIENT_ID = 'test-client-id.apps.googleusercontent.com';
       process.env.GOOGLE_CLIENT_SECRET = 'test-client-secret-never-logged';
       process.env.GOOGLE_REFRESH_TOKEN = 'test-refresh-token-never-logged';
       process.env.GMAIL_API_USER = 'swaraethincs1@gmail.com';
@@ -642,27 +660,30 @@ describe('Nodemailer Email Notification System Tests', () => {
       assert.equal(sentPayloads[0].userId, 'me');
       assert.ok(sentPayloads[0].requestBody.raw);
 
-      // Gmail API failure with no SMTP/Resend configured throws cleanly so caller can retry
-      delete process.env.SMTP_HOST;
-      delete process.env.RESEND_API_KEY;
+      // Gmail API 401 invalid_client is NEVER hidden behind SMTP or Resend fallback
+      process.env.SMTP_HOST = 'smtp.gmail.com';
+      process.env.RESEND_API_KEY = 're_should_not_hide_invalid_client';
       setGmailClientForTests({
         users: {
           messages: {
             async send() {
-              const err = new Error('invalid_grant');
-              err.code = 'GMAIL_API_ERROR';
+              const err = new Error('invalid_client');
+              err.status = 401;
+              err.response = { status: 401, data: { error: 'invalid_client' } };
               throw err;
             },
           },
         },
       });
-      await assert.rejects(() =>
-        sendEmail({
-          to: 'customer@example.com',
-          subject: 'Retry Test',
-          text: 'x',
-          html: '<p>x</p>',
-        })
+      await assert.rejects(
+        () =>
+          sendEmail({
+            to: 'customer@example.com',
+            subject: 'Retry Test',
+            text: 'x',
+            html: '<p>x</p>',
+          }),
+        (err) => err.code === 'GMAIL_OAUTH_INVALID_CLIENT'
       );
     } finally {
       setGmailClientForTests(null);

@@ -134,17 +134,19 @@ const validateSmtpConfig = () => {
 const logSmtpStartupDiagnostic = () => {
   const diag = validateSmtpConfig();
   const gmail = getGmailApiConfig();
-  const gmailMissing = [];
-  if (!gmail.clientId) gmailMissing.push('GOOGLE_CLIENT_ID');
-  if (!gmail.clientSecret) gmailMissing.push('GOOGLE_CLIENT_SECRET');
-  if (!gmail.refreshToken) gmailMissing.push('GOOGLE_REFRESH_TOKEN');
-  if (!gmail.user) gmailMissing.push('GMAIL_API_USER');
 
   const logPayload = {
     gmailApi: {
       configured: gmail.configured,
+      hasClientId: Boolean(gmail.clientId),
+      clientIdValid: gmail.clientIdValid,
+      hasClientSecret: Boolean(gmail.clientSecret),
+      hasRefreshToken: Boolean(gmail.refreshToken),
+      hasUser: Boolean(gmail.user),
+      userValid: gmail.userValid,
       userDomain: extractEmailDomain(gmail.user) || 'unset',
-      missing: gmailMissing,
+      missing: gmail.missing,
+      issues: gmail.issues,
     },
     configured: diag.configured,
     hostValid: diag.hostValid,
@@ -231,20 +233,60 @@ const resolveRecipientAddress = (actualTo) => {
   return actualTo;
 };
 
+const cleanEnvValue = (value) => {
+  let s = String(value ?? '').trim();
+  if (
+    (s.startsWith('"') && s.endsWith('"')) ||
+    (s.startsWith("'") && s.endsWith("'"))
+  ) {
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+};
+
 const getGmailApiConfig = () => {
-  const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
-  const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
-  const refreshToken = (
-    process.env.GOOGLE_REFRESH_TOKEN ||
-    process.env.GMAIL_REFRESH_TOKEN ||
-    ''
-  ).trim();
-  const user = (process.env.GMAIL_API_USER || '').trim();
+  const clientId = cleanEnvValue(process.env.GOOGLE_CLIENT_ID);
+  const clientSecret = cleanEnvValue(process.env.GOOGLE_CLIENT_SECRET);
+  const refreshToken = cleanEnvValue(
+    process.env.GOOGLE_REFRESH_TOKEN || process.env.GMAIL_REFRESH_TOKEN
+  );
+  const user = cleanEnvValue(process.env.GMAIL_API_USER);
+
+  const missing = [];
+  if (!clientId) missing.push('GOOGLE_CLIENT_ID');
+  if (!clientSecret) missing.push('GOOGLE_CLIENT_SECRET');
+  if (!refreshToken) missing.push('GOOGLE_REFRESH_TOKEN');
+  if (!user) missing.push('GMAIL_API_USER');
+
+  const issues = [];
+  const clientIdValid = Boolean(
+    clientId &&
+      !/\s/.test(clientId) &&
+      clientId.endsWith('.apps.googleusercontent.com')
+  );
+  if (clientId && !clientIdValid) {
+    issues.push('GOOGLE_CLIENT_ID should end with .apps.googleusercontent.com without spaces');
+  }
+  if (clientSecret && /\s/.test(clientSecret)) {
+    issues.push('GOOGLE_CLIENT_SECRET contains whitespace or newlines');
+  }
+  if (refreshToken && /\s/.test(refreshToken)) {
+    issues.push('GOOGLE_REFRESH_TOKEN contains whitespace or newlines');
+  }
+  const userValid = Boolean(user && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user));
+  if (user && !userValid) {
+    issues.push('GMAIL_API_USER must be a valid email address');
+  }
+
   return {
     clientId,
     clientSecret,
     refreshToken,
     user,
+    missing,
+    issues,
+    clientIdValid,
+    userValid,
     configured: Boolean(clientId && clientSecret && refreshToken && user),
   };
 };
@@ -417,14 +459,45 @@ const sendEmail = async ({ to, subject, text, html, meta = {} }) => {
         meta,
       });
     } catch (gmailErr) {
+      const status = gmailErr?.status || gmailErr?.response?.status || null;
+      const oauthError = String(gmailErr?.response?.data?.error || '').trim();
+      const rawMsg = String(gmailErr?.message || '');
+      const isInvalidClient =
+        oauthError === 'invalid_client' || /invalid_client/i.test(rawMsg);
+      const isOAuthAuthFailure =
+        isInvalidClient ||
+        oauthError === 'invalid_grant' ||
+        oauthError === 'unauthorized_client' ||
+        oauthError === 'access_denied' ||
+        status === 400 ||
+        status === 401 ||
+        status === 403 ||
+        /invalid_grant|unauthorized_client/i.test(rawMsg);
+
+      if (isInvalidClient) {
+        gmailErr.code = 'GMAIL_OAUTH_INVALID_CLIENT';
+      } else if (isOAuthAuthFailure && !gmailErr.code) {
+        gmailErr.code = 'GMAIL_OAUTH_ERROR';
+      }
+
       console.error('[EmailService] Gmail API send failed:', {
         event: meta.event || 'general',
         code: gmailErr?.code || 'GMAIL_API_ERROR',
-        status: gmailErr?.status || gmailErr?.response?.status || null,
-        message: gmailErr?.message || 'Gmail API request failed',
+        status,
+        oauthError: oauthError || null,
+        message: rawMsg || 'Gmail API request failed',
       });
-      // Fall through to SMTP / Resend fallback when available
-      if (customTestGmailClient && !validateSmtpConfig().configured && !(process.env.RESEND_API_KEY || '').trim()) {
+
+      // Never hide OAuth credential/client errors (e.g. 401 invalid_client) behind blocked SMTP or sandbox Resend
+      if (isOAuthAuthFailure) {
+        throw gmailErr;
+      }
+
+      if (
+        customTestGmailClient &&
+        !validateSmtpConfig().configured &&
+        !(process.env.RESEND_API_KEY || '').trim()
+      ) {
         throw gmailErr;
       }
     }
