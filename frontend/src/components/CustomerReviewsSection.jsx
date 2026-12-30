@@ -316,7 +316,7 @@ export default function CustomerReviewsSection({ products = [] }) {
             aria-hidden="true"
             className="relative mx-auto mt-3.5 h-[8px] w-[220px] rounded-full bg-stone-200/90 overflow-hidden"
           >
-            <div className="swara-heading-progress-bar absolute top-0 left-0 h-[8px] w-[159px] rounded-full bg-gradient-to-r from-[#D97706] via-[#EA580C] to-[#F59E0B]" />
+            <div className="swara-heading-progress-bar absolute top-0 left-0 h-[8px] w-[120px] rounded-full bg-gradient-to-r from-[#D97706] via-[#EA580C] to-[#F59E0B]" />
           </div>
           <p className="text-sm sm:text-base text-stone-600 mt-3">
             Little smiles, beautiful memories and happy customers.
