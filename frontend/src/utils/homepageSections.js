@@ -44,7 +44,7 @@ export const DEFAULT_HOMEPAGE_SECTIONS = {
         id: 'size-guide',
         title: 'Find Her Perfect Size',
         description:
-          'Find the perfect fit with our age-wise size guide for girls aged 1–12 years.',
+          'Find the perfect fit with our age-wise size guide for girls aged 8–12 years.',
         buttonText: 'Size Guide',
         action: 'size-guide',
         link: '/shop',

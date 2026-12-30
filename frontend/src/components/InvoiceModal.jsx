@@ -283,7 +283,7 @@ export default function InvoiceModal({ order: initialOrder, onClose }) {
                   Little Elegance, Big Traditions
                 </p>
                 <p className="text-[10px] sm:text-[11px] uppercase tracking-widest text-[#EFA4BC] font-semibold mt-0.5">
-                  Girls Ethnic Wear | 1–12 Years
+                  Girls Ethnic Wear | 8–12 Years
                 </p>
               </div>
             </div>

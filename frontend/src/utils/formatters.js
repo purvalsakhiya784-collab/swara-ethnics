@@ -86,14 +86,7 @@ export const getMinMaxPrice = (variants = []) => {
 export const getTotalStock = (variants = []) =>
   variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0);
 
-export const AGE_GROUPS = [
-  '1-2 Yrs',
-  '3-4 Yrs',
-  '5-6 Yrs',
-  '7-8 Yrs',
-  '9-10 Yrs',
-  '11-12 Yrs',
-];
+export const AGE_GROUPS = ['8–12 Years'];
 
 export const CATEGORIES = [
   'Navratri Special',

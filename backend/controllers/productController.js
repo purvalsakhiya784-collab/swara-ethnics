@@ -7,10 +7,37 @@ const {
 } = require('../utils/categoryHelpers');
 const { uploadProductImages, deleteProductImage } = require('../middleware/uploadMiddleware');
 
+const STANDARD_AGE_GROUP = '8–12 Years';
+const ALLOWED_AGE_GROUP_INPUTS = new Set([
+  '8–12 Years',
+  '8-12 Years',
+  '8-12 Yrs',
+  '8–12 Yrs',
+]);
+
 const AGE_GROUP_ALIASES = {
-  '9-12 Yrs': ['9-10 Yrs', '11-12 Yrs', '9-12 Yrs'],
-  '13+ Yrs': ['13+ Yrs', '13-14 Yrs', '13-15 Yrs'],
+  '8–12 Years': ['8–12 Years', '8-12 Years', '8-12 Yrs', '8–12 Yrs', '7-8 Yrs', '8-9 Yrs', '8-10 Yrs', '9-10 Yrs', '10-12 Yrs', '11-12 Yrs', '9-12 Yrs'],
+  '8-12 Yrs': ['8–12 Years', '8-12 Years', '8-12 Yrs', '8–12 Yrs', '7-8 Yrs', '8-9 Yrs', '8-10 Yrs', '9-10 Yrs', '10-12 Yrs', '11-12 Yrs', '9-12 Yrs'],
 };
+
+const normalizeValidatedVariants = (variants) =>
+  variants.map((v) => {
+    const rawAge = String(v?.ageGroup || STANDARD_AGE_GROUP).trim();
+    if (!ALLOWED_AGE_GROUP_INPUTS.has(rawAge)) {
+      const err = new Error('Only the 8–12 Years age range is supported');
+      err.statusCode = 400;
+      throw err;
+    }
+    return {
+      ...(v?._id ? { _id: v._id } : {}),
+      ageGroup: STANDARD_AGE_GROUP,
+      lengthInches: Number(v.lengthInches) || 0,
+      waistInches: Number(v.waistInches) || 0,
+      price: Number(v.price),
+      mrp: v.mrp ? Number(v.mrp) : undefined,
+      stock: Number(v.stock) || 0,
+    };
+  });
 
 const buildTextTermRegex = (term) => {
   const escaped = String(term || '')
@@ -430,6 +457,14 @@ const createProduct = async (req, res, next) => {
       return next(new Error('At least one age/size variant is required'));
     }
 
+    let normalizedVariants;
+    try {
+      normalizedVariants = normalizeValidatedVariants(variants);
+    } catch (validationErr) {
+      res.status(validationErr.statusCode || 400);
+      return next(validationErr);
+    }
+
     const uploadedImages = await uploadProductImages(req.files, req);
     const urlImages = Array.isArray(imageUrls)
       ? imageUrls
@@ -502,14 +537,7 @@ const createProduct = async (req, res, next) => {
       discountPrice:
         discountPrice !== undefined && discountPrice !== '' ? Number(discountPrice) : undefined,
       status: resolvedStatus,
-      variants: variants.map((v) => ({
-        ageGroup: v.ageGroup,
-        lengthInches: Number(v.lengthInches) || 0,
-        waistInches: Number(v.waistInches) || 0,
-        price: Number(v.price),
-        mrp: v.mrp ? Number(v.mrp) : undefined,
-        stock: Number(v.stock) || 0,
-      })),
+      variants: normalizedVariants,
       images,
       isFeatured: toBoolean(isFeatured, false),
       isNewArrival: toBoolean(isNewArrival, false),
@@ -651,15 +679,12 @@ const updateProduct = async (req, res, next) => {
         res.status(400);
         return next(new Error('At least one age/size variant is required'));
       }
-      product.variants = parsedVariants.map((v) => ({
-        _id: v._id,
-        ageGroup: v.ageGroup,
-        lengthInches: Number(v.lengthInches) || 0,
-        waistInches: Number(v.waistInches) || 0,
-        price: Number(v.price),
-        mrp: v.mrp ? Number(v.mrp) : undefined,
-        stock: Number(v.stock) || 0,
-      }));
+      try {
+        product.variants = normalizeValidatedVariants(parsedVariants);
+      } catch (validationErr) {
+        res.status(validationErr.statusCode || 400);
+        return next(validationErr);
+      }
     }
 
     const removeImageIds = parseJsonField(req.body.removeImageIds, []);

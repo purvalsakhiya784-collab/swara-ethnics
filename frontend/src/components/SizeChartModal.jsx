@@ -1,12 +1,7 @@
 import { X, Ruler } from 'lucide-react';
 
 const STANDARD_SIZE_CHART = [
-  { ageGroup: '1-2 Yrs', length: 18, waist: 19, chest: 20, height: '80 – 92 cm' },
-  { ageGroup: '3-4 Yrs', length: 22, waist: 21, chest: 22, height: '93 – 104 cm' },
-  { ageGroup: '5-6 Yrs', length: 26, waist: 23, chest: 24, height: '105 – 116 cm' },
-  { ageGroup: '7-8 Yrs', length: 30, waist: 25, chest: 26, height: '117 – 128 cm' },
-  { ageGroup: '9-10 Yrs', length: 34, waist: 27, chest: 28, height: '129 – 140 cm' },
-  { ageGroup: '11-12 Yrs', length: 37, waist: 29, chest: 30, height: '141 – 152 cm' },
+  { ageGroup: '8–12 Years', length: 34, waist: 27, chest: 28, height: '129 – 152 cm' },
 ];
 
 export default function SizeChartModal({ isOpen, onClose, variants = [] }) {

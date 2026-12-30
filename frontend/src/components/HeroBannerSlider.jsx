@@ -283,7 +283,7 @@ export default function HeroBannerSlider({
                         {slide.offerCard2Eyebrow || 'Age-Wise Fit'}
                       </p>
                       <p className="font-display text-xs sm:text-base lg:text-lg font-bold leading-snug line-clamp-1">
-                        {slide.offerCard2Title || '1 to 12 Yrs'}
+                        {slide.offerCard2Title || '8–12 Years'}
                       </p>
                       <p className="text-[10px] sm:text-[11px] text-amber-100/80 line-clamp-2 sm:line-clamp-3">
                         {slide.offerCard2Body ||

@@ -10,7 +10,7 @@ import {
   formatINR,
 } from '../utils/formatters';
 
-const FILTER_AGES = [...AGE_GROUPS, '9-12 Yrs'];
+const FILTER_AGES = ['8–12 Years'];
 
 export default function ShopPage() {
   const [searchParams, setSearchParams] = useSearchParams();

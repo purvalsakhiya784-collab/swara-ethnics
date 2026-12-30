@@ -28,7 +28,7 @@ const heroBannerSchema = new mongoose.Schema(
       default: 'Zero itch lining gentle on delicate skin for long Garba nights.',
     },
     offerCard2Eyebrow: { type: String, trim: true, default: 'Age-Wise Fit' },
-    offerCard2Title: { type: String, trim: true, default: '1 to 12 Yrs' },
+    offerCard2Title: { type: String, trim: true, default: '8–12 Years' },
     offerCard2Body: {
       type: String,
       trim: true,

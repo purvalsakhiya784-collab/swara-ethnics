@@ -11,14 +11,15 @@ export default function Footer() {
           </h3>
           <p className="mt-3 text-sm text-amber-100/80 max-w-md leading-relaxed">
             A family-owned studio from Gujarat crafting joyful, breathable, and authentic
-            kids Chaniya Cholis for Navratri, family weddings, and festive milestones.
+            girls Chaniya Cholis and ethnic wear for ages 8–12 years — perfect for Navratri,
+            family weddings, and festive milestones.
           </p>
           <div className="mt-4 flex flex-wrap gap-3 text-xs">
             <span className="px-3 py-1 rounded-full bg-white/10 border border-amber-300/20">
               100% Cotton Lining
             </span>
             <span className="px-3 py-1 rounded-full bg-white/10 border border-amber-300/20">
-              Age 1 to 12 Yrs Sizing
+              8–12 Years
             </span>
             <span className="px-3 py-1 rounded-full bg-white/10 border border-amber-300/20">
               Pan-India COD

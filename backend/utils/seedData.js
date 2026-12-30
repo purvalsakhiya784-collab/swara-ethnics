@@ -175,9 +175,9 @@ const seedDatabase = async ({ silent = false } = {}) => {
         { url: '/uploads/samples/coord-magenta-5.jpg', public_id: '' },
       ],
       variants: [
-        { ageGroup: '3-4 Yrs', lengthInches: 24, waistInches: 21, price: 1199, mrp: 1599, stock: 8 },
-        { ageGroup: '5-6 Yrs', lengthInches: 26, waistInches: 22, price: 1299, mrp: 1699, stock: 10 },
-        { ageGroup: '7-8 Yrs', lengthInches: 29, waistInches: 24, price: 1399, mrp: 1799, stock: 7 },
+        { ageGroup: '8–12 Years', lengthInches: 24, waistInches: 21, price: 1199, mrp: 1599, stock: 8 },
+        { ageGroup: '8–12 Years', lengthInches: 26, waistInches: 22, price: 1299, mrp: 1699, stock: 10 },
+        { ageGroup: '8–12 Years', lengthInches: 29, waistInches: 24, price: 1399, mrp: 1799, stock: 7 },
       ],
     },
     {
@@ -208,9 +208,9 @@ const seedDatabase = async ({ silent = false } = {}) => {
         { url: '/uploads/samples/coord-wine-2.jpg', public_id: '' },
       ],
       variants: [
-        { ageGroup: '3-4 Yrs', lengthInches: 24, waistInches: 21, price: 1199, mrp: 1599, stock: 6 },
-        { ageGroup: '5-6 Yrs', lengthInches: 26, waistInches: 22, price: 1299, mrp: 1699, stock: 9 },
-        { ageGroup: '7-8 Yrs', lengthInches: 29, waistInches: 24, price: 1399, mrp: 1799, stock: 5 },
+        { ageGroup: '8–12 Years', lengthInches: 24, waistInches: 21, price: 1199, mrp: 1599, stock: 6 },
+        { ageGroup: '8–12 Years', lengthInches: 26, waistInches: 22, price: 1299, mrp: 1699, stock: 9 },
+        { ageGroup: '8–12 Years', lengthInches: 29, waistInches: 24, price: 1399, mrp: 1799, stock: 5 },
       ],
     },
     {
@@ -243,9 +243,9 @@ const seedDatabase = async ({ silent = false } = {}) => {
         { url: '/uploads/samples/coord-floral-pink-4.jpg', public_id: '' },
       ],
       variants: [
-        { ageGroup: '3-4 Yrs', lengthInches: 25, waistInches: 21, price: 1349, mrp: 1799, stock: 7 },
-        { ageGroup: '5-6 Yrs', lengthInches: 27, waistInches: 22, price: 1449, mrp: 1899, stock: 8 },
-        { ageGroup: '7-8 Yrs', lengthInches: 30, waistInches: 24, price: 1549, mrp: 1999, stock: 6 },
+        { ageGroup: '8–12 Years', lengthInches: 25, waistInches: 21, price: 1349, mrp: 1799, stock: 7 },
+        { ageGroup: '8–12 Years', lengthInches: 27, waistInches: 22, price: 1449, mrp: 1899, stock: 8 },
+        { ageGroup: '8–12 Years', lengthInches: 30, waistInches: 24, price: 1549, mrp: 1999, stock: 6 },
       ],
     },
     {
@@ -273,9 +273,9 @@ const seedDatabase = async ({ silent = false } = {}) => {
       searchKeywords: ['monochrome floral girls set', 'hibiscus coord set', 'girls palazzo'],
       images: [{ url: '/uploads/samples/coord-floral-mono-1.jpg', public_id: '' }],
       variants: [
-        { ageGroup: '3-4 Yrs', lengthInches: 25, waistInches: 21, price: 1349, mrp: 1799, stock: 5 },
-        { ageGroup: '5-6 Yrs', lengthInches: 27, waistInches: 22, price: 1449, mrp: 1899, stock: 7 },
-        { ageGroup: '7-8 Yrs', lengthInches: 30, waistInches: 24, price: 1549, mrp: 1999, stock: 4 },
+        { ageGroup: '8–12 Years', lengthInches: 25, waistInches: 21, price: 1349, mrp: 1799, stock: 5 },
+        { ageGroup: '8–12 Years', lengthInches: 27, waistInches: 22, price: 1449, mrp: 1899, stock: 7 },
+        { ageGroup: '8–12 Years', lengthInches: 30, waistInches: 24, price: 1549, mrp: 1999, stock: 4 },
       ],
     },
   ];
@@ -302,7 +302,7 @@ const seedDatabase = async ({ silent = false } = {}) => {
           product: createdProducts[0]._id,
           name: createdProducts[0].name,
           image: createdProducts[0].images[0].url,
-          ageGroup: '5-6 Yrs',
+          ageGroup: '8–12 Years',
           price: 1699,
           quantity: 1,
         },
@@ -328,7 +328,7 @@ const seedDatabase = async ({ silent = false } = {}) => {
           product: createdProducts[2]._id,
           name: createdProducts[2].name,
           image: createdProducts[2].images[0].url,
-          ageGroup: '7-8 Yrs',
+          ageGroup: '8–12 Years',
           price: 2499,
           quantity: 1,
         },
@@ -354,7 +354,7 @@ const seedDatabase = async ({ silent = false } = {}) => {
           product: createdProducts[1]._id,
           name: createdProducts[1].name,
           image: createdProducts[1].images[0].url,
-          ageGroup: '3-4 Yrs',
+          ageGroup: '8–12 Years',
           price: 1349,
           quantity: 2,
         },

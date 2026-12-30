@@ -22,13 +22,7 @@ export const GIRLS_MENU_COLUMNS = [
   {
     title: 'Shop by Age',
     items: [
-      { label: '1–2 Years', to: '/shop?ageGroup=1-2+Yrs' },
-      { label: '3–4 Years', to: '/shop?ageGroup=3-4+Yrs' },
-      { label: '5–6 Years', to: '/shop?ageGroup=5-6+Yrs' },
-      { label: '7–8 Years', to: '/shop?ageGroup=7-8+Yrs' },
-      { label: '9–10 Years', to: '/shop?ageGroup=9-10+Yrs' },
-      { label: '11–12 Years', to: '/shop?ageGroup=11-12+Yrs' },
-      { label: '13+ Years', to: '/shop?ageGroup=13%2B+Yrs' },
+      { label: '8–12 Years', to: '/shop?ageGroup=8%E2%80%9312+Years' },
     ],
   },
   {

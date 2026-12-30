@@ -212,7 +212,7 @@ export default function AdminDashboardPage() {
   return (
     <AdminLayout
       title="Swara Ethnics Dashboard"
-      subtitle="Girls Kids Ethnic Wear (1–12 Years) • Live Store Analytics & Operations"
+      subtitle="Girls Kids Ethnic Wear (8–12 Years) • Live Store Analytics & Operations"
       actions={
         <AdminRefreshButton
           onRefresh={() => loadDashboard({ isManual: true })}

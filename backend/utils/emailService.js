@@ -558,7 +558,7 @@ const sendEmail = async ({ to, subject, text, html, meta = {} }) => {
 
 const wrapSwaraEmailLayout = ({
   headerTitle = 'SWARA ETHNICS',
-  headerSubtitle = 'Traditional Elegance for Little Stars • Girls Ethnic Wear (1–12 Years)',
+  headerSubtitle = 'Traditional Elegance for Little Stars • Girls Ethnic Wear (8–12 Years)',
   badge = '',
   heading,
   bodyHtml,
@@ -748,7 +748,7 @@ const sendWelcomeEmail = async ({ to, name }) => {
       Thank you for joining <strong>Swara Ethnics</strong>! Your customer account is active and ready.
     </p>
     <p style="margin:0 0 14px;font-size:14px;line-height:1.65;color:#44403C;">
-      Discover handcrafted kids Chaniya Cholis, Navratri collections, and comfortable festive ethnic wear designed for girls aged 1–12 years.
+      Discover handcrafted kids Chaniya Cholis, Navratri collections, and comfortable festive ethnic wear designed for girls aged 8–12 years.
     </p>
     <div style="background-color:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:12px 14px;font-size:12px;line-height:1.55;color:#78350F;">
       Need help choosing the right size? Our family studio team is happy to help on WhatsApp anytime.

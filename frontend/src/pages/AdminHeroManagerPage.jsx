@@ -26,7 +26,7 @@ const EMPTY_BANNER = {
   highlightedText: 'Festive Stars',
   subtitle: 'Navratri & Wedding Collection 2026',
   description:
-    'Designed by our family studio in Gujarat with authentic mirror work, Gamthi embroidery, and ultra-soft cotton lining so kids twirl comfortably from 1 to 12 years.',
+    'Designed by our family studio in Gujarat with authentic mirror work, Gamthi embroidery, and ultra-soft cotton lining for girls aged 8 to 12 years.',
   buttonText: 'Shop Navratri Collection',
   buttonUrl: '/shop?category=Navratri+Special',
   secondaryButtonText: 'Explore Wedding Wear',
@@ -39,7 +39,7 @@ const EMPTY_BANNER = {
   offerCard1Title: '100% Cotton Inner',
   offerCard1Body: 'Zero itch lining gentle on delicate skin for long Garba nights.',
   offerCard2Eyebrow: 'Age-Wise Fit',
-  offerCard2Title: '1 to 12 Yrs',
+  offerCard2Title: '8–12 Years',
   offerCard2Body: 'Adjustable drawstring waist & exact lehenga lengths in inches.',
   headingColor: '#FFFBEB',
   subtitleColor: '#FDE68A',
@@ -593,7 +593,7 @@ export default function AdminHeroManagerPage() {
                     type="text"
                     value={form.offerCard2Title}
                     onChange={(e) => setForm({ ...form, offerCard2Title: e.target.value })}
-                    placeholder="Heading (e.g. 1 to 12 Yrs)"
+                    placeholder="Heading (e.g. 8–12 Years)"
                     className="w-full px-2.5 py-1.5 text-xs bg-white border rounded-lg"
                   />
                   <input

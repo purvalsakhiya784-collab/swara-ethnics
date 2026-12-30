@@ -11,14 +11,14 @@ const DEFAULT_TERMS_SECTIONS = [
     slug: 'eligibility-to-use',
     title: 'Eligibility to Use Website',
     content:
-      'Purchases on Swara Ethnics may only be made by individuals who are 18 years of age or older and legally competent to enter into a binding contract under the Indian Contract Act, 1872. Since our collections are designed for girls aged 1 to 12 years, all orders must be placed and supervised by a parent or legal guardian.',
+      'Purchases on Swara Ethnics may only be made by individuals who are 18 years of age or older and legally competent to enter into a binding contract under the Indian Contract Act, 1872. Since our collections are designed for girls aged 8 to 12 years, all orders must be placed and supervised by a parent or legal guardian.',
   },
   {
     sectionNumber: 3,
     slug: 'about-swara-ethnics-and-products',
     title: 'About Swara Ethnics & Product Nature',
     content:
-      'Swara Ethnics is a girls-only kids ethnic wear studio based in Ahmedabad, Gujarat, specializing in handcrafted Chaniya Cholis, Lehenga Cholis, festive co-ord sets, and traditional occasion wear for ages 1–12 years. Minor artisanal variations in hand embroidery, mirror placement, or threadwork are inherent to authentic craftsmanship and do not constitute defects.',
+      'Swara Ethnics is a girls-only kids ethnic wear studio based in Ahmedabad, Gujarat, specializing in handcrafted Chaniya Cholis, Lehenga Cholis, festive co-ord sets, and traditional occasion wear for ages 8–12 years. Minor artisanal variations in hand embroidery, mirror placement, or threadwork are inherent to authentic craftsmanship and do not constitute defects.',
   },
   {
     sectionNumber: 4,

@@ -30,9 +30,9 @@ const SUGGESTED_CATEGORIES = [
 ];
 
 const EMPTY_VARIANT = (price = 1299, mrp = 1699) => ({
-  ageGroup: '3-4 Yrs',
-  lengthInches: 22,
-  waistInches: 21,
+  ageGroup: '8–12 Years',
+  lengthInches: 34,
+  waistInches: 27,
   price,
   mrp,
   stock: 5,
@@ -101,7 +101,7 @@ const buildInitialForm = (product) => {
     showOnHomepage: Boolean(product.showOnHomepage),
     variants:
       product.variants?.length > 0
-        ? product.variants.map((v) => ({ ...v }))
+        ? product.variants.map((v) => ({ ...v, ageGroup: '8–12 Years' }))
         : [EMPTY_VARIANT()],
     imageUrlsText: '',
   };
@@ -1102,7 +1102,6 @@ export default function ProductFormModal({
                             {ag}
                           </option>
                         ))}
-                        <option value="Free Size">Free Size</option>
                       </select>
                     </div>
                     <div>

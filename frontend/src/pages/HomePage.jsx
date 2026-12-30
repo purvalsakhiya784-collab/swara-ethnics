@@ -50,7 +50,7 @@ const HERO_SLIDES = [
     titleStart: 'Handcrafted Chaniya Cholis for Little',
     titleHighlight: 'Festive Stars',
     subtext:
-      'Designed by our family studio in Gujarat with authentic mirror work, Gamthi embroidery, and ultra-soft cotton lining so kids twirl comfortably from 1 to 12 years.',
+      'Designed by our family studio in Gujarat with authentic mirror work, Gamthi embroidery, and ultra-soft cotton lining so girls aged 8 to 12 years celebrate every occasion in style.',
     primaryCta: {
       label: 'Shop Navratri Collection',
       to: '/shop?category=Navratri+Special',
@@ -67,7 +67,7 @@ const HERO_SLIDES = [
       },
       {
         eyebrow: 'Age-Wise Fit',
-        title: '1 to 12 Yrs',
+        title: '8–12 Years',
         body: 'Adjustable drawstring waist & exact lehenga lengths in inches.',
       },
     ],

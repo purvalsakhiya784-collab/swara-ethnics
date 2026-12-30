@@ -4,7 +4,7 @@ const storeSettingSchema = new mongoose.Schema(
   {
     key: { type: String, unique: true, default: 'default' },
     storeName: { type: String, trim: true, default: 'Swara Ethnics' },
-    tagline: { type: String, trim: true, default: 'Girls Kids Ethnic Wear (1–12 Years)' },
+    tagline: { type: String, trim: true, default: 'Girls Kids Ethnic Wear (8–12 Years)' },
     whatsappNumber: { type: String, trim: true, default: '919925917011' },
     supportEmail: { type: String, trim: true, default: 'support@swaraethnics.in' },
     businessAddress: { type: String, trim: true, default: 'CG Road, Ahmedabad, Gujarat 380009' },

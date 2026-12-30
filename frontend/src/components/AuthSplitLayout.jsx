@@ -64,7 +64,7 @@ export default function AuthSplitLayout({ children }) {
             <div className="space-y-1">
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#8B1E3F]/80 border border-[#FBBF24]/30 text-[10px] font-bold uppercase tracking-wider text-[#FCE4EC]">
                 <HeartHandshake className="w-3 h-3 text-[#FBBF24]" />
-                Ages 1–12 Years
+                Ages 8–12 Years
               </span>
               <p className="text-sm font-semibold text-white">
                 Handcrafted Chaniya Cholis &amp; Festive Kidswear

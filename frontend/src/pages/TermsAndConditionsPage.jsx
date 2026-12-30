@@ -157,7 +157,7 @@ export default function TermsAndConditionsPage() {
           <div className="space-y-2.5 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-amber-300/30 text-xs font-semibold text-amber-200">
               <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
-              Official Store Policy • Girls Ethnic Wear (Ages 1–12 Years)
+              Official Store Policy • Girls Ethnic Wear (Ages 8–12 Years)
             </div>
             <h1 className="font-display text-3xl sm:text-4xl font-bold text-amber-50">
               {policy.title || 'Terms & Conditions'}
