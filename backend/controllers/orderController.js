@@ -18,50 +18,81 @@ const {
   sendPaymentFailureEmail,
   sendAdminNewOrderEmail,
   sendAdminOrderCancelledEmail,
+  validateSmtpConfig,
+  getGmailApiConfig,
 } = require('../utils/emailService');
 
-const dispatchEmailSafely = (label, fn) => {
-  Promise.resolve()
-    .then(fn)
-    .catch((err) => {
-      console.error(`[EmailService] ${label} failed:`, {
-        code: err?.code || 'EMAIL_ERROR',
-        message: err?.message || 'Email dispatch failed',
-      });
-    });
-};
+const inFlightOrderEmails = new Set();
 
-const claimOrderEmailEvent = async (order, eventKey) => {
-  if (!order || !eventKey) return false;
+const isOrderEmailSent = (order, eventKey) => {
+  if (!order || !eventKey) return true;
   const sentList = Array.isArray(order.emailNotificationsSent)
     ? order.emailNotificationsSent
     : [];
-  if (sentList.includes(eventKey)) {
-    return false;
-  }
+  if (sentList.includes(eventKey)) return true;
+  if (order._id && inFlightOrderEmails.has(`${order._id}:${eventKey}`)) return true;
+  return false;
+};
 
+const markOrderEmailSent = async (order, eventKey) => {
+  if (!order || !eventKey) return;
+  const sentList = Array.isArray(order.emailNotificationsSent)
+    ? order.emailNotificationsSent
+    : [];
+  if (!sentList.includes(eventKey)) {
+    order.emailNotificationsSent = [...sentList, eventKey];
+  }
   if (
     order._id &&
     typeof Order.updateOne === 'function' &&
     (mongoose.connection.readyState === 1 || Order.__isMocked === true)
   ) {
-    try {
-      const res = await Order.updateOne(
-        { _id: order._id, emailNotificationsSent: { $ne: eventKey } },
-        { $addToSet: { emailNotificationsSent: eventKey } }
-      );
-      if (res && typeof res.modifiedCount === 'number' && res.modifiedCount === 0) {
-        return false;
-      }
-      order.emailNotificationsSent = [...sentList, eventKey];
-      return true;
-    } catch {
-      // fall back to in-memory dedup below
-    }
+    await Order.updateOne(
+      { _id: order._id },
+      { $addToSet: { emailNotificationsSent: eventKey } }
+    ).catch(() => {});
   }
+};
 
-  order.emailNotificationsSent = [...sentList, eventKey];
-  return true;
+const dispatchOrderEmail = ({ event, recipientType, order, eventKey, sendFn }) => {
+  const lockKey = order?._id && eventKey ? `${order._id}:${eventKey}` : null;
+  if (eventKey && isOrderEmailSent(order, eventKey)) {
+    return;
+  }
+  if (lockKey) inFlightOrderEmails.add(lockKey);
+
+  Promise.resolve()
+    .then(async () => {
+      const result = await sendFn();
+      if (result?.delivered !== true) {
+        throw new Error('Email provider did not confirm delivery acceptance');
+      }
+      if (eventKey) {
+        await markOrderEmailSent(order, eventKey);
+      }
+      console.info('[EmailAudit] Delivered:', {
+        event,
+        recipientType,
+        orderId: order?.orderId || null,
+        provider: result?.transport || 'unknown',
+        status: 'accepted',
+        delivered: true,
+      });
+    })
+    .catch((err) => {
+      console.error('[EmailAudit] Delivery failed:', {
+        event,
+        recipientType,
+        orderId: order?.orderId || null,
+        provider: err?.code === 'RESEND_API_ERROR' ? 'resend' : 'smtp',
+        status: err?.status || err?.code || 'ERROR',
+        delivered: false,
+        reason: err?.message || 'Email dispatch failed',
+      });
+    })
+    .finally(() => {
+      if (lockKey) inFlightOrderEmails.delete(lockKey);
+    });
 };
 
 const resolveOrderCustomerContact = async (order, reqUser = null) => {
@@ -547,29 +578,46 @@ const createOrder = async (req, res, next) => {
       });
     }
 
-    dispatchEmailSafely('order_confirmation_and_admin_alert', async () => {
-      const contact = await resolveOrderCustomerContact(order, req.user);
-      if (contact.email && (await claimOrderEmailEvent(order, 'order_confirmation'))) {
-        await sendOrderConfirmationEmail({
-          to: contact.email,
-          customerName: contact.name,
-          order,
-        });
-      }
-      const adminEmails = await resolveAdminNotificationEmails();
-      if (adminEmails.length > 0 && (await claimOrderEmailEvent(order, 'admin_new_order'))) {
-        await Promise.all(
-          adminEmails.map((adminEmail) =>
-            sendAdminNewOrderEmail({
-              to: adminEmail,
-              order,
-              customerName: contact.name,
-              customerEmail: contact.email,
-            })
-          )
-        );
-      }
-    });
+    const contact = await resolveOrderCustomerContact(order, req.user);
+    if (contact.email) {
+      dispatchOrderEmail({
+        event: 'order_placed',
+        recipientType: 'customer',
+        order,
+        eventKey: 'order_confirmation',
+        sendFn: () =>
+          sendOrderConfirmationEmail({
+            to: contact.email,
+            customerName: contact.name,
+            order,
+          }),
+      });
+    }
+    resolveAdminNotificationEmails()
+      .then((adminEmails) => {
+        if (adminEmails.length > 0) {
+          dispatchOrderEmail({
+            event: 'admin_new_order',
+            recipientType: 'admin',
+            order,
+            eventKey: 'admin_new_order',
+            sendFn: async () => {
+              const results = await Promise.all(
+                adminEmails.map((adminEmail) =>
+                  sendAdminNewOrderEmail({
+                    to: adminEmail,
+                    order,
+                    customerName: contact.name,
+                    customerEmail: contact.email,
+                  })
+                )
+              );
+              return results[0] || { delivered: false };
+            },
+          });
+        }
+      })
+      .catch(() => {});
 
     res.status(201).json({
       order,
@@ -605,21 +653,27 @@ const verifyRazorpayPayment = async (req, res, next) => {
       .digest('hex');
 
     const previousPaymentStatus = order.paymentStatus;
+    const previousOrderStatus = order.orderStatus;
     if (expectedSignature !== razorpay_signature) {
       order.paymentStatus = 'Failed';
       await order.save();
       if (previousPaymentStatus !== 'Failed') {
-        dispatchEmailSafely('razorpay_payment_failed', async () => {
-          const contact = await resolveOrderCustomerContact(order, req.user);
-          if (contact.email && (await claimOrderEmailEvent(order, 'payment:Failed'))) {
-            await sendPaymentFailureEmail({
-              to: contact.email,
-              customerName: contact.name,
-              order,
-              reason: 'Invalid Razorpay payment signature',
-            });
-          }
-        });
+        const contact = await resolveOrderCustomerContact(order, req.user);
+        if (contact.email) {
+          dispatchOrderEmail({
+            event: 'payment_failed',
+            recipientType: 'customer',
+            order,
+            eventKey: 'payment:Failed',
+            sendFn: () =>
+              sendPaymentFailureEmail({
+                to: contact.email,
+                customerName: contact.name,
+                order,
+                reason: 'Invalid Razorpay payment signature',
+              }),
+          });
+        }
       }
       res.status(400);
       return next(new Error('Invalid payment signature'));
@@ -633,16 +687,35 @@ const verifyRazorpayPayment = async (req, res, next) => {
     await order.save();
 
     if (previousPaymentStatus !== 'Paid') {
-      dispatchEmailSafely('razorpay_payment_success', async () => {
-        const contact = await resolveOrderCustomerContact(order, req.user);
-        if (contact.email && (await claimOrderEmailEvent(order, 'payment:Paid'))) {
-          await sendPaymentSuccessEmail({
-            to: contact.email,
-            customerName: contact.name,
+      const contact = await resolveOrderCustomerContact(order, req.user);
+      if (contact.email) {
+        dispatchOrderEmail({
+          event: 'payment_success',
+          recipientType: 'customer',
+          order,
+          eventKey: 'payment:Paid',
+          sendFn: () =>
+            sendPaymentSuccessEmail({
+              to: contact.email,
+              customerName: contact.name,
+              order,
+            }),
+        });
+        if (order.orderStatus === 'Confirmed' && previousOrderStatus !== 'Confirmed') {
+          dispatchOrderEmail({
+            event: 'order_confirmed',
+            recipientType: 'customer',
             order,
+            eventKey: 'status:Confirmed',
+            sendFn: () =>
+              sendOrderStatusUpdateEmail({
+                to: contact.email,
+                customerName: contact.name,
+                order,
+              }),
           });
         }
-      });
+      }
     }
 
     res.json({ order });
@@ -967,70 +1040,88 @@ const updateOrderStatusAdmin = async (req, res, next) => {
         'Cancelled',
       ]);
       if (emailableStatuses.has(orderStatus)) {
-        dispatchEmailSafely(`order_status_${orderStatus}`, async () => {
-          const contact = await resolveOrderCustomerContact(updated);
-          if (!contact.email) return;
-          const claimed = await claimOrderEmailEvent(updated, `status:${orderStatus}`);
-          if (!claimed) return;
-          if (orderStatus === 'Cancelled') {
-            await sendOrderCancelledEmail({
-              to: contact.email,
-              customerName: contact.name,
-              order: updated,
-            });
-          } else {
-            await sendOrderStatusUpdateEmail({
-              to: contact.email,
-              customerName: contact.name,
-              order: updated,
-            });
-          }
-        });
-        if (orderStatus === 'Cancelled') {
-          dispatchEmailSafely('admin_order_cancelled', async () => {
-            const adminEmails = await resolveAdminNotificationEmails();
-            if (adminEmails.length > 0 && (await claimOrderEmailEvent(updated, 'admin:status:Cancelled'))) {
-              const contact = await resolveOrderCustomerContact(updated);
-              await Promise.all(
-                adminEmails.map((adminEmail) =>
-                  sendAdminOrderCancelledEmail({
-                    to: adminEmail,
-                    order: updated,
+        const contact = await resolveOrderCustomerContact(updated);
+        if (contact.email) {
+          dispatchOrderEmail({
+            event: `order_status_${orderStatus}`,
+            recipientType: 'customer',
+            order: updated,
+            eventKey: `status:${orderStatus}`,
+            sendFn: () =>
+              orderStatus === 'Cancelled'
+                ? sendOrderCancelledEmail({
+                    to: contact.email,
                     customerName: contact.name,
-                    customerEmail: contact.email,
+                    order: updated,
                   })
-                )
-              );
-            }
+                : sendOrderStatusUpdateEmail({
+                    to: contact.email,
+                    customerName: contact.name,
+                    order: updated,
+                  }),
           });
+        }
+        if (orderStatus === 'Cancelled') {
+          resolveAdminNotificationEmails()
+            .then((adminEmails) => {
+              if (adminEmails.length > 0) {
+                dispatchOrderEmail({
+                  event: 'admin_order_cancelled',
+                  recipientType: 'admin',
+                  order: updated,
+                  eventKey: 'admin:status:Cancelled',
+                  sendFn: async () => {
+                    const results = await Promise.all(
+                      adminEmails.map((adminEmail) =>
+                        sendAdminOrderCancelledEmail({
+                          to: adminEmail,
+                          order: updated,
+                          customerName: contact.name,
+                          customerEmail: contact.email,
+                        })
+                      )
+                    );
+                    return results[0] || { delivered: false };
+                  },
+                });
+              }
+            })
+            .catch(() => {});
         }
       }
     }
 
     if (paymentStatus && paymentStatus !== previousPaymentStatus) {
-      if (paymentStatus === 'Paid') {
-        dispatchEmailSafely('admin_payment_paid', async () => {
-          const contact = await resolveOrderCustomerContact(updated);
-          if (contact.email && (await claimOrderEmailEvent(updated, 'payment:Paid'))) {
-            await sendPaymentSuccessEmail({
-              to: contact.email,
-              customerName: contact.name,
-              order: updated,
-            });
-          }
-        });
-      } else if (['Failed', 'Rejected'].includes(paymentStatus)) {
-        dispatchEmailSafely(`admin_payment_${paymentStatus}`, async () => {
-          const contact = await resolveOrderCustomerContact(updated);
-          if (contact.email && (await claimOrderEmailEvent(updated, `payment:${paymentStatus}`))) {
-            await sendPaymentFailureEmail({
-              to: contact.email,
-              customerName: contact.name,
-              order: updated,
-              reason: updated.paymentRejectionReason || '',
-            });
-          }
-        });
+      const contact = await resolveOrderCustomerContact(updated);
+      if (contact.email) {
+        if (paymentStatus === 'Paid') {
+          dispatchOrderEmail({
+            event: 'payment_success',
+            recipientType: 'customer',
+            order: updated,
+            eventKey: 'payment:Paid',
+            sendFn: () =>
+              sendPaymentSuccessEmail({
+                to: contact.email,
+                customerName: contact.name,
+                order: updated,
+              }),
+          });
+        } else if (['Failed', 'Rejected'].includes(paymentStatus)) {
+          dispatchOrderEmail({
+            event: `payment_${paymentStatus.toLowerCase()}`,
+            recipientType: 'customer',
+            order: updated,
+            eventKey: `payment:${paymentStatus}`,
+            sendFn: () =>
+              sendPaymentFailureEmail({
+                to: contact.email,
+                customerName: contact.name,
+                order: updated,
+                reason: updated.paymentRejectionReason || '',
+              }),
+          });
+        }
       }
     }
 
@@ -1194,23 +1285,35 @@ const approveOrderPaymentAdmin = async (req, res, next) => {
       });
     }
 
-    dispatchEmailSafely('approve_order_payment', async () => {
-      const contact = await resolveOrderCustomerContact(updated);
-      if (contact.email && (await claimOrderEmailEvent(updated, 'payment:Paid'))) {
-        await sendPaymentSuccessEmail({
-          to: contact.email,
-          customerName: contact.name,
+    const contact = await resolveOrderCustomerContact(updated);
+    if (contact.email) {
+      dispatchOrderEmail({
+        event: 'payment_success',
+        recipientType: 'customer',
+        order: updated,
+        eventKey: 'payment:Paid',
+        sendFn: () =>
+          sendPaymentSuccessEmail({
+            to: contact.email,
+            customerName: contact.name,
+            order: updated,
+          }),
+      });
+      if (previousStatus !== 'Confirmed') {
+        dispatchOrderEmail({
+          event: 'order_confirmed',
+          recipientType: 'customer',
           order: updated,
+          eventKey: 'status:Confirmed',
+          sendFn: () =>
+            sendOrderStatusUpdateEmail({
+              to: contact.email,
+              customerName: contact.name,
+              order: updated,
+            }),
         });
       }
-      if (contact.email && previousStatus !== 'Confirmed' && (await claimOrderEmailEvent(updated, 'status:Confirmed'))) {
-        await sendOrderStatusUpdateEmail({
-          to: contact.email,
-          customerName: contact.name,
-          order: updated,
-        });
-      }
-    });
+    }
 
     res.json({ order: updated, message: 'Payment approved and order confirmed' });
   } catch (err) {
@@ -1264,22 +1367,54 @@ const rejectOrderPaymentAdmin = async (req, res, next) => {
       });
     }
 
-    dispatchEmailSafely('reject_order_payment', async () => {
-      const contact = await resolveOrderCustomerContact(updated);
-      if (contact.email) {
-        await sendPaymentFailureEmail({
-          to: contact.email,
-          customerName: contact.name,
-          order: updated,
-          reason,
-        });
-      }
-    });
+    const contact = await resolveOrderCustomerContact(updated);
+    if (contact.email) {
+      dispatchOrderEmail({
+        event: 'payment_rejected',
+        recipientType: 'customer',
+        order: updated,
+        sendFn: () =>
+          sendPaymentFailureEmail({
+            to: contact.email,
+            customerName: contact.name,
+            order: updated,
+            reason,
+          }),
+      });
+    }
 
     res.json({ order: updated, message: 'Payment rejected and customer notified' });
   } catch (err) {
     next(err);
   }
+};
+
+const getEmailDiagnosticsAdmin = async (req, res) => {
+  const smtp = validateSmtpConfig();
+  const gmail = getGmailApiConfig();
+  const resendFrom =
+    (process.env.RESEND_FROM || '').trim() ||
+    (process.env.EMAIL_FROM || '').trim() ||
+    'onboarding@resend.dev';
+  const adminEmails = await resolveAdminNotificationEmails();
+  res.json({
+    gmailApi: {
+      configured: gmail.configured,
+      hasClientId: Boolean(gmail.clientId),
+      hasClientSecret: Boolean(gmail.clientSecret),
+      hasRefreshToken: Boolean(gmail.refreshToken),
+      hasUser: Boolean(gmail.user),
+      userDomain: gmail.user.includes('@') ? gmail.user.split('@')[1] : 'unset',
+    },
+    smtp,
+    resend: {
+      configured: Boolean((process.env.RESEND_API_KEY || '').trim()),
+      fromDomain: resendFrom.includes('@') ? resendFrom.split('@')[1].replace('>', '').trim() : 'unknown',
+      usesSandboxSender: resendFrom.includes('onboarding@resend.dev'),
+    },
+    adminNotificationConfigured: Boolean((process.env.ADMIN_NOTIFICATION_EMAIL || '').trim()),
+    adminRecipientCount: adminEmails.length,
+  });
 };
 
 module.exports = {
@@ -1297,4 +1432,5 @@ module.exports = {
   updateOrderStatusAdmin,
   approveOrderPaymentAdmin,
   rejectOrderPaymentAdmin,
+  getEmailDiagnosticsAdmin,
 };

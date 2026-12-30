@@ -23,8 +23,12 @@ const TermsAcceptance = require('../models/TermsAcceptance');
 const {
   setEmailSenderForTests,
   setTransporterForTests,
+  setGmailClientForTests,
   resetTransporterCache,
   validateSmtpConfig,
+  isGmailApiConfigured,
+  buildMimeMessage,
+  encodeBase64Url,
   logSmtpStartupDiagnostic,
   sendEmail,
   sendAdminResetOtpEmail,
@@ -187,6 +191,7 @@ describe('Nodemailer Email Notification System Tests', () => {
   });
 
   after(async () => {
+    setGmailClientForTests(null);
     setTransporterForTests(null);
     setEmailSenderForTests(null);
     resetTransporterCache();
@@ -200,6 +205,7 @@ describe('Nodemailer Email Notification System Tests', () => {
     productStore.clear();
     sentMails.length = 0;
     shouldTransporterFail = false;
+    setGmailClientForTests(null);
     resetRateLimitersForTests();
   });
 
@@ -463,7 +469,7 @@ describe('Nodemailer Email Notification System Tests', () => {
         sendEmail({ to: 'riya@example.com', subject: 'Fail', text: 'x', html: '<p>x</p>' })
       );
 
-      // Order placement still succeeds even when both providers fail
+      // Order placement still succeeds even when both providers fail, and failed event is NOT marked sent
       const order2 = await request('/api/orders', {
         method: 'POST',
         token: custToken,
@@ -483,6 +489,18 @@ describe('Nodemailer Email Notification System Tests', () => {
       });
       assert.equal(order2.status, 201);
       await new Promise((r) => setTimeout(r, 40));
+      const storedOrder2 = orderStore.get(String(order2.data.order._id));
+      assert.equal(storedOrder2.emailNotificationsSent.includes('order_confirmation'), false);
+
+      // Admin email diagnostics endpoint returns safe metadata without secrets
+      const diagRes = await request('/api/orders/admin/email-diagnostics', {
+        method: 'GET',
+        token: adminToken,
+      });
+      assert.equal(diagRes.status, 200);
+      assert.equal(typeof diagRes.data.smtp.hasPass, 'boolean');
+      assert.equal(typeof diagRes.data.gmailApi.configured, 'boolean');
+      assert.equal(JSON.stringify(diagRes.data).includes('test-smtp-pass'), false);
     } finally {
       globalThis.fetch = prevFetch;
       if (prevResendKey === undefined) delete process.env.RESEND_API_KEY;
@@ -546,6 +564,112 @@ describe('Nodemailer Email Notification System Tests', () => {
       process.env.SMTP_HOST = prevHost;
       process.env.SMTP_PORT = prevPort;
       process.env.SMTP_PASS = prevPass;
+      setTransporterForTests({
+        async sendMail(mailOptions) {
+          if (shouldTransporterFail) throw new Error('Simulated SMTP connection failure');
+          sentMails.push(mailOptions);
+          return { messageId: `mock-msg-${sentMails.length}` };
+        },
+      });
+      resetTransporterCache();
+    }
+  });
+
+  it('sends MIME base64url emails via Gmail API OAuth2 when configured, handles failures, and detects missing config', async () => {
+    const prevEnv = {
+      GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
+      GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
+      GOOGLE_REFRESH_TOKEN: process.env.GOOGLE_REFRESH_TOKEN,
+      GMAIL_API_USER: process.env.GMAIL_API_USER,
+      SMTP_HOST: process.env.SMTP_HOST,
+      RESEND_API_KEY: process.env.RESEND_API_KEY,
+    };
+
+    try {
+      setTransporterForTests(null);
+      resetTransporterCache();
+
+      // Missing config check
+      delete process.env.GOOGLE_REFRESH_TOKEN;
+      assert.equal(isGmailApiConfigured(), false);
+
+      // Full Gmail OAuth config check
+      process.env.GOOGLE_CLIENT_ID = 'test-client-id';
+      process.env.GOOGLE_CLIENT_SECRET = 'test-client-secret-never-logged';
+      process.env.GOOGLE_REFRESH_TOKEN = 'test-refresh-token-never-logged';
+      process.env.GMAIL_API_USER = 'swaraethincs1@gmail.com';
+      assert.equal(isGmailApiConfigured(), true);
+
+      // Verify MIME base64url encoding supports HTML + plain-text
+      const mime = buildMimeMessage({
+        from: 'Swara Ethnics <swaraethincs1@gmail.com>',
+        to: 'customer@example.com',
+        subject: 'Order Placed ✨ — Swara Ethnics',
+        text: 'Plain text body',
+        html: '<h1>HTML Body</h1>',
+      });
+      const raw = encodeBase64Url(mime);
+      assert.equal(/[+/=]/.test(raw), false);
+      const decoded = Buffer.from(raw, 'base64url').toString('utf8');
+      assert.match(decoded, /Content-Type: multipart\/alternative/);
+      assert.match(decoded, /Content-Type: text\/plain/);
+      assert.match(decoded, /Content-Type: text\/html/);
+
+      // Mock Gmail API client
+      const sentPayloads = [];
+      setGmailClientForTests({
+        users: {
+          messages: {
+            async send(params) {
+              sentPayloads.push(params);
+              return { data: { id: 'gmail-msg-101' } };
+            },
+          },
+        },
+      });
+
+      const okRes = await sendEmail({
+        to: 'customer@example.com',
+        subject: 'Your Swara Ethnics Order Has Been Placed',
+        text: 'Order placed',
+        html: '<p>Order placed</p>',
+        meta: { event: 'order_confirmation' },
+      });
+      assert.equal(okRes.delivered, true);
+      assert.equal(okRes.transport, 'gmail_api');
+      assert.equal(okRes.messageId, 'gmail-msg-101');
+      assert.equal(sentPayloads.length, 1);
+      assert.equal(sentPayloads[0].userId, 'me');
+      assert.ok(sentPayloads[0].requestBody.raw);
+
+      // Gmail API failure with no SMTP/Resend configured throws cleanly so caller can retry
+      delete process.env.SMTP_HOST;
+      delete process.env.RESEND_API_KEY;
+      setGmailClientForTests({
+        users: {
+          messages: {
+            async send() {
+              const err = new Error('invalid_grant');
+              err.code = 'GMAIL_API_ERROR';
+              throw err;
+            },
+          },
+        },
+      });
+      await assert.rejects(() =>
+        sendEmail({
+          to: 'customer@example.com',
+          subject: 'Retry Test',
+          text: 'x',
+          html: '<p>x</p>',
+        })
+      );
+    } finally {
+      setGmailClientForTests(null);
+      for (const [k, v] of Object.entries(prevEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
       setTransporterForTests({
         async sendMail(mailOptions) {
           if (shouldTransporterFail) throw new Error('Simulated SMTP connection failure');

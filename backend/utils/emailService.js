@@ -1,7 +1,9 @@
 const nodemailer = require('nodemailer');
+const { google } = require('googleapis');
 
 let customTestSender = null;
 let customTestTransporter = null;
+let customTestGmailClient = null;
 let cachedTransporter = null;
 let cachedTransporterKey = '';
 
@@ -11,6 +13,10 @@ const setEmailSenderForTests = (senderFn) => {
 
 const setTransporterForTests = (transporter) => {
   customTestTransporter = transporter || null;
+};
+
+const setGmailClientForTests = (client) => {
+  customTestGmailClient = client || null;
 };
 
 const resetTransporterCache = () => {
@@ -213,6 +219,121 @@ const resolveRecipientAddress = (actualTo) => {
   return actualTo;
 };
 
+const getGmailApiConfig = () => {
+  const clientId = (process.env.GOOGLE_CLIENT_ID || '').trim();
+  const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+  const refreshToken = (
+    process.env.GOOGLE_REFRESH_TOKEN ||
+    process.env.GMAIL_REFRESH_TOKEN ||
+    ''
+  ).trim();
+  const user = (process.env.GMAIL_API_USER || '').trim();
+  return {
+    clientId,
+    clientSecret,
+    refreshToken,
+    user,
+    configured: Boolean(clientId && clientSecret && refreshToken && user),
+  };
+};
+
+const isGmailApiConfigured = () => getGmailApiConfig().configured;
+
+const encodeBase64Url = (input) =>
+  Buffer.from(String(input || ''), 'utf8')
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+
+const encodeMimeSubject = (subject) => {
+  const clean = String(subject || '').replace(/[\r\n]+/g, ' ').trim();
+  if (/^[\x20-\x7E]*$/.test(clean)) return clean;
+  return `=?UTF-8?B?${Buffer.from(clean, 'utf8').toString('base64')}?=`;
+};
+
+const buildMimeMessage = ({ from, to, subject, text, html }) => {
+  const boundary = `swara_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  const safeFrom = String(from || '').replace(/[\r\n]+/g, ' ').trim();
+  const safeTo = String(to || '').replace(/[\r\n]+/g, ' ').trim();
+  const plainPart = Buffer.from(String(text || ''), 'utf8').toString('base64');
+  const htmlPart = Buffer.from(String(html || `<p>${escapeHtml(text || '')}</p>`), 'utf8').toString('base64');
+
+  const lines = [
+    `From: ${safeFrom}`,
+    `To: ${safeTo}`,
+    `Subject: ${encodeMimeSubject(subject)}`,
+    'MIME-Version: 1.0',
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    '',
+    `--${boundary}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    plainPart,
+    '',
+    `--${boundary}`,
+    'Content-Type: text/html; charset="UTF-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    htmlPart,
+    '',
+    `--${boundary}--`,
+  ];
+
+  return lines.join('\r\n');
+};
+
+const sendViaGmailApi = async ({ from, to, subject, text, html, meta = {} }) => {
+  const cfg = getGmailApiConfig();
+  if (!cfg.configured && !customTestGmailClient) {
+    const err = new Error(
+      'Gmail API OAuth2 is not configured (missing GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN, or GMAIL_API_USER)'
+    );
+    err.code = 'GMAIL_API_NOT_CONFIGURED';
+    throw err;
+  }
+
+  let gmail = customTestGmailClient;
+  if (!gmail) {
+    const oauth2Client = new google.auth.OAuth2(cfg.clientId, cfg.clientSecret);
+    oauth2Client.setCredentials({ refresh_token: cfg.refreshToken });
+    gmail = google.gmail({ version: 'v1', auth: oauth2Client });
+  }
+
+  const effectiveFrom =
+    from && from.includes('@')
+      ? from
+      : `Swara Ethnics <${cfg.user}>`;
+  const mime = buildMimeMessage({ from: effectiveFrom, to, subject, text, html });
+  const raw = encodeBase64Url(mime);
+
+  const response = await gmail.users.messages.send({
+    userId: 'me',
+    requestBody: { raw },
+  });
+
+  const messageId = response?.data?.id || null;
+  if (!messageId && response?.status && response.status >= 400) {
+    const err = new Error(`Gmail API returned status ${response.status}`);
+    err.code = 'GMAIL_API_ERROR';
+    err.status = response.status;
+    throw err;
+  }
+
+  console.info('[EmailService] Email sent via Gmail API:', {
+    event: meta.event || 'general',
+    messageId: messageId || 'ok',
+    recipientDomain: extractEmailDomain(to) || 'unknown',
+  });
+
+  return {
+    delivered: true,
+    transport: 'gmail_api',
+    messageId,
+  };
+};
+
 const sendViaResendFallback = async ({ to, subject, text, html, meta = {} }) => {
   const apiKey = (process.env.RESEND_API_KEY || '').trim();
   if (!apiKey) return null;
@@ -266,6 +387,35 @@ const sendEmail = async ({ to, subject, text, html, meta = {} }) => {
   if (customTestSender) {
     await customTestSender({ from, to, subject, text, html, ...meta });
     return { delivered: true, transport: 'test' };
+  }
+
+  const gmailCfg = getGmailApiConfig();
+  const shouldUseGmailApi =
+    !customTestTransporter && (Boolean(customTestGmailClient) || gmailCfg.configured);
+
+  if (shouldUseGmailApi) {
+    const gmailFrom = gmailCfg.user ? `Swara Ethnics <${gmailCfg.user}>` : from;
+    try {
+      return await sendViaGmailApi({
+        from: gmailFrom,
+        to,
+        subject,
+        text,
+        html,
+        meta,
+      });
+    } catch (gmailErr) {
+      console.error('[EmailService] Gmail API send failed:', {
+        event: meta.event || 'general',
+        code: gmailErr?.code || 'GMAIL_API_ERROR',
+        status: gmailErr?.status || gmailErr?.response?.status || null,
+        message: gmailErr?.message || 'Gmail API request failed',
+      });
+      // Fall through to SMTP / Resend fallback when available
+      if (customTestGmailClient && !validateSmtpConfig().configured && !(process.env.RESEND_API_KEY || '').trim()) {
+        throw gmailErr;
+      }
+    }
   }
 
   try {
@@ -831,9 +981,14 @@ module.exports = {
   sendAdminNewOrderEmail,
   sendAdminOrderCancelledEmail,
   validateSmtpConfig,
+  getGmailApiConfig,
+  isGmailApiConfigured,
+  buildMimeMessage,
+  encodeBase64Url,
   logSmtpStartupDiagnostic,
   verifySmtpConnection,
   setEmailSenderForTests,
   setTransporterForTests,
+  setGmailClientForTests,
   resetTransporterCache,
 };
