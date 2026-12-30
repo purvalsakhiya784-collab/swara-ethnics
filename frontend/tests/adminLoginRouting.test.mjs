@@ -71,4 +71,12 @@ describe('Admin Login Routing & Refresh Regression Tests', () => {
     const indexHtml = readSrc('index.html');
     assert.doesNotMatch(indexHtml, /rel="preload"[^>]*coord-magenta-1\.jpg/);
   });
+
+  it('wires Customer Forgot Password and Reset Password flow in LoginPage.jsx while keeping Google login', () => {
+    const loginSrc = readSrc('src/pages/LoginPage.jsx');
+    assert.match(loginSrc, /\/auth\/forgot-password/);
+    assert.match(loginSrc, /\/auth\/verify-reset-otp/);
+    assert.match(loginSrc, /\/auth\/reset-password/);
+    assert.match(loginSrc, /GoogleAuthButton/);
+  });
 });

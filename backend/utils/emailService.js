@@ -694,6 +694,42 @@ const sendAdminResetOtpEmail = async ({ to, name, otp, expiresMinutes = 5 }) => 
   });
 };
 
+const sendCustomerResetOtpEmail = async ({ to, name, otp, expiresMinutes = 5 }) => {
+  const safeName = escapeHtml(name || 'Valued Customer');
+  const subject = 'Swara Ethnics — Password Reset OTP';
+  const text = `Namaste ${name || 'Valued Customer'},\n\nWe received a request to reset your Swara Ethnics account password.\nYour one-time verification code is: ${otp}\nThis code is valid for ${expiresMinutes} minutes.\n\nSecurity Notice: Never share this code with anyone. If you did not request a password reset, please ignore this email.\n\n— Swara Ethnics`;
+  const bodyHtml = `
+    <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#44403C;">
+      Namaste <strong>${safeName}</strong>,<br />
+      We received a request to reset the password for your <strong>Swara Ethnics</strong> account. Enter this 6-digit verification code to continue:
+    </p>
+    <div style="margin:22px 0;padding:18px;background-color:#FCE4EC;border:1px dashed #8B1E3F;border-radius:12px;text-align:center;">
+      <span style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:#8B1E3F;font-weight:700;margin-bottom:6px;">Password Reset OTP</span>
+      <span style="display:inline-block;font-size:32px;font-weight:800;letter-spacing:8px;color:#8B1E3F;font-family:'Courier New',monospace;">${escapeHtml(otp)}</span>
+    </div>
+    <p style="margin:0 0 14px;font-size:13px;line-height:1.6;color:#44403C;">
+      This code expires in <strong>${expiresMinutes} minutes</strong> and can be used once.
+    </p>
+    <div style="background-color:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;padding:12px 14px;font-size:12px;line-height:1.55;color:#78350F;">
+      <strong>Security Notice:</strong> Never share this code with anyone. If you did not request a password reset, you can safely ignore this email.
+    </div>
+  `;
+
+  const html = wrapSwaraEmailLayout({
+    badge: 'Password Reset',
+    heading: 'Reset Your Password',
+    bodyHtml,
+  });
+
+  return sendEmail({
+    to,
+    subject,
+    text,
+    html,
+    meta: { event: 'customer_reset_otp', otp },
+  });
+};
+
 const sendWelcomeEmail = async ({ to, name }) => {
   const safeName = escapeHtml(name || 'Valued Customer');
   const subject = 'Welcome to Swara Ethnics! ✨';
@@ -1057,6 +1093,7 @@ const sendAdminOrderCancelledEmail = async ({ to, order, customerName, customerE
 module.exports = {
   sendEmail,
   sendAdminResetOtpEmail,
+  sendCustomerResetOtpEmail,
   sendWelcomeEmail,
   sendOrderConfirmationEmail,
   sendOrderStatusUpdateEmail,

@@ -8,7 +8,7 @@ const TermsAcceptance = require('../models/TermsAcceptance');
 const TermsPolicy = require('../models/TermsPolicy');
 const { uploadProductImages, deleteProductImage } = require('../middleware/uploadMiddleware');
 const { createCustomerNotification } = require('../utils/customerNotifications');
-const { sendAdminResetOtpEmail, sendWelcomeEmail } = require('../utils/emailService');
+const { sendAdminResetOtpEmail, sendCustomerResetOtpEmail, sendWelcomeEmail } = require('../utils/emailService');
 
 const ADMIN_RESET_OTP_TTL_MS = 5 * 60 * 1000;
 const ADMIN_RESET_COOLDOWN_MS = 60 * 1000;
@@ -573,6 +573,234 @@ const adminResetPassword = async (req, res, next) => {
   }
 };
 
+const hashCustomerResetValue = (purpose, email, value) =>
+  crypto
+    .createHmac('sha256', process.env.JWT_SECRET || 'swara-customer-reset-secret')
+    .update(`customer-reset:${purpose}:${String(email).toLowerCase().trim()}:${String(value).trim()}`)
+    .digest('hex');
+
+const verifyCustomerResetHash = (storedHash, purpose, email, value) => {
+  if (!storedHash || !value) return false;
+  const candidate = hashCustomerResetValue(purpose, email, value);
+  const a = Buffer.from(String(storedHash), 'hex');
+  const b = Buffer.from(candidate, 'hex');
+  if (a.length !== b.length || a.length === 0) return false;
+  return crypto.timingSafeEqual(a, b);
+};
+
+const customerForgotPassword = async (req, res, next) => {
+  try {
+    const email = req.body?.email;
+    if (!isValidEmail(email)) {
+      res.status(400);
+      return next(new Error('Please enter a valid email address'));
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const genericResponse = {
+      sent: true,
+      message:
+        'If an active customer account exists for this email, a 6-digit reset OTP has been sent.',
+      resendCooldownSeconds: Math.round(ADMIN_RESET_COOLDOWN_MS / 1000),
+      expiresInSeconds: Math.round(ADMIN_RESET_OTP_TTL_MS / 1000),
+    };
+
+    const user = await User.findOne({ email: normalizedEmail });
+    if (!user || user.role !== 'customer' || user.isActive === false) {
+      return res.json(genericResponse);
+    }
+
+    if (user.customerResetOtpLastSentAt) {
+      const elapsed = Date.now() - new Date(user.customerResetOtpLastSentAt).getTime();
+      if (elapsed < ADMIN_RESET_COOLDOWN_MS) {
+        const retryAfterSeconds = Math.max(
+          1,
+          Math.ceil((ADMIN_RESET_COOLDOWN_MS - elapsed) / 1000)
+        );
+        res.setHeader('Retry-After', String(retryAfterSeconds));
+        return res.status(429).json({
+          message: `Please wait ${retryAfterSeconds} seconds before requesting another OTP.`,
+          retryAfterSeconds,
+        });
+      }
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const now = new Date();
+    user.customerResetOtpHash = hashCustomerResetValue('otp', normalizedEmail, otp);
+    user.customerResetOtpExpiresAt = new Date(now.getTime() + ADMIN_RESET_OTP_TTL_MS);
+    user.customerResetOtpAttempts = 0;
+    user.customerResetOtpLockedUntil = null;
+    user.customerResetOtpLastSentAt = now;
+    user.customerResetTokenHash = '';
+    user.customerResetTokenExpiresAt = null;
+    await user.save();
+
+    try {
+      await sendCustomerResetOtpEmail({
+        to: user.email,
+        name: user.name,
+        otp,
+        expiresMinutes: 5,
+      });
+    } catch (emailErr) {
+      user.customerResetOtpHash = '';
+      user.customerResetOtpExpiresAt = null;
+      user.customerResetOtpLastSentAt = null;
+      await user.save().catch(() => {});
+      console.error('[CustomerReset] Email delivery failed:', {
+        code: emailErr?.code || 'EMAIL_DELIVERY_FAILED',
+        status: emailErr?.status || emailErr?.response?.status || null,
+        message: emailErr?.message || 'Unknown email error',
+      });
+      res.status(503);
+      return next(new Error('Unable to send reset OTP email right now. Please try again later.'));
+    }
+
+    res.json(genericResponse);
+  } catch (err) {
+    next(err);
+  }
+};
+
+const customerVerifyResetOtp = async (req, res, next) => {
+  try {
+    const email = req.body?.email;
+    const otp = String(req.body?.otp || '').trim();
+
+    if (!isValidEmail(email) || !/^\d{6}$/.test(otp)) {
+      res.status(400);
+      return next(new Error('Please enter a valid email and 6-digit OTP code'));
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const user = await User.findOne({ email: normalizedEmail }).select('+customerResetOtpHash');
+    if (!user || user.role !== 'customer' || user.isActive === false) {
+      res.status(400);
+      return next(new Error('Invalid or expired verification code'));
+    }
+
+    if (user.customerResetOtpLockedUntil && new Date(user.customerResetOtpLockedUntil) > new Date()) {
+      return res.status(429).json({
+        message: 'Too many incorrect OTP attempts. Please request a new reset code.',
+      });
+    }
+
+    if (
+      !user.customerResetOtpHash ||
+      !user.customerResetOtpExpiresAt ||
+      new Date(user.customerResetOtpExpiresAt) < new Date()
+    ) {
+      res.status(400);
+      return next(new Error('Verification code has expired. Please request a new OTP.'));
+    }
+
+    if (!verifyCustomerResetHash(user.customerResetOtpHash, 'otp', normalizedEmail, otp)) {
+      user.customerResetOtpAttempts = (user.customerResetOtpAttempts || 0) + 1;
+      const locked = user.customerResetOtpAttempts >= ADMIN_RESET_MAX_ATTEMPTS;
+      if (locked) {
+        user.customerResetOtpLockedUntil = new Date(Date.now() + ADMIN_RESET_LOCKOUT_MS);
+      }
+      await user.save();
+
+      if (locked) {
+        return res.status(429).json({
+          message: 'Too many incorrect OTP attempts. Please request a new reset code.',
+        });
+      }
+      const remaining = ADMIN_RESET_MAX_ATTEMPTS - user.customerResetOtpAttempts;
+      return res.status(400).json({
+        message: `Invalid verification code. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`,
+      });
+    }
+
+    const resetToken = crypto.randomBytes(32).toString('hex');
+    const now = new Date();
+    user.customerResetTokenHash = hashCustomerResetValue('token', normalizedEmail, resetToken);
+    user.customerResetTokenExpiresAt = new Date(now.getTime() + ADMIN_RESET_TOKEN_TTL_MS);
+    user.customerResetOtpHash = '';
+    user.customerResetOtpExpiresAt = null;
+    user.customerResetOtpAttempts = 0;
+    user.customerResetOtpLockedUntil = null;
+    await user.save();
+
+    res.json({
+      verified: true,
+      resetToken,
+      message: 'OTP verified. Please enter your new password.',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const customerResetPassword = async (req, res, next) => {
+  try {
+    const { email, resetToken, newPassword, confirmPassword } = req.body;
+
+    if (!isValidEmail(email) || !resetToken || typeof resetToken !== 'string') {
+      res.status(400);
+      return next(new Error('Valid email and reset verification token are required'));
+    }
+    if (String(newPassword || '').length < 6) {
+      res.status(400);
+      return next(new Error('Password must be at least 6 characters'));
+    }
+    if (newPassword !== confirmPassword) {
+      res.status(400);
+      return next(new Error('New Password and Confirm Password do not match'));
+    }
+
+    const normalizedEmail = email.toLowerCase().trim();
+    const user = await User.findOne({ email: normalizedEmail }).select('+customerResetTokenHash');
+
+    if (
+      !user ||
+      user.role !== 'customer' ||
+      user.isActive === false ||
+      !user.customerResetTokenHash ||
+      !user.customerResetTokenExpiresAt ||
+      new Date(user.customerResetTokenExpiresAt) <= new Date() ||
+      !verifyCustomerResetHash(user.customerResetTokenHash, 'token', normalizedEmail, resetToken)
+    ) {
+      res.status(400);
+      return next(new Error('Reset session expired or invalid. Please verify OTP again.'));
+    }
+
+    user.password = newPassword;
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
+    user.customerResetTokenHash = '';
+    user.customerResetTokenExpiresAt = null;
+    user.customerResetOtpHash = '';
+    user.customerResetOtpExpiresAt = null;
+    user.customerResetOtpAttempts = 0;
+    user.customerResetOtpLockedUntil = null;
+    const providers = new Set(Array.isArray(user.authProviders) ? user.authProviders : []);
+    providers.add('email');
+    user.authProviders = Array.from(providers);
+    await user.save();
+
+    if (
+      mongoose.connection.readyState === 1 &&
+      typeof UserSession.updateMany === 'function'
+    ) {
+      await UserSession.updateMany(
+        { userId: user._id, revokedAt: null },
+        { $set: { revokedAt: new Date(), revokedReason: 'customer_password_reset' } }
+      ).catch(() => {});
+    } else if (typeof UserSession.revokeAllForUser === 'function') {
+      await UserSession.revokeAllForUser(user._id, 'customer_password_reset');
+    }
+
+    res.json({
+      reset: true,
+      message: 'Password reset successfully. Please sign in with your new password.',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 const googleLogin = async (req, res, next) => {
   try {
     const idToken = req.body?.credential || req.body?.idToken || req.body?.id_token;
@@ -951,6 +1179,9 @@ module.exports = {
   adminForgotPassword,
   adminVerifyResetOtp,
   adminResetPassword,
+  customerForgotPassword,
+  customerVerifyResetOtp,
+  customerResetPassword,
   googleLogin,
   logoutSession,
   getProfile,

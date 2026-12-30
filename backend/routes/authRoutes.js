@@ -6,6 +6,9 @@ const {
   adminForgotPassword,
   adminVerifyResetOtp,
   adminResetPassword,
+  customerForgotPassword,
+  customerVerifyResetOtp,
+  customerResetPassword,
   googleLogin,
   logoutSession,
   getProfile,
@@ -43,8 +46,18 @@ const adminResetLimiter = createRateLimiter({
   message: 'Too many password reset requests. Please wait a few minutes.',
 });
 
+const customerResetLimiter = createRateLimiter({
+  keyPrefix: 'customer-reset',
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  message: 'Too many password reset requests. Please wait a few minutes.',
+});
+
 router.post('/register', registerLimiter, registerUser);
 router.post('/login', loginLimiter, loginUser);
+router.post('/forgot-password', customerResetLimiter, customerForgotPassword);
+router.post('/verify-reset-otp', customerResetLimiter, customerVerifyResetOtp);
+router.post('/reset-password', customerResetLimiter, customerResetPassword);
 router.post('/admin/login', loginLimiter, adminLogin);
 router.post('/admin/forgot-password', adminResetLimiter, adminForgotPassword);
 router.post('/admin/verify-reset-otp', adminResetLimiter, adminVerifyResetOtp);
