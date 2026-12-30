@@ -25,7 +25,7 @@ const DEFAULT_PRODUCT_OPTIONS = [
   'Wedding & Festive Zari Lehenga Set',
 ];
 
-const REVIEW_DURATION_MS = 7000;
+const REVIEW_DURATION_MS = 6000;
 
 const getCircularOffset = (index, activeIndex, total) => {
   if (total <= 1) return 0;
@@ -70,7 +70,8 @@ export default function CustomerReviewsSection({ products = [] }) {
 
   const touchStartX = useRef(null);
   const touchStartY = useRef(null);
-  const progressBarRef = useRef(null);
+  const headingIndicatorRef = useRef(null);
+  const cardProgressRef = useRef(null);
   const elapsedRef = useRef(0);
   const lastFrameRef = useRef(null);
   const rafRef = useRef(null);
@@ -121,8 +122,11 @@ export default function CustomerReviewsSection({ products = [] }) {
   const resetProgressVisual = useCallback(() => {
     elapsedRef.current = 0;
     lastFrameRef.current = null;
-    if (progressBarRef.current) {
-      progressBarRef.current.style.width = '0%';
+    if (headingIndicatorRef.current) {
+      headingIndicatorRef.current.style.left = '0%';
+    }
+    if (cardProgressRef.current) {
+      cardProgressRef.current.style.width = '0%';
     }
   }, []);
 
@@ -172,15 +176,21 @@ export default function CustomerReviewsSection({ products = [] }) {
       elapsedRef.current += delta;
 
       const pct = Math.min(100, (elapsedRef.current / REVIEW_DURATION_MS) * 100);
-      if (progressBarRef.current) {
-        progressBarRef.current.style.width = `${pct}%`;
+      if (headingIndicatorRef.current) {
+        headingIndicatorRef.current.style.left = `${pct * 0.72}%`;
+      }
+      if (cardProgressRef.current) {
+        cardProgressRef.current.style.width = `${pct}%`;
       }
 
       if (elapsedRef.current >= REVIEW_DURATION_MS) {
         elapsedRef.current = 0;
         lastFrameRef.current = now;
-        if (progressBarRef.current) {
-          progressBarRef.current.style.width = '0%';
+        if (headingIndicatorRef.current) {
+          headingIndicatorRef.current.style.left = '0%';
+        }
+        if (cardProgressRef.current) {
+          cardProgressRef.current.style.width = '0%';
         }
         setActiveIndex((prev) => (reviews.length > 0 ? (prev + 1) % reviews.length : 0));
         return;
@@ -328,13 +338,23 @@ export default function CustomerReviewsSection({ products = [] }) {
           <h2 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-[#8B1E3F] mt-2">
             What Parents Say About Us
           </h2>
-          <p className="text-sm sm:text-base text-stone-600 mt-2">
+          {/* Heading Progress Indicator */}
+          <div
+            role="progressbar"
+            aria-label="Testimonial rotation progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            className="relative mx-auto mt-3.5 h-1.5 w-32 sm:w-44 rounded-full bg-stone-200/90 overflow-hidden"
+          >
+            <div
+              ref={headingIndicatorRef}
+              style={{ left: '0%' }}
+              className="absolute top-0 bottom-0 w-[28%] rounded-full bg-gradient-to-r from-[#D97706] to-[#EA580C] transition-none"
+            />
+          </div>
+          <p className="text-sm sm:text-base text-stone-600 mt-3">
             Little smiles, beautiful memories and happy customers.
           </p>
-          <div
-            aria-hidden="true"
-            className="mx-auto mt-4 h-1 w-20 rounded-full bg-gradient-to-r from-[#D97706] via-[#8B1E3F] to-[#D97706]"
-          />
 
           {reviews.length > 0 && (
             <div className="mt-5 inline-flex flex-wrap items-center justify-center gap-2.5 px-4 py-2 rounded-full bg-white/90 border border-amber-200/80 shadow-xs text-xs">
@@ -375,31 +395,6 @@ export default function CustomerReviewsSection({ products = [] }) {
             onTouchEnd={handleTouchEnd}
             className="mt-8 sm:mt-10"
           >
-            {/* Continuous Progress Indicator directly above the carousel */}
-            {reviews.length > 1 && (
-              <div className="max-w-xs sm:max-w-md mx-auto mb-6 sm:mb-8 px-2">
-                <div className="flex items-center justify-between text-[11px] font-medium text-stone-500 mb-1.5">
-                  <span>
-                    Review {activeIndex + 1} of {reviews.length}
-                  </span>
-                  <span>{isPaused ? 'Paused' : 'Auto-playing'}</span>
-                </div>
-                <div
-                  role="progressbar"
-                  aria-label="Current review display progress"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  className="h-1.5 w-full rounded-full bg-stone-200/80 overflow-hidden border border-amber-200/40"
-                >
-                  <div
-                    ref={progressBarRef}
-                    style={{ width: '0%' }}
-                    className="h-full rounded-full bg-gradient-to-r from-[#D97706] via-[#B45309] to-[#8B1E3F] transition-none"
-                  />
-                </div>
-              </div>
-            )}
-
             {/* Layered Testimonial Stack */}
             <div className="relative max-w-5xl mx-auto flex items-center justify-center">
               {reviews.length > 1 && (
@@ -434,12 +429,25 @@ export default function CustomerReviewsSection({ products = [] }) {
                         }
                       }}
                       style={cardStyle}
-                      className={`absolute inset-x-0 mx-auto w-full rounded-3xl bg-white p-6 sm:p-8 cursor-pointer select-none transition-all duration-500 ease-out motion-reduce:transition-none ${
+                      className={`absolute inset-x-0 mx-auto w-full overflow-hidden rounded-3xl bg-white p-6 sm:p-8 cursor-pointer select-none transition-all duration-500 ease-out motion-reduce:transition-none ${
                         isActive
-                          ? 'border-2 border-[#D97706]/45 shadow-[0_20px_50px_-15px_rgba(139,30,63,0.18)]'
+                          ? 'border-2 border-[#D97706]/55 shadow-[0_22px_55px_-15px_rgba(139,30,63,0.22)]'
                           : 'border border-amber-200/70 shadow-md hover:opacity-90'
                       }`}
                     >
+                      {/* Top-border animated progress line on the active center review card */}
+                      {isActive && reviews.length > 1 && (
+                        <div
+                          aria-hidden="true"
+                          className="absolute top-0 left-0 right-0 h-1 bg-stone-100"
+                        >
+                          <div
+                            ref={cardProgressRef}
+                            style={{ width: '0%' }}
+                            className="h-full bg-gradient-to-r from-[#D97706] via-[#EA580C] to-[#8B1E3F] transition-none"
+                          />
+                        </div>
+                      )}
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-1" aria-label={`${review.rating} out of 5 stars`}>
                           {[1, 2, 3, 4, 5].map((n) => (
