@@ -25,7 +25,7 @@ const DEFAULT_PRODUCT_OPTIONS = [
   'Wedding & Festive Zari Lehenga Set',
 ];
 
-const REVIEW_DURATION_MS = 6000;
+const REVIEW_DURATION_MS = 3500;
 
 const getCircularOffset = (index, activeIndex, total) => {
   if (total <= 1) return 0;
@@ -44,8 +44,6 @@ export default function CustomerReviewsSection({ products = [] }) {
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [isHovered, setIsHovered] = useState(false);
-  const [isFocused, setIsFocused] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
     typeof window !== 'undefined' &&
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -149,8 +147,6 @@ export default function CustomerReviewsSection({ products = [] }) {
   }, [activeIndex, goToIndex]);
 
   const isPaused =
-    isHovered ||
-    isFocused ||
     prefersReducedMotion ||
     Boolean(detailReview) ||
     allReviewsOpen ||
@@ -383,14 +379,6 @@ export default function CustomerReviewsSection({ products = [] }) {
           </div>
         ) : reviews.length > 0 ? (
           <div
-            onMouseEnter={() => setIsHovered(true)}
-            onMouseLeave={() => setIsHovered(false)}
-            onFocusCapture={() => setIsFocused(true)}
-            onBlurCapture={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget)) {
-                setIsFocused(false);
-              }
-            }}
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
             className="mt-8 sm:mt-10"
