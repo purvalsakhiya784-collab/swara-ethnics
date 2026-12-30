@@ -368,16 +368,21 @@ const sendViaGmailApi = async ({ from, to, subject, text, html, meta = {} }) => 
   });
 
   const messageId = response?.data?.id || null;
-  if (!messageId && response?.status && response.status >= 400) {
-    const err = new Error(`Gmail API returned status ${response.status}`);
+  if (!messageId || (response?.status && response.status >= 400)) {
+    const err = new Error(
+      response?.status && response.status >= 400
+        ? `Gmail API returned status ${response.status}`
+        : 'Gmail API did not return a message ID'
+    );
     err.code = 'GMAIL_API_ERROR';
-    err.status = response.status;
+    err.status = response?.status || 502;
     throw err;
   }
 
   console.info('[EmailService] Email sent via Gmail API:', {
     event: meta.event || 'general',
-    messageId: messageId || 'ok',
+    status: response?.status || 200,
+    messageId,
     recipientDomain: extractEmailDomain(to) || 'unknown',
   });
 

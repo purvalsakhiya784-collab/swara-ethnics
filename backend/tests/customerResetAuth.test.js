@@ -11,7 +11,7 @@ const { createApp } = require('../server');
 const User = require('../models/User');
 const UserSession = require('../models/UserSession');
 const TermsAcceptance = require('../models/TermsAcceptance');
-const { setEmailSenderForTests } = require('../utils/emailService');
+const { setEmailSenderForTests, setGmailClientForTests } = require('../utils/emailService');
 const { resetRateLimitersForTests } = require('../middleware/rateLimitMiddleware');
 
 let server;
@@ -123,6 +123,7 @@ describe('Customer Forgot Password & OTP Reset Tests', () => {
   });
 
   after(async () => {
+    setGmailClientForTests(null);
     setEmailSenderForTests(null);
     delete UserSession.__isMocked;
     delete process.env.ENFORCE_SESSION_ID;
@@ -133,6 +134,7 @@ describe('Customer Forgot Password & OTP Reset Tests', () => {
     userStore.clear();
     sessionStore.clear();
     sentEmails.length = 0;
+    setGmailClientForTests(null);
     resetRateLimitersForTests();
     setEmailSenderForTests(async (mail) => {
       sentEmails.push(mail);
@@ -292,5 +294,83 @@ describe('Customer Forgot Password & OTP Reset Tests', () => {
       body: { email: 'diya@example.com', otp: wrongOtp },
     });
     assert.equal(lockedRes.status, 429);
+  });
+
+  it('delivers Customer Reset OTP to customer registered email via Gmail API MIME and fails with 503 when Gmail rejects', async () => {
+    const cust = makeUserDoc({
+      name: 'Meera Patel',
+      email: 'meera.customer@example.com',
+      password: 'oldPassword1',
+      role: 'customer',
+    });
+    userStore.set(String(cust._id), cust);
+
+    const prevEnv = {
+      GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
+      GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
+      GOOGLE_REFRESH_TOKEN: process.env.GOOGLE_REFRESH_TOKEN,
+      GMAIL_API_USER: process.env.GMAIL_API_USER,
+    };
+
+    try {
+      setEmailSenderForTests(null);
+      process.env.GOOGLE_CLIENT_ID = 'test-client.apps.googleusercontent.com';
+      process.env.GOOGLE_CLIENT_SECRET = 'test-secret';
+      process.env.GOOGLE_REFRESH_TOKEN = 'test-refresh';
+      process.env.GMAIL_API_USER = 'swaraethincs1@gmail.com';
+
+      const gmailCalls = [];
+      setGmailClientForTests({
+        users: {
+          messages: {
+            async send(params) {
+              gmailCalls.push(params);
+              return { status: 200, data: { id: 'gmail-cust-otp-1' } };
+            },
+          },
+        },
+      });
+
+      const okRes = await request('/api/auth/forgot-password', {
+        method: 'POST',
+        body: { email: 'meera.customer@example.com' },
+      });
+      assert.equal(okRes.status, 200);
+      assert.equal(okRes.data.otp, undefined);
+      assert.equal(gmailCalls.length, 1);
+
+      const decodedMime = Buffer.from(gmailCalls[0].requestBody.raw, 'base64url').toString('utf8');
+      assert.match(decodedMime, /From: Swara Ethnics <swaraethincs1@gmail\.com>/);
+      assert.match(decodedMime, /To: meera\.customer@example\.com/);
+      assert.match(decodedMime, /Content-Type: multipart\/alternative/);
+
+      // Gmail API failure (no message id / 401) returns 503 and rolls back OTP
+      cust.customerResetOtpLastSentAt = null;
+      setGmailClientForTests({
+        users: {
+          messages: {
+            async send() {
+              const err = new Error('invalid_client');
+              err.status = 401;
+              err.response = { status: 401, data: { error: 'invalid_client' } };
+              throw err;
+            },
+          },
+        },
+      });
+
+      const failRes = await request('/api/auth/forgot-password', {
+        method: 'POST',
+        body: { email: 'meera.customer@example.com' },
+      });
+      assert.equal(failRes.status, 503);
+      assert.equal(cust.customerResetOtpHash, '');
+    } finally {
+      setGmailClientForTests(null);
+      for (const [k, v] of Object.entries(prevEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
   });
 });

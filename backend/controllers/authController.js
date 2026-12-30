@@ -607,6 +607,11 @@ const customerForgotPassword = async (req, res, next) => {
 
     const user = await User.findOne({ email: normalizedEmail });
     if (!user || user.role !== 'customer' || user.isActive === false) {
+      console.info('[CustomerReset] Request skipped:', {
+        event: 'customer_reset_otp',
+        recipientDomain: normalizedEmail.split('@')[1] || 'unknown',
+        reason: !user ? 'not_found' : user.role !== 'customer' ? 'role_mismatch' : 'inactive',
+      });
       return res.json(genericResponse);
     }
 
@@ -637,11 +642,23 @@ const customerForgotPassword = async (req, res, next) => {
     await user.save();
 
     try {
-      await sendCustomerResetOtpEmail({
+      const deliveryResult = await sendCustomerResetOtpEmail({
         to: user.email,
         name: user.name,
         otp,
         expiresMinutes: 5,
+      });
+      if (!deliveryResult?.delivered) {
+        const err = new Error('Email provider did not accept customer reset OTP');
+        err.code = 'EMAIL_DELIVERY_FAILED';
+        throw err;
+      }
+      console.info('[CustomerReset] OTP email accepted:', {
+        event: 'customer_reset_otp',
+        recipientDomain: String(user.email || '').split('@')[1] || 'unknown',
+        transport: deliveryResult.transport || 'unknown',
+        status: 'accepted',
+        messageId: deliveryResult.messageId || null,
       });
     } catch (emailErr) {
       user.customerResetOtpHash = '';
