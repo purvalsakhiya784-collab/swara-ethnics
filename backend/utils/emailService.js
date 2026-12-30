@@ -188,6 +188,19 @@ const getTransporter = () => {
   return cachedTransporter;
 };
 
+const verifySmtpConnection = async () => {
+  const transporter = getTransporter();
+  await transporter.verify();
+  const diag = validateSmtpConfig();
+  return {
+    verified: true,
+    host: diag.host,
+    port: diag.port,
+    secure: diag.secure,
+    fromDomain: diag.fromDomain,
+  };
+};
+
 const resolveRecipientAddress = (actualTo) => {
   const isProduction = String(process.env.NODE_ENV || '').toLowerCase() === 'production';
   const override = (process.env.ADMIN_RESET_TEST_RECIPIENT || '').trim();
@@ -685,6 +698,7 @@ module.exports = {
   sendAdminNewOrderEmail,
   validateSmtpConfig,
   logSmtpStartupDiagnostic,
+  verifySmtpConnection,
   setEmailSenderForTests,
   setTransporterForTests,
   resetTransporterCache,

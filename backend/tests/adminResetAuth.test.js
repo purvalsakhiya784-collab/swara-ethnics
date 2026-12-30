@@ -363,4 +363,72 @@ describe('Admin Forgot Password & OTP Reset Tests', () => {
       else process.env.ADMIN_RESET_TEST_RECIPIENT = prevOverride;
     }
   });
+
+  it('sends Admin Reset OTP directly to swaraethincs1@gmail.com when ADMIN_RESET_TEST_RECIPIENT is unset', async () => {
+    const admin = makeUserDoc({
+      name: 'swara ethincs',
+      email: 'swaraethincs1@gmail.com',
+      password: 'OldPassword1!',
+      role: 'admin',
+    });
+    userStore.set(String(admin._id), admin);
+
+    const prevOverride = process.env.ADMIN_RESET_TEST_RECIPIENT;
+    delete process.env.ADMIN_RESET_TEST_RECIPIENT;
+    try {
+      const res = await request('/api/auth/admin/forgot-password', {
+        method: 'POST',
+        body: { email: 'swaraethincs1@gmail.com' },
+      });
+      assert.equal(res.status, 200);
+      assert.equal(res.data.otp, undefined);
+      assert.equal(sentEmails.length, 1);
+      assert.equal(sentEmails[0].to, 'swaraethincs1@gmail.com');
+      assert.match(sentEmails[0].otp, /^\d{6}$/);
+
+      const verifyRes = await request('/api/auth/admin/verify-reset-otp', {
+        method: 'POST',
+        body: { email: 'swaraethincs1@gmail.com', otp: sentEmails[0].otp },
+      });
+      assert.equal(verifyRes.status, 200);
+      assert.equal(verifyRes.data.verified, true);
+    } finally {
+      if (prevOverride !== undefined) process.env.ADMIN_RESET_TEST_RECIPIENT = prevOverride;
+    }
+  });
+
+  it('returns 503 and rolls back OTP state when SMTP delivery fails so admin can retry immediately', async () => {
+    const admin = makeUserDoc({
+      name: 'swara ethincs',
+      email: 'swaraethincs1@gmail.com',
+      password: 'OldPassword1!',
+      role: 'admin',
+    });
+    userStore.set(String(admin._id), admin);
+
+    setEmailSenderForTests(async () => {
+      throw new Error('Simulated SMTP outage');
+    });
+
+    const failRes = await request('/api/auth/admin/forgot-password', {
+      method: 'POST',
+      body: { email: 'swaraethincs1@gmail.com' },
+    });
+    assert.equal(failRes.status, 503);
+    assert.equal(admin.adminResetOtpHash, '');
+    assert.equal(admin.adminResetOtpExpiresAt, null);
+    assert.equal(admin.adminResetOtpLastSentAt, null);
+
+    // Immediate retry succeeds once SMTP recovers
+    setEmailSenderForTests(async (mail) => {
+      sentEmails.push(mail);
+    });
+    const retryRes = await request('/api/auth/admin/forgot-password', {
+      method: 'POST',
+      body: { email: 'swaraethincs1@gmail.com' },
+    });
+    assert.equal(retryRes.status, 200);
+    assert.equal(sentEmails.length, 1);
+    assert.equal(sentEmails[0].to, 'swaraethincs1@gmail.com');
+  });
 });
