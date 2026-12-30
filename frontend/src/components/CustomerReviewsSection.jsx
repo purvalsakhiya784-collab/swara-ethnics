@@ -1,6 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Star, CheckCircle2, PenLine, X, ChevronLeft, ChevronRight, ArrowRight } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Star,
+  CheckCircle2,
+  PenLine,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  ArrowRight,
+  Quote,
+} from 'lucide-react';
 import api, { getErrorMessage } from '../utils/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -16,32 +25,38 @@ const DEFAULT_PRODUCT_OPTIONS = [
   'Wedding & Festive Zari Lehenga Set',
 ];
 
-const getInitials = (name = '') => {
-  const parts = String(name).trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'P';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+const REVIEW_DURATION_MS = 7000;
+
+const getCircularOffset = (index, activeIndex, total) => {
+  if (total <= 1) return 0;
+  let diff = index - activeIndex;
+  const half = total / 2;
+  if (diff > half) diff -= total;
+  if (diff < -half) diff += total;
+  return diff;
 };
 
 export default function CustomerReviewsSection({ products = [] }) {
   const { user, isAuthenticated } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
+
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [perSlide, setPerSlide] = useState(() =>
-    typeof window !== 'undefined' && window.innerWidth < 768 ? 1 : 3
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [isHovered, setIsHovered] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   );
-  const [activeSlide, setActiveSlide] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
-  const touchStartX = useRef(null);
-  const carouselRef = useRef(null);
-  const hoverTimerRef = useRef(null);
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280
+  );
 
-  const [hoveredPopup, setHoveredPopup] = useState(null); // { review, left, top }
-  const [mobilePopupReview, setMobilePopupReview] = useState(null);
+  const [detailReview, setDetailReview] = useState(null);
   const [allReviewsOpen, setAllReviewsOpen] = useState(false);
-  const [allReviewsFilter, setAllReviewsFilter] = useState('all'); // all | 5 | 4 | verified
+  const [allReviewsFilter, setAllReviewsFilter] = useState('all');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -52,6 +67,13 @@ export default function CustomerReviewsSection({ products = [] }) {
     productName: '',
     comment: '',
   });
+
+  const touchStartX = useRef(null);
+  const touchStartY = useRef(null);
+  const progressBarRef = useRef(null);
+  const elapsedRef = useRef(0);
+  const lastFrameRef = useRef(null);
+  const rafRef = useRef(null);
 
   const productOptions = useMemo(() => {
     const names = products.map((p) => p.name).filter(Boolean);
@@ -77,105 +99,124 @@ export default function CustomerReviewsSection({ products = [] }) {
   }, []);
 
   useEffect(() => {
-    const onResize = () => {
-      setPerSlide(window.innerWidth < 768 ? 1 : 3);
-    };
+    const onResize = () => setViewportWidth(window.innerWidth);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  const slides = useMemo(() => {
-    const pages = [];
-    for (let i = 0; i < reviews.length; i += perSlide) {
-      pages.push(reviews.slice(i, i + perSlide));
-    }
-    return pages;
-  }, [reviews, perSlide]);
-
   useEffect(() => {
-    if (activeSlide >= slides.length && slides.length > 0) {
-      setActiveSlide(0);
-    }
-  }, [activeSlide, slides.length]);
-
-  useEffect(() => {
-    if (isPaused || slides.length <= 1 || hoveredPopup || mobilePopupReview || allReviewsOpen) {
-      return undefined;
-    }
-    const timer = setInterval(() => {
-      setActiveSlide((prev) => (prev + 1) % slides.length);
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [isPaused, slides.length, hoveredPopup, mobilePopupReview, allReviewsOpen]);
-
-  useEffect(() => {
-    setHoveredPopup(null);
-  }, [activeSlide]);
-
-  useEffect(() => {
-    return () => {
-      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
-    };
+    if (typeof window === 'undefined' || !window.matchMedia) return undefined;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e) => setPrefersReducedMotion(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
   }, []);
 
-  const clearHoverTimer = () => {
-    if (hoverTimerRef.current) {
-      clearTimeout(hoverTimerRef.current);
-      hoverTimerRef.current = null;
+  useEffect(() => {
+    if (activeIndex >= reviews.length && reviews.length > 0) {
+      setActiveIndex(0);
     }
-  };
+  }, [activeIndex, reviews.length]);
 
-  const openCardPopup = (review, cardEl) => {
-    clearHoverTimer();
-    if (!cardEl || !carouselRef.current) return;
-    if (typeof window !== 'undefined' && window.innerWidth < 768) return;
-
-    const containerRect = carouselRef.current.getBoundingClientRect();
-    const cardRect = cardEl.getBoundingClientRect();
-    const popupWidth = Math.min(340, containerRect.width - 16);
-    const rawCenter = cardRect.left - containerRect.left + cardRect.width / 2;
-    const clampedLeft = Math.max(
-      popupWidth / 2 + 8,
-      Math.min(rawCenter, containerRect.width - popupWidth / 2 - 8)
-    );
-
-    setHoveredPopup({
-      review,
-      left: clampedLeft,
-      top: cardRect.top - containerRect.top,
-      width: popupWidth,
-    });
-  };
-
-  const scheduleClosePopup = () => {
-    clearHoverTimer();
-    hoverTimerRef.current = setTimeout(() => {
-      setHoveredPopup(null);
-    }, 150);
-  };
-
-  const handleCardTap = (review, cardEl) => {
-    if (typeof window !== 'undefined' && window.innerWidth < 768) {
-      setMobilePopupReview(review);
-    } else {
-      openCardPopup(review, cardEl);
+  const resetProgressVisual = useCallback(() => {
+    elapsedRef.current = 0;
+    lastFrameRef.current = null;
+    if (progressBarRef.current) {
+      progressBarRef.current.style.width = '0%';
     }
-  };
+  }, []);
+
+  const goToIndex = useCallback(
+    (nextIndex) => {
+      if (reviews.length <= 1) return;
+      const normalized = ((nextIndex % reviews.length) + reviews.length) % reviews.length;
+      resetProgressVisual();
+      setActiveIndex(normalized);
+    },
+    [reviews.length, resetProgressVisual]
+  );
+
+  const goNext = useCallback(() => {
+    goToIndex(activeIndex + 1);
+  }, [activeIndex, goToIndex]);
+
+  const goPrev = useCallback(() => {
+    goToIndex(activeIndex - 1);
+  }, [activeIndex, goToIndex]);
+
+  const isPaused =
+    isHovered ||
+    isFocused ||
+    prefersReducedMotion ||
+    Boolean(detailReview) ||
+    allReviewsOpen ||
+    modalOpen ||
+    reviews.length <= 1;
+
+  useEffect(() => {
+    if (isPaused) {
+      lastFrameRef.current = null;
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+      return undefined;
+    }
+
+    const tick = (now) => {
+      if (lastFrameRef.current === null) {
+        lastFrameRef.current = now;
+      }
+      const delta = now - lastFrameRef.current;
+      lastFrameRef.current = now;
+      elapsedRef.current += delta;
+
+      const pct = Math.min(100, (elapsedRef.current / REVIEW_DURATION_MS) * 100);
+      if (progressBarRef.current) {
+        progressBarRef.current.style.width = `${pct}%`;
+      }
+
+      if (elapsedRef.current >= REVIEW_DURATION_MS) {
+        elapsedRef.current = 0;
+        lastFrameRef.current = now;
+        if (progressBarRef.current) {
+          progressBarRef.current.style.width = '0%';
+        }
+        setActiveIndex((prev) => (reviews.length > 0 ? (prev + 1) % reviews.length : 0));
+        return;
+      }
+
+      rafRef.current = requestAnimationFrame(tick);
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+
+    return () => {
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [isPaused, activeIndex, reviews.length]);
 
   const handleTouchStart = (e) => {
     touchStartX.current = e.touches?.[0]?.clientX ?? null;
+    touchStartY.current = e.touches?.[0]?.clientY ?? null;
   };
 
   const handleTouchEnd = (e) => {
-    if (touchStartX.current === null || slides.length <= 1) return;
+    if (touchStartX.current === null || reviews.length <= 1) return;
     const endX = e.changedTouches?.[0]?.clientX ?? touchStartX.current;
-    const diff = touchStartX.current - endX;
-    if (diff > 40) {
-      setActiveSlide((prev) => (prev + 1) % slides.length);
-    } else if (diff < -40) {
-      setActiveSlide((prev) => (prev - 1 + slides.length) % slides.length);
+    const endY = e.changedTouches?.[0]?.clientY ?? touchStartY.current;
+    const diffX = touchStartX.current - endX;
+    const diffY = Math.abs((touchStartY.current ?? endY) - endY);
+
+    if (Math.abs(diffX) > 40 && Math.abs(diffX) > diffY) {
+      if (diffX > 0) goNext();
+      else goPrev();
     }
     touchStartX.current = null;
+    touchStartY.current = null;
   };
 
   const openModal = () => {
@@ -204,7 +245,8 @@ export default function CustomerReviewsSection({ products = [] }) {
       });
       if (data?.review?.status === 'approved') {
         setReviews((prev) => [data.review, ...prev]);
-        setActiveSlide(0);
+        resetProgressVisual();
+        setActiveIndex(0);
       }
       setModalOpen(false);
       showToast(data?.message || 'Thank you! Your review has been submitted for approval.');
@@ -215,343 +257,356 @@ export default function CustomerReviewsSection({ products = [] }) {
     }
   };
 
+  const averageRating = useMemo(() => {
+    if (reviews.length === 0) return null;
+    const sum = reviews.reduce((acc, r) => acc + (Number(r.rating) || 5), 0);
+    return (sum / reviews.length).toFixed(1);
+  }, [reviews]);
+
+  const isMobile = viewportWidth < 768;
+  const isTablet = viewportWidth >= 768 && viewportWidth < 1024;
+  const maxVisibleOffset = isMobile ? 0 : isTablet || reviews.length < 5 ? 1 : 2;
+
+  const getCardStyle = (offset) => {
+    if (isMobile) {
+      return {
+        transform: `translateX(${offset * 105}%) scale(${offset === 0 ? 1 : 0.94})`,
+        opacity: offset === 0 ? 1 : 0,
+        zIndex: offset === 0 ? 30 : 0,
+        pointerEvents: offset === 0 ? 'auto' : 'none',
+      };
+    }
+
+    const abs = Math.abs(offset);
+    if (abs > maxVisibleOffset) {
+      return {
+        transform: `translateX(${offset > 0 ? 130 : -130}%) scale(0.74)`,
+        opacity: 0,
+        zIndex: 0,
+        pointerEvents: 'none',
+      };
+    }
+
+    if (offset === 0) {
+      return {
+        transform: 'translateX(0%) scale(1)',
+        opacity: 1,
+        zIndex: 30,
+        pointerEvents: 'auto',
+      };
+    }
+
+    if (abs === 1) {
+      const shift = isTablet ? 44 : 52;
+      return {
+        transform: `translateX(${offset * shift}%) scale(0.88)`,
+        opacity: 0.72,
+        zIndex: 20,
+        pointerEvents: 'auto',
+      };
+    }
+
+    return {
+      transform: `translateX(${offset * 46}%) scale(0.76)`,
+      opacity: 0.38,
+      zIndex: 10,
+      pointerEvents: 'auto',
+    };
+  };
+
   return (
-    <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 mb-8">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-widest text-[#D97706]">
-            HAPPY PARENTS &amp; LITTLE STARS
+    <section
+      aria-label="Customer Testimonials"
+      className="relative overflow-hidden bg-gradient-to-b from-[#FAF8F5] via-[#FFF9F5] to-[#FAF8F5] py-14 sm:py-16 border-y border-amber-200/50"
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Section Header */}
+        <div className="text-center max-w-2xl mx-auto">
+          <p className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.2em] text-[#D97706]">
+            AUTHENTIC PARENT STORIES
           </p>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#8B1E3F] mt-1">
-            What Families Say About Us
+          <h2 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-[#8B1E3F] mt-2">
+            What Parents Say About Us
           </h2>
-        </div>
+          <p className="text-sm sm:text-base text-stone-600 mt-2">
+            Little smiles, beautiful memories and happy customers.
+          </p>
+          <div
+            aria-hidden="true"
+            className="mx-auto mt-4 h-1 w-20 rounded-full bg-gradient-to-r from-[#D97706] via-[#8B1E3F] to-[#D97706]"
+          />
 
-        <div className="bg-white rounded-2xl px-4 py-3 border border-amber-200/80 shadow-sm flex flex-wrap items-center gap-3 self-start md:self-auto">
-          <div className="flex items-center gap-2">
-            <span className="font-display text-xl font-bold text-[#8B1E3F]">4.9 / 5</span>
-            <div className="flex items-center gap-0.5">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <Star key={n} className="w-4 h-4 text-[#D97706] fill-[#D97706]" />
-              ))}
+          {reviews.length > 0 && (
+            <div className="mt-5 inline-flex flex-wrap items-center justify-center gap-2.5 px-4 py-2 rounded-full bg-white/90 border border-amber-200/80 shadow-xs text-xs">
+              <span className="font-display font-bold text-[#8B1E3F] text-sm">
+                {averageRating} / 5
+              </span>
+              <span className="flex items-center gap-0.5" aria-hidden="true">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <Star key={n} className="w-3.5 h-3.5 text-[#D97706] fill-[#D97706]" />
+                ))}
+              </span>
+              <span className="text-stone-300">•</span>
+              <span className="inline-flex items-center gap-1 font-semibold text-teal-700">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {reviews.length} {reviews.length === 1 ? 'Review' : 'Reviews'}
+              </span>
             </div>
-          </div>
-          <div className="h-5 w-px bg-stone-200 hidden sm:block" />
-          <div className="text-xs">
-            <p className="font-semibold text-stone-800">Based on 320+ Verified Reviews</p>
-            <p className="inline-flex items-center gap-1 text-teal-700 font-semibold mt-0.5">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              100% Verified Purchases
-            </p>
-          </div>
+          )}
         </div>
-      </div>
 
-      {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {[1, 2, 3].map((n) => (
-            <div
-              key={n}
-              className="bg-white rounded-2xl h-56 animate-pulse border border-amber-200/60"
-            />
-          ))}
-        </div>
-      ) : slides.length > 0 ? (
-        <div
-          ref={carouselRef}
-          onMouseEnter={() => setIsPaused(true)}
-          onMouseLeave={() => {
-            setIsPaused(false);
-            scheduleClosePopup();
-          }}
-          onTouchStart={handleTouchStart}
-          onTouchEnd={handleTouchEnd}
-          className="relative"
-        >
-          {/* Floating Desktop Hover Popup (outside overflow-hidden to avoid clipping) */}
-          {hoveredPopup && (
-            <div
-              role="dialog"
-              aria-label={`Full review by ${hoveredPopup.review.name}`}
-              onMouseEnter={clearHoverTimer}
-              onMouseLeave={scheduleClosePopup}
-              style={{
-                left: `${hoveredPopup.left}px`,
-                top: `${hoveredPopup.top}px`,
-                width: `${hoveredPopup.width}px`,
-                transform: 'translate(-50%, calc(-100% - 14px))',
-              }}
-              className="hidden md:block absolute z-40 rounded-2xl bg-white border border-[#EFA4BC] shadow-2xl p-4 sm:p-5 transition-all duration-200 ease-out motion-reduce:transition-none"
-            >
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <UserAvatar
-                      src={hoveredPopup.review.user?.avatar}
-                      name={hoveredPopup.review.name}
-                      size="sm"
-                      gradientClass="bg-gradient-to-br from-[#8B123D] to-[#EFA4BC] text-white"
-                    />
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-stone-900 truncate">
-                        {hoveredPopup.review.name}
-                        {hoveredPopup.review.city ? ` • ${hoveredPopup.review.city}` : ''}
-                      </p>
-                      <p className="text-[11px] text-stone-400">
-                        {formatDateDDMMYYYY(hoveredPopup.review.createdAt)}
-                      </p>
-                    </div>
-                  </div>
-                  {(hoveredPopup.review.isVerifiedPurchase ||
-                    hoveredPopup.review.verifiedPurchase) && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold shrink-0">
-                      <CheckCircle2 className="w-3 h-3" />
-                      Verified Buyer
-                    </span>
-                  )}
+        {/* Carousel Area */}
+        {loading ? (
+          <div className="mt-10 max-w-xl mx-auto">
+            <div className="h-1.5 w-48 mx-auto rounded-full bg-stone-200 mb-6 animate-pulse" />
+            <div className="bg-white rounded-3xl h-72 animate-pulse border border-amber-200/60 shadow-sm" />
+          </div>
+        ) : reviews.length > 0 ? (
+          <div
+            onMouseEnter={() => setIsHovered(true)}
+            onMouseLeave={() => setIsHovered(false)}
+            onFocusCapture={() => setIsFocused(true)}
+            onBlurCapture={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget)) {
+                setIsFocused(false);
+              }
+            }}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+            className="mt-8 sm:mt-10"
+          >
+            {/* Continuous Progress Indicator directly above the carousel */}
+            {reviews.length > 1 && (
+              <div className="max-w-xs sm:max-w-md mx-auto mb-6 sm:mb-8 px-2">
+                <div className="flex items-center justify-between text-[11px] font-medium text-stone-500 mb-1.5">
+                  <span>
+                    Review {activeIndex + 1} of {reviews.length}
+                  </span>
+                  <span>{isPaused ? 'Paused' : 'Auto-playing'}</span>
                 </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-0.5">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <Star
-                        key={n}
-                        className={`w-3.5 h-3.5 ${
-                          n <= hoveredPopup.review.rating
-                            ? 'text-[#D97706] fill-[#D97706]'
-                            : 'text-stone-300'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  {hoveredPopup.review.productName && (
-                    <span className="text-[11px] font-semibold text-[#8B123D] truncate max-w-[170px]">
-                      {hoveredPopup.review.productName}
-                    </span>
-                  )}
-                </div>
-
-                <p className="text-xs sm:text-[13px] text-stone-700 leading-relaxed max-h-36 overflow-y-auto pr-1">
-                  &ldquo;{hoveredPopup.review.comment}&rdquo;
-                </p>
-
-                <div className="pt-2 border-t border-[#FCE4EC] flex items-center justify-between">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setHoveredPopup(null);
-                      setAllReviewsOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-[#8B123D] hover:text-[#D97706] transition-colors"
-                  >
-                    View All Reviews
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setHoveredPopup(null)}
-                    className="text-[11px] text-stone-400 hover:text-stone-700"
-                  >
-                    Close
-                  </button>
+                <div
+                  role="progressbar"
+                  aria-label="Current review display progress"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  className="h-1.5 w-full rounded-full bg-stone-200/80 overflow-hidden border border-amber-200/40"
+                >
+                  <div
+                    ref={progressBarRef}
+                    style={{ width: '0%' }}
+                    className="h-full rounded-full bg-gradient-to-r from-[#D97706] via-[#B45309] to-[#8B1E3F] transition-none"
+                  />
                 </div>
               </div>
+            )}
 
-              {/* Downward pointer arrow */}
-              <div
-                aria-hidden="true"
-                className="w-3.5 h-3.5 bg-white border-r border-b border-[#EFA4BC] rotate-45 absolute left-1/2 -bottom-2 -translate-x-1/2"
-              />
-            </div>
-          )}
+            {/* Layered Testimonial Stack */}
+            <div className="relative max-w-5xl mx-auto flex items-center justify-center">
+              {reviews.length > 1 && (
+                <button
+                  type="button"
+                  onClick={goPrev}
+                  aria-label="Previous review"
+                  className="hidden md:flex absolute left-0 lg:-left-4 top-1/2 -translate-y-1/2 z-40 w-11 h-11 rounded-full bg-white hover:bg-[#8B1E3F] text-[#8B1E3F] hover:text-white border border-amber-300/90 shadow-lg items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B1E3F]"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+              )}
 
-          <div className="overflow-hidden py-3 -my-3 px-1 -mx-1">
-            <div
-              className="flex transition-transform duration-700 ease-in-out"
-              style={{ transform: `translateX(-${activeSlide * 100}%)` }}
-            >
-              {slides.map((page, pageIdx) => (
-                <div key={pageIdx} className="w-full shrink-0">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                    {page.map((review) => {
-                      const isCardActive = hoveredPopup?.review?._id === review._id;
-                      const isVerified = Boolean(
-                        review.isVerifiedPurchase || review.verifiedPurchase
-                      );
-                      return (
-                        <article
-                          key={review._id}
-                          tabIndex={0}
-                          onMouseEnter={(e) => openCardPopup(review, e.currentTarget)}
-                          onMouseLeave={scheduleClosePopup}
-                          onFocus={(e) => openCardPopup(review, e.currentTarget)}
-                          onBlur={scheduleClosePopup}
-                          onClick={(e) => handleCardTap(review, e.currentTarget)}
-                          className={`bg-white rounded-2xl p-6 border cursor-pointer flex flex-col justify-between gap-4 transition-all duration-300 ease-out motion-reduce:transition-none motion-reduce:transform-none focus:outline-none ${
-                            isCardActive
-                              ? '-translate-y-2 scale-[1.02] border-[#EFA4BC] ring-2 ring-[#FCE4EC] shadow-xl'
-                              : 'border-amber-200/70 shadow-sm hover:-translate-y-2 hover:scale-[1.02] hover:border-[#EFA4BC] hover:shadow-xl'
-                          }`}
-                        >
-                          <div className="space-y-3">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-0.5">
-                                {[1, 2, 3, 4, 5].map((n) => (
-                                  <Star
-                                    key={n}
-                                    className={`w-4 h-4 ${
-                                      n <= review.rating
-                                        ? 'text-[#D97706] fill-[#D97706]'
-                                        : 'text-stone-300'
-                                    }`}
-                                  />
-                                ))}
-                              </div>
-                              {isVerified && (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold">
-                                  <CheckCircle2 className="w-3 h-3" />
-                                  Verified Buyer
-                                </span>
-                              )}
-                            </div>
+              <div className="relative w-full max-w-[340px] sm:max-w-[460px] md:max-w-[520px] min-h-[310px] sm:min-h-[320px] flex items-center justify-center">
+                {reviews.map((review, idx) => {
+                  const offset = getCircularOffset(idx, activeIndex, reviews.length);
+                  const isActive = offset === 0;
+                  const isVerified = Boolean(
+                    review.isVerifiedPurchase || review.verifiedPurchase
+                  );
+                  const cardStyle = getCardStyle(offset);
 
-                            <p className="text-sm text-stone-700 leading-relaxed line-clamp-4">
-                              &ldquo;{review.comment}&rdquo;
+                  return (
+                    <article
+                      key={review._id || idx}
+                      aria-hidden={!isActive}
+                      onClick={() => {
+                        if (isActive) {
+                          setDetailReview(review);
+                        } else {
+                          goToIndex(idx);
+                        }
+                      }}
+                      style={cardStyle}
+                      className={`absolute inset-x-0 mx-auto w-full rounded-3xl bg-white p-6 sm:p-8 cursor-pointer select-none transition-all duration-500 ease-out motion-reduce:transition-none ${
+                        isActive
+                          ? 'border-2 border-[#D97706]/45 shadow-[0_20px_50px_-15px_rgba(139,30,63,0.18)]'
+                          : 'border border-amber-200/70 shadow-md hover:opacity-90'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-1" aria-label={`${review.rating} out of 5 stars`}>
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <Star
+                              key={n}
+                              className={`w-4 h-4 ${
+                                n <= Number(review.rating)
+                                  ? 'text-[#D97706] fill-[#D97706]'
+                                  : 'text-stone-200'
+                              }`}
+                            />
+                          ))}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {isVerified && (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold">
+                              <CheckCircle2 className="w-3 h-3" />
+                              Verified
+                            </span>
+                          )}
+                          <span
+                            aria-hidden="true"
+                            className="w-8 h-8 rounded-full bg-[#FCE4EC]/70 text-[#8B1E3F] flex items-center justify-center shrink-0"
+                          >
+                            <Quote className="w-4 h-4" />
+                          </span>
+                        </div>
+                      </div>
+
+                      <p className="mt-4 text-sm sm:text-[15px] text-stone-700 leading-relaxed line-clamp-4 min-h-[5.5rem]">
+                        &ldquo;{review.comment}&rdquo;
+                      </p>
+
+                      <div className="mt-5 pt-4 border-t border-amber-100 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <UserAvatar
+                            src={review.user?.avatar}
+                            name={review.name}
+                            size="sm"
+                            gradientClass="bg-gradient-to-br from-[#8B1E3F] to-[#D97706] text-white"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-stone-900 truncate">
+                              {review.name}
                             </p>
-                          </div>
-
-                          <div className="space-y-3">
-                            <div className="flex items-center gap-3">
-                              <UserAvatar
-                                src={review.user?.avatar}
-                                name={review.name}
-                                size="sm"
-                                gradientClass="bg-gradient-to-br from-[#8B1E3F] to-[#D97706] text-white"
-                              />
-                              <div className="min-w-0">
-                                <p className="text-sm font-bold text-stone-900 truncate">
-                                  {review.name}
-                                  {review.city ? ` — ${review.city}` : ''}
-                                </p>
-                                <p className="text-[11px] text-stone-400">
-                                  {formatDateDDMMYYYY(review.createdAt)}
-                                </p>
-                              </div>
-                            </div>
-
-                            <div className="pt-3 border-t border-stone-100">
-                              <p className="text-xs text-stone-500 truncate">
-                                Purchased:{' '}
-                                <span className="font-medium text-stone-700">
-                                  {review.productName}
-                                </span>
+                            {review.city ? (
+                              <p className="text-xs text-stone-500 truncate">{review.city}</p>
+                            ) : (
+                              <p className="text-[11px] text-stone-400">
+                                {formatDateDDMMYYYY(review.createdAt)}
                               </p>
-                            </div>
+                            )}
                           </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
+                        </div>
+
+                        {review.productName && (
+                          <span className="text-[11px] font-semibold text-[#8B1E3F] bg-[#FCE4EC]/50 px-2.5 py-1 rounded-full truncate max-w-[145px] shrink-0">
+                            {review.productName}
+                          </span>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              {reviews.length > 1 && (
+                <button
+                  type="button"
+                  onClick={goNext}
+                  aria-label="Next review"
+                  className="hidden md:flex absolute right-0 lg:-right-4 top-1/2 -translate-y-1/2 z-40 w-11 h-11 rounded-full bg-white hover:bg-[#8B1E3F] text-[#8B1E3F] hover:text-white border border-amber-300/90 shadow-lg items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B1E3F]"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              )}
             </div>
+
+            {/* Mobile Previous / Next controls */}
+            {reviews.length > 1 && (
+              <div className="flex md:hidden items-center justify-center gap-4 mt-5">
+                <button
+                  type="button"
+                  onClick={goPrev}
+                  aria-label="Previous review"
+                  className="w-9 h-9 rounded-full bg-white border border-amber-300 text-[#8B1E3F] shadow-sm flex items-center justify-center active:scale-95"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <span className="text-xs font-medium text-stone-500">
+                  Swipe or tap arrows
+                </span>
+                <button
+                  type="button"
+                  onClick={goNext}
+                  aria-label="Next review"
+                  className="w-9 h-9 rounded-full bg-white border border-amber-300 text-[#8B1E3F] shadow-sm flex items-center justify-center active:scale-95"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            )}
           </div>
+        ) : (
+          <div className="mt-8 max-w-lg mx-auto rounded-3xl bg-white border border-amber-200/80 p-8 text-center shadow-sm">
+            <p className="text-sm text-stone-600">
+              No customer reviews yet. Be the first parent to share your Swara Ethnics story!
+            </p>
+          </div>
+        )}
 
-          {slides.length > 1 && (
-            <>
-              <button
-                type="button"
-                onClick={() =>
-                  setActiveSlide((prev) => (prev - 1 + slides.length) % slides.length)
-                }
-                aria-label="Previous reviews"
-                className="absolute -left-2 sm:-left-4 top-1/2 -translate-y-1/2 z-10 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/95 hover:bg-[#8B1E3F] text-[#8B1E3F] hover:text-white border border-amber-300 shadow-md flex items-center justify-center transition-all"
-              >
-                <ChevronLeft className="w-5 h-5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveSlide((prev) => (prev + 1) % slides.length)}
-                aria-label="Next reviews"
-                className="absolute -right-2 sm:-right-4 top-1/2 -translate-y-1/2 z-10 w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white/95 hover:bg-[#8B1E3F] text-[#8B1E3F] hover:text-white border border-amber-300 shadow-md flex items-center justify-center transition-all"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
-            </>
-          )}
-        </div>
-      ) : null}
-
-      {slides.length > 1 && (
-        <div className="flex items-center justify-center gap-2 mt-6">
-          {slides.map((_, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => setActiveSlide(idx)}
-              aria-label={`View review slide ${idx + 1}`}
-              className={`h-2.5 rounded-full transition-all ${
-                activeSlide === idx
-                  ? 'w-7 bg-[#8B1E3F]'
-                  : 'w-2.5 bg-amber-300/70 hover:bg-[#D97706]'
-              }`}
-            />
-          ))}
-        </div>
-      )}
-
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-        <button
-          type="button"
-          onClick={openModal}
-          className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full border-2 border-[#8B1E3F] text-[#8B1E3F] hover:bg-[#8B1E3F] hover:text-white text-sm font-semibold transition-colors"
-        >
-          <PenLine className="w-4 h-4" />
-          Write a Review
-        </button>
-        {reviews.length > 0 && (
+        {/* Action Buttons */}
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
-            onClick={() => setAllReviewsOpen(true)}
-            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#FCE4EC] hover:bg-[#EFA4BC]/40 text-[#8B123D] border border-[#EFA4BC] text-sm font-semibold transition-colors"
+            onClick={openModal}
+            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full border-2 border-[#8B1E3F] text-[#8B1E3F] hover:bg-[#8B1E3F] hover:text-white text-sm font-semibold transition-colors"
           >
-            View All Reviews ({reviews.length})
-            <ArrowRight className="w-4 h-4" />
+            <PenLine className="w-4 h-4" />
+            Write a Review
           </button>
-        )}
+          {reviews.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setAllReviewsOpen(true)}
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#FCE4EC] hover:bg-[#EFA4BC]/40 text-[#8B123D] border border-[#EFA4BC] text-sm font-semibold transition-colors"
+            >
+              View All Reviews ({reviews.length})
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Mobile Tap Review Detail Modal */}
-      {mobilePopupReview && (
+      {/* Full Review Detail Modal */}
+      {detailReview && (
         <div
-          onClick={() => setMobilePopupReview(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 md:hidden"
+          onClick={() => setDetailReview(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-3xl max-w-sm w-full border border-[#EFA4BC] shadow-2xl p-5 space-y-4"
+            className="bg-white rounded-3xl max-w-md w-full border border-[#EFA4BC] shadow-2xl p-6 space-y-4"
           >
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-3 min-w-0">
                 <UserAvatar
-                  src={mobilePopupReview.user?.avatar}
-                  name={mobilePopupReview.name}
+                  src={detailReview.user?.avatar}
+                  name={detailReview.name}
                   size="sm"
-                  gradientClass="bg-gradient-to-br from-[#8B123D] to-[#EFA4BC] text-white"
+                  gradientClass="bg-gradient-to-br from-[#8B1E3F] to-[#D97706] text-white"
                 />
                 <div className="min-w-0">
                   <p className="text-sm font-bold text-stone-900 truncate">
-                    {mobilePopupReview.name}
-                    {mobilePopupReview.city ? ` • ${mobilePopupReview.city}` : ''}
+                    {detailReview.name}
+                    {detailReview.city ? ` • ${detailReview.city}` : ''}
                   </p>
                   <p className="text-[11px] text-stone-400">
-                    {formatDateDDMMYYYY(mobilePopupReview.createdAt)}
+                    {formatDateDDMMYYYY(detailReview.createdAt)}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setMobilePopupReview(null)}
+                onClick={() => setDetailReview(null)}
+                aria-label="Close review details"
                 className="p-1 rounded-full text-stone-400 hover:text-stone-700"
               >
                 <X className="w-4 h-4" />
@@ -564,15 +619,14 @@ export default function CustomerReviewsSection({ products = [] }) {
                   <Star
                     key={n}
                     className={`w-4 h-4 ${
-                      n <= mobilePopupReview.rating
+                      n <= Number(detailReview.rating)
                         ? 'text-[#D97706] fill-[#D97706]'
                         : 'text-stone-300'
                     }`}
                   />
                 ))}
               </div>
-              {(mobilePopupReview.isVerifiedPurchase ||
-                mobilePopupReview.verifiedPurchase) && (
+              {(detailReview.isVerifiedPurchase || detailReview.verifiedPurchase) && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
                   <CheckCircle2 className="w-3 h-3" />
                   Verified Buyer
@@ -581,18 +635,20 @@ export default function CustomerReviewsSection({ products = [] }) {
             </div>
 
             <p className="text-sm text-stone-700 leading-relaxed">
-              &ldquo;{mobilePopupReview.comment}&rdquo;
+              &ldquo;{detailReview.comment}&rdquo;
             </p>
-            <p className="text-xs text-stone-500">
-              Purchased:{' '}
-              <strong className="text-[#8B123D]">{mobilePopupReview.productName}</strong>
-            </p>
+            {detailReview.productName && (
+              <p className="text-xs text-stone-500">
+                Purchased:{' '}
+                <strong className="text-[#8B123D]">{detailReview.productName}</strong>
+              </p>
+            )}
 
             <div className="pt-2 border-t border-[#FCE4EC] flex items-center justify-between">
               <button
                 type="button"
                 onClick={() => {
-                  setMobilePopupReview(null);
+                  setDetailReview(null);
                   setAllReviewsOpen(true);
                 }}
                 className="inline-flex items-center gap-1 text-xs font-bold text-[#8B123D]"
@@ -602,8 +658,8 @@ export default function CustomerReviewsSection({ products = [] }) {
               </button>
               <button
                 type="button"
-                onClick={() => setMobilePopupReview(null)}
-                className="px-4 py-1.5 rounded-full bg-[#8B123D] text-white text-xs font-semibold"
+                onClick={() => setDetailReview(null)}
+                className="px-4 py-1.5 rounded-full bg-[#8B1E3F] text-white text-xs font-semibold"
               >
                 Close
               </button>
@@ -622,7 +678,7 @@ export default function CustomerReviewsSection({ products = [] }) {
             onClick={(e) => e.stopPropagation()}
             className="bg-white rounded-3xl max-w-3xl w-full border border-[#EFA4BC] shadow-2xl overflow-hidden max-h-[88vh] flex flex-col"
           >
-            <div className="bg-[#8B123D] text-white px-6 py-4 flex items-center justify-between">
+            <div className="bg-[#8B1E3F] text-white px-6 py-4 flex items-center justify-between">
               <div>
                 <h3 className="font-display text-xl font-bold">
                   All Family Reviews ({reviews.length})
@@ -634,6 +690,7 @@ export default function CustomerReviewsSection({ products = [] }) {
               <button
                 type="button"
                 onClick={() => setAllReviewsOpen(false)}
+                aria-label="Close all reviews"
                 className="p-1.5 rounded-full hover:bg-white/15"
               >
                 <X className="w-5 h-5" />
@@ -653,7 +710,7 @@ export default function CustomerReviewsSection({ products = [] }) {
                   onClick={() => setAllReviewsFilter(f.id)}
                   className={`px-3 py-1 rounded-full text-xs font-semibold border transition-colors ${
                     allReviewsFilter === f.id
-                      ? 'bg-[#8B123D] text-white border-[#8B123D]'
+                      ? 'bg-[#8B1E3F] text-white border-[#8B1E3F]'
                       : 'bg-white text-stone-700 border-[#EFA4BC]'
                   }`}
                 >
@@ -685,7 +742,7 @@ export default function CustomerReviewsSection({ products = [] }) {
                             src={r.user?.avatar}
                             name={r.name}
                             size="xs"
-                            gradientClass="bg-gradient-to-br from-[#8B123D] to-[#EFA4BC] text-white"
+                            gradientClass="bg-gradient-to-br from-[#8B1E3F] to-[#D97706] text-white"
                           />
                           <span className="text-sm font-bold text-stone-900">
                             {r.name}
@@ -719,9 +776,11 @@ export default function CustomerReviewsSection({ products = [] }) {
                       <p className="text-xs sm:text-sm text-stone-700 leading-relaxed">
                         &ldquo;{r.comment}&rdquo;
                       </p>
-                      <p className="text-[11px] text-stone-500">
-                        Purchased: <strong className="text-[#8B123D]">{r.productName}</strong>
-                      </p>
+                      {r.productName && (
+                        <p className="text-[11px] text-stone-500">
+                          Purchased: <strong className="text-[#8B123D]">{r.productName}</strong>
+                        </p>
+                      )}
                     </div>
                   );
                 })}
@@ -730,6 +789,7 @@ export default function CustomerReviewsSection({ products = [] }) {
         </div>
       )}
 
+      {/* Write a Review Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-xs p-4 overflow-y-auto">
           <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-amber-200 overflow-hidden">
@@ -743,6 +803,7 @@ export default function CustomerReviewsSection({ products = [] }) {
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
+                aria-label="Close review form"
                 className="p-1.5 rounded-full hover:bg-white/15"
               >
                 <X className="w-5 h-5" />
