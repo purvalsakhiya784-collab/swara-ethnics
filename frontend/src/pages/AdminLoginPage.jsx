@@ -61,12 +61,8 @@ export default function AdminLoginPage() {
   const [infoMsg, setInfoMsg] = useState('');
 
   useEffect(() => {
-    if (!sessionReady || !isAuthenticated) return;
-    if (isAdmin) {
-      navigate(redirectTo, { replace: true });
-    } else {
-      navigate('/', { replace: true });
-    }
+    if (!sessionReady || !isAuthenticated || !isAdmin) return;
+    navigate(redirectTo, { replace: true });
   }, [sessionReady, isAuthenticated, isAdmin, navigate, redirectTo]);
 
   useEffect(() => {
