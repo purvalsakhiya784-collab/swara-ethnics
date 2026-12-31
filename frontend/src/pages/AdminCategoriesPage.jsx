@@ -8,6 +8,7 @@ import {
   X,
   FolderTree,
   ArrowRightLeft,
+  GitMerge,
 } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
 import AdminRefreshButton from '../components/AdminRefreshButton';
@@ -49,6 +50,12 @@ export default function AdminCategoriesPage() {
   const [reassignSource, setReassignSource] = useState(null);
   const [reassignTargetId, setReassignTargetId] = useState('');
   const [reassigning, setReassigning] = useState(false);
+
+  const [mergeModalOpen, setMergeModalOpen] = useState(false);
+  const [duplicateGroups, setDuplicateGroups] = useState([]);
+  const [loadingDuplicates, setLoadingDuplicates] = useState(false);
+  const [selectedPrimaryByGroup, setSelectedPrimaryByGroup] = useState({});
+  const [mergingGroupKey, setMergingGroupKey] = useState('');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCat, setEditingCat] = useState(null);
@@ -244,11 +251,81 @@ export default function AdminCategoriesPage() {
       showToast(data?.message || 'Products reassigned');
       setReassignSource(null);
       setReassignTargetId('');
+      window.dispatchEvent(new CustomEvent('swara:categories-updated'));
       loadCategories(search, statusFilter, typeFilter);
     } catch (err) {
       showToast(getErrorMessage(err, 'Reassignment failed'), 'error');
     } finally {
       setReassigning(false);
+    }
+  };
+
+  const loadDuplicateGroups = async () => {
+    setLoadingDuplicates(true);
+    try {
+      const { data } = await api.get('/admin/categories/duplicates');
+      const groups = data.groups || [];
+      setDuplicateGroups(groups);
+      const defaults = {};
+      groups.forEach((g) => {
+        const sorted = [...g.categories].sort(
+          (a, b) => (b.productCount || 0) - (a.productCount || 0)
+        );
+        if (sorted[0]) defaults[g.key] = sorted[0]._id;
+      });
+      setSelectedPrimaryByGroup(defaults);
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to check duplicate categories'), 'error');
+    } finally {
+      setLoadingDuplicates(false);
+    }
+  };
+
+  const openMergeModal = () => {
+    setMergeModalOpen(true);
+    loadDuplicateGroups();
+  };
+
+  const handleMergeGroup = async (group) => {
+    const primaryCategoryId = selectedPrimaryByGroup[group.key];
+    if (!primaryCategoryId) {
+      showToast('Please select a primary category to keep', 'error');
+      return;
+    }
+    const primaryCat = group.categories.find((c) => c._id === primaryCategoryId);
+    const duplicateCats = group.categories.filter((c) => c._id !== primaryCategoryId);
+    const duplicateCategoryIds = duplicateCats.map((c) => c._id);
+    const affectedProductsCount = duplicateCats.reduce(
+      (sum, c) => sum + (c.productCount || 0),
+      0
+    );
+
+    if (
+      !window.confirm(
+        `Merge ${duplicateCats.length} duplicate(s) (${duplicateCats
+          .map((c) => `"${c.name}"`)
+          .join(', ')}) into "${primaryCat?.name}"? ${affectedProductsCount} product(s) will be reassigned and the duplicate category records will be deleted.`
+      )
+    ) {
+      return;
+    }
+
+    setMergingGroupKey(group.key);
+    try {
+      const { data } = await api.post('/admin/categories/merge', {
+        primaryCategoryId,
+        duplicateCategoryIds,
+      });
+      showToast(data?.message || 'Duplicate categories merged');
+      window.dispatchEvent(new CustomEvent('swara:categories-updated'));
+      await Promise.all([
+        loadCategories(search, statusFilter, typeFilter),
+        loadDuplicateGroups(),
+      ]);
+    } catch (err) {
+      showToast(getErrorMessage(err, 'Failed to merge categories'), 'error');
+    } finally {
+      setMergingGroupKey('');
     }
   };
 
@@ -265,6 +342,14 @@ export default function AdminCategoriesPage() {
             refreshing={refreshing}
             lastUpdated={lastUpdated}
           />
+          <button
+            type="button"
+            onClick={openMergeModal}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-amber-300 bg-amber-50 hover:bg-amber-100 text-[#8B1E3F] text-xs font-semibold shadow-xs"
+          >
+            <GitMerge className="w-3.5 h-3.5" />
+            Merge Duplicates
+          </button>
           <button
             type="button"
             onClick={openCreateModal}
@@ -715,6 +800,178 @@ export default function AdminCategoriesPage() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+      {mergeModalOpen && (
+        <div
+          onClick={() => setMergeModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col border border-amber-200 shadow-2xl overflow-hidden"
+          >
+            <div className="px-6 py-4 border-b border-stone-200 flex items-center justify-between bg-[#FAF8F5]">
+              <div>
+                <h3 className="font-display text-lg font-bold text-[#8B1E3F]">
+                  Merge Duplicate Categories
+                </h3>
+                <p className="text-xs text-stone-600 mt-0.5">
+                  Choose a primary category to keep. Products from duplicate categories are safely reassigned before deleting duplicates.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMergeModalOpen(false)}
+                className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-200/70"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-5 flex-1">
+              {loadingDuplicates ? (
+                <div className="py-10 text-center text-sm text-stone-500">
+                  Scanning categories for duplicates...
+                </div>
+              ) : duplicateGroups.length === 0 ? (
+                <div className="py-10 text-center space-y-1">
+                  <p className="text-sm font-semibold text-emerald-700">
+                    No duplicate categories found!
+                  </p>
+                  <p className="text-xs text-stone-500">
+                    All categories have unique normalized names and slugs within their type.
+                  </p>
+                </div>
+              ) : (
+                duplicateGroups.map((group) => {
+                  const selectedPrimaryId = selectedPrimaryByGroup[group.key] || '';
+                  const duplicateItems = group.categories.filter(
+                    (c) => c._id !== selectedPrimaryId
+                  );
+                  const productsToReassign = duplicateItems.flatMap((c) =>
+                    (c.products || []).map((p) => ({ ...p, fromName: c.name }))
+                  );
+
+                  return (
+                    <div
+                      key={group.key}
+                      className="rounded-xl border border-amber-200 bg-[#FFFDF9] p-4 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-[#8B1E3F] text-[11px] font-semibold">
+                            {TYPE_LABELS[group.type] || 'Product Category'}
+                          </span>
+                          <span className="text-xs font-mono text-stone-500">
+                            /{group.normalizedName}
+                          </span>
+                        </div>
+                        <span className="text-xs font-semibold text-amber-800">
+                          {group.categories.length} duplicates found
+                        </span>
+                      </div>
+
+                      <div className="space-y-2">
+                        <p className="text-xs font-semibold text-stone-700">
+                          Select Primary Category to Keep:
+                        </p>
+                        {group.categories.map((cat) => {
+                          const isPrimary = selectedPrimaryId === cat._id;
+                          return (
+                            <label
+                              key={cat._id}
+                              className={`flex items-center justify-between gap-3 p-2.5 rounded-lg border cursor-pointer text-xs ${
+                                isPrimary
+                                  ? 'border-[#8B1E3F] bg-rose-50/50'
+                                  : 'border-stone-200 bg-white hover:bg-stone-50'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <input
+                                  type="radio"
+                                  name={`primary-${group.key}`}
+                                  checked={isPrimary}
+                                  onChange={() =>
+                                    setSelectedPrimaryByGroup((prev) => ({
+                                      ...prev,
+                                      [group.key]: cat._id,
+                                    }))
+                                  }
+                                  className="accent-[#8B1E3F]"
+                                />
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-stone-900 truncate">
+                                    {cat.name}
+                                    {isPrimary && (
+                                      <span className="ml-2 text-[10px] font-bold uppercase text-emerald-700">
+                                        Keep
+                                      </span>
+                                    )}
+                                  </p>
+                                  <p className="text-[11px] font-mono text-stone-500 truncate">
+                                    slug: {cat.slug} • {cat.isActive ? 'Active' : 'Inactive'}
+                                  </p>
+                                </div>
+                              </div>
+                              <span className="px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 font-semibold shrink-0">
+                                {cat.productCount || 0} product(s)
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+
+                      {productsToReassign.length > 0 && (
+                        <div className="rounded-lg bg-white border border-stone-200 p-3 space-y-1.5">
+                          <p className="text-[11px] font-semibold text-stone-700">
+                            Products to reassign from duplicate(s) ({productsToReassign.length}):
+                          </p>
+                          <ul className="max-h-28 overflow-y-auto divide-y divide-stone-100 text-xs">
+                            {productsToReassign.map((p) => (
+                              <li
+                                key={`${p._id}-${p.fromName}`}
+                                className="py-1 flex items-center justify-between gap-2"
+                              >
+                                <span className="text-stone-800 truncate">{p.name}</span>
+                                <span className="text-[11px] text-stone-500 shrink-0">
+                                  from &ldquo;{p.fromName}&rdquo;
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          disabled={mergingGroupKey === group.key || !selectedPrimaryId}
+                          onClick={() => handleMergeGroup(group)}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-xs font-semibold disabled:opacity-50"
+                        >
+                          <GitMerge className="w-3.5 h-3.5" />
+                          {mergingGroupKey === group.key
+                            ? 'Merging...'
+                            : 'Merge Into Primary'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="px-6 py-3 border-t border-stone-200 bg-[#FAF8F5] flex justify-end">
+              <button
+                type="button"
+                onClick={() => setMergeModalOpen(false)}
+                className="px-4 py-2 rounded-full border border-stone-300 text-xs font-semibold text-stone-700"
+              >
+                Close
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </AdminLayout>

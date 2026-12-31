@@ -12,6 +12,8 @@ const {
   getInventoryAdmin,
   adjustInventoryAdmin,
   getCategoriesAdmin,
+  getDuplicateCategoriesAdmin,
+  mergeCategoriesAdmin,
   createCategoryAdmin,
   updateCategoryAdmin,
   reassignCategoryProductsAdmin,
@@ -65,6 +67,8 @@ router.get('/inventory', getInventoryAdmin);
 router.post('/inventory/adjust', adjustInventoryAdmin);
 
 router.get('/categories', getCategoriesAdmin);
+router.get('/categories/duplicates', getDuplicateCategoriesAdmin);
+router.post('/categories/merge', mergeCategoriesAdmin);
 router.post('/categories', upload.single('image'), createCategoryAdmin);
 router.put('/categories/:id', upload.single('image'), updateCategoryAdmin);
 router.post('/categories/:id/reassign', reassignCategoryProductsAdmin);

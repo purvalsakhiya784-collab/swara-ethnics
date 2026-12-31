@@ -21,6 +21,9 @@ const { ensureDefaultPublishedTerms } = require('./termsController');
 const {
   productMatchesCategory,
   syncCategoriesFromProductsIfEmpty,
+  findCategoryDuplicate,
+  reassignProductCategory,
+  buildDuplicateCategoryGroups,
 } = require('../utils/categoryHelpers');
 const { uploadReelFile, deleteProductImage, uploadProductImages } = require('../middleware/uploadMiddleware');
 const { notifyActiveCustomers } = require('../utils/customerNotifications');
@@ -798,16 +801,18 @@ const createCategoryAdmin = async (req, res, next) => {
     const normalizedName = String(name).trim();
     const normalizedSlug = Category.normalizeSlug(slug || normalizedName);
 
-    const existing = await Category.findOne({
+    const existing = await findCategoryDuplicate({
       type: resolvedType,
-      $or: [
-        { name: new RegExp(`^${normalizedName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
-        { slug: normalizedSlug },
-      ],
-    }).lean();
+      name: normalizedName,
+      slug: normalizedSlug,
+    });
     if (existing) {
-      res.status(400);
-      return next(new Error(`A ${resolvedType} with this name or slug already exists`));
+      res.status(409);
+      return next(
+        new Error(
+          `A ${resolvedType} with this name or slug already exists ("${existing.name}")`
+        )
+      );
     }
 
     let finalImage = String(image || '').trim();
@@ -864,17 +869,19 @@ const updateCategoryAdmin = async (req, res, next) => {
     const nextSlug =
       slug !== undefined ? Category.normalizeSlug(slug) : cat.slug || Category.normalizeSlug(nextName);
 
-    const duplicate = await Category.findOne({
-      _id: { $ne: cat._id },
+    const duplicate = await findCategoryDuplicate({
       type: nextType,
-      $or: [
-        { name: new RegExp(`^${nextName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
-        { slug: nextSlug },
-      ],
-    }).lean();
+      name: nextName,
+      slug: nextSlug,
+      excludeId: cat._id,
+    });
     if (duplicate) {
-      res.status(400);
-      return next(new Error(`Another ${nextType} with this name or slug already exists`));
+      res.status(409);
+      return next(
+        new Error(
+          `Another ${nextType} with this name or slug already exists ("${duplicate.name}")`
+        )
+      );
     }
 
     cat.name = nextName;
@@ -953,41 +960,7 @@ const reassignCategoryProductsAdmin = async (req, res, next) => {
     let updatedCount = 0;
 
     for (const p of allProducts) {
-      if (!productMatchesCategory(p, sourceCat)) continue;
-      if (sourceCat.type === 'occasion') {
-        p.occasionIds = Array.from(
-          new Set([
-            ...(p.occasionIds || []).filter((id) => String(id) !== String(sourceCat._id)),
-            targetCat._id,
-          ])
-        );
-        const tokens = String(p.occasion || '')
-          .split(',')
-          .map((s) => s.trim())
-          .filter((s) => s && s.toLowerCase() !== sourceCat.name.toLowerCase());
-        if (!tokens.some((t) => t.toLowerCase() === targetCat.name.toLowerCase())) {
-          tokens.push(targetCat.name);
-        }
-        p.occasion = tokens.join(', ');
-      } else if (sourceCat.type === 'craft') {
-        p.craftIds = Array.from(
-          new Set([
-            ...(p.craftIds || []).filter((id) => String(id) !== String(sourceCat._id)),
-            targetCat._id,
-          ])
-        );
-        const tokens = String(p.workType || '')
-          .split(',')
-          .map((s) => s.trim())
-          .filter((s) => s && s.toLowerCase() !== sourceCat.name.toLowerCase());
-        if (!tokens.some((t) => t.toLowerCase() === targetCat.name.toLowerCase())) {
-          tokens.push(targetCat.name);
-        }
-        p.workType = tokens.join(', ');
-      } else {
-        p.category = targetCat.name;
-        p.categoryId = targetCat._id;
-      }
+      if (!reassignProductCategory(p, sourceCat, targetCat)) continue;
       await p.save();
       updatedCount += 1;
     }
@@ -1035,6 +1008,113 @@ const deleteCategoryAdmin = async (req, res, next) => {
     }
     await cat.deleteOne();
     res.json({ message: 'Category deleted successfully' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const getDuplicateCategoriesAdmin = async (req, res, next) => {
+  try {
+    const [categories, products] = await Promise.all([
+      Category.find()
+        .populate('parentCategory', 'name slug')
+        .sort({ sortOrder: 1, createdAt: 1, name: 1 })
+        .lean(),
+      Product.find()
+        .select('name sku price images image category categoryId occasion occasionIds workType fabric craftIds')
+        .lean(),
+    ]);
+
+    const groups = buildDuplicateCategoryGroups(categories, products);
+    res.json({ groups });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const mergeCategoriesAdmin = async (req, res, next) => {
+  try {
+    const { primaryCategoryId, duplicateCategoryIds } = req.body;
+
+    if (!mongoose.Types.ObjectId.isValid(primaryCategoryId)) {
+      res.status(400);
+      return next(new Error('Valid primary category ID is required'));
+    }
+
+    const dupIds = Array.isArray(duplicateCategoryIds)
+      ? Array.from(new Set(duplicateCategoryIds.map((id) => String(id))))
+      : [];
+
+    if (dupIds.length === 0 || dupIds.some((id) => !mongoose.Types.ObjectId.isValid(id))) {
+      res.status(400);
+      return next(new Error('Select at least one valid duplicate category to merge'));
+    }
+
+    if (dupIds.includes(String(primaryCategoryId))) {
+      res.status(400);
+      return next(new Error('Primary category cannot also be in the duplicate list'));
+    }
+
+    const [primaryCat, duplicateCats] = await Promise.all([
+      Category.findById(primaryCategoryId),
+      Category.find({ _id: { $in: dupIds } }),
+    ]);
+
+    if (!primaryCat) {
+      res.status(404);
+      return next(new Error('Primary category not found'));
+    }
+    if (duplicateCats.length !== dupIds.length) {
+      res.status(404);
+      return next(new Error('One or more duplicate categories were not found'));
+    }
+
+    const primaryType = primaryCat.type || 'category';
+    const mismatch = duplicateCats.find((c) => (c.type || 'category') !== primaryType);
+    if (mismatch) {
+      res.status(400);
+      return next(
+        new Error(
+          `Cannot merge "${mismatch.name}" (${mismatch.type}) into "${primaryCat.name}" (${primaryType}) because their category types differ`
+        )
+      );
+    }
+
+    const allProducts = await Product.find();
+    let reassignedProductsCount = 0;
+
+    for (const p of allProducts) {
+      let modified = false;
+      for (const dupCat of duplicateCats) {
+        if (reassignProductCategory(p, dupCat, primaryCat)) {
+          modified = true;
+        }
+      }
+      if (modified) {
+        await p.save();
+        reassignedProductsCount += 1;
+      }
+    }
+
+    await Category.updateMany(
+      { parentCategory: { $in: duplicateCats.map((c) => c._id) } },
+      { $set: { parentCategory: primaryCat._id } }
+    );
+
+    for (const dupCat of duplicateCats) {
+      if (dupCat.imagePublicId) {
+        await deleteProductImage(dupCat.imagePublicId).catch(() => {});
+      }
+      await dupCat.deleteOne();
+    }
+
+    res.json({
+      message: `Merged ${duplicateCats.length} duplicate(s) into "${primaryCat.name}" and reassigned ${reassignedProductsCount} product(s).`,
+      primaryCategory: primaryCat,
+      mergedCount: duplicateCats.length,
+      reassignedProductsCount,
+      deletedCategoryIds: dupIds,
+    });
   } catch (err) {
     next(err);
   }
@@ -1811,6 +1891,8 @@ module.exports = {
   getInventoryAdmin,
   adjustInventoryAdmin,
   getCategoriesAdmin,
+  getDuplicateCategoriesAdmin,
+  mergeCategoriesAdmin,
   createCategoryAdmin,
   updateCategoryAdmin,
   reassignCategoryProductsAdmin,
