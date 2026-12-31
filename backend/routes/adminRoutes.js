@@ -46,6 +46,14 @@ const {
   deleteAdminNotificationCampaign,
 } = require('../controllers/notificationController');
 const { uploadReel, upload } = require('../middleware/uploadMiddleware');
+const {
+  getAdminCouponSlider,
+  saveCouponSliderDraft,
+  publishCouponSlider,
+  cancelCouponSliderDraft,
+  restoreCouponSliderVersion,
+  uploadCouponSliderImage,
+} = require('../controllers/couponSliderController');
 
 const router = express.Router();
 
@@ -109,6 +117,13 @@ router.delete('/reels/:id', deleteReelAdmin);
 
 router.get('/settings', getSettingsAdmin);
 router.put('/settings', updateSettingsAdmin);
+
+router.get('/coupon-slider', getAdminCouponSlider);
+router.put('/coupon-slider/draft', saveCouponSliderDraft);
+router.post('/coupon-slider/publish', publishCouponSlider);
+router.post('/coupon-slider/cancel-draft', cancelCouponSliderDraft);
+router.post('/coupon-slider/restore/:versionId', restoreCouponSliderVersion);
+router.post('/coupon-slider/upload-image', upload.single('image'), uploadCouponSliderImage);
 
 router.get('/profile', getAdminProfile);
 router.put('/profile', upload.single('avatar'), updateAdminProfile);

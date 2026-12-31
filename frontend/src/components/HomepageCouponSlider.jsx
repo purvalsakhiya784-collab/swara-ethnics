@@ -14,17 +14,25 @@ import {
 import api, { getErrorMessage } from '../utils/api';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
-import { formatINR } from '../utils/formatters';
+import { formatINR, resolveImageUrl } from '../utils/formatters';
 import CouponCelebration from './CouponCelebration';
 import './HomepageCouponSlider.css';
 
-export default function HomepageCouponSlider() {
+export default function HomepageCouponSlider({
+  previewConfig = null,
+  previewCoupons = null,
+  previewDefaultOpen = false,
+}) {
+  const isPreview = Boolean(previewConfig);
   const { cartTotal } = useCart();
   const { showToast } = useToast();
 
-  const [isOpen, setIsOpen] = useState(false);
-  const [activeCoupons, setActiveCoupons] = useState([]);
-  const [loadingCoupons, setLoadingCoupons] = useState(false);
+  const [isOpen, setIsOpen] = useState(Boolean(previewDefaultOpen));
+  const [sliderActive, setSliderActive] = useState(true);
+  const [sliderConfig, setSliderConfig] = useState(previewConfig);
+  const [selectedBackendCoupon, setSelectedBackendCoupon] = useState(null);
+  const [activeCoupons, setActiveCoupons] = useState(previewCoupons || []);
+  const [loadingCoupons, setLoadingCoupons] = useState(!isPreview);
   const [couponInput, setCouponInput] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [validating, setValidating] = useState(false);
@@ -37,17 +45,32 @@ export default function HomepageCouponSlider() {
   const copyTimerRef = useRef(null);
 
   useEffect(() => {
+    if (isPreview) {
+      setSliderConfig(previewConfig);
+      setSliderActive(previewConfig?.enabled !== false);
+      if (Array.isArray(previewCoupons)) {
+        setActiveCoupons(previewCoupons);
+      }
+      return undefined;
+    }
+
     let active = true;
     setLoadingCoupons(true);
-    api
-      .get('/orders/active-coupons')
-      .then(({ data }) => {
+    Promise.all([
+      api.get('/orders/coupon-slider').catch(() => null),
+      api.get('/orders/active-coupons').catch(() => null),
+    ])
+      .then(([sliderRes, couponsRes]) => {
         if (!active) return;
-        const list = Array.isArray(data?.coupons) ? data.coupons : [];
+        if (sliderRes?.data) {
+          setSliderActive(sliderRes.data.active !== false);
+          setSliderConfig(sliderRes.data.config || null);
+          setSelectedBackendCoupon(sliderRes.data.selectedCoupon || null);
+        }
+        const list = Array.isArray(couponsRes?.data?.coupons)
+          ? couponsRes.data.coupons
+          : [];
         setActiveCoupons(list);
-      })
-      .catch(() => {
-        if (active) setActiveCoupons([]);
       })
       .finally(() => {
         if (active) setLoadingCoupons(false);
@@ -55,6 +78,11 @@ export default function HomepageCouponSlider() {
 
     return () => {
       active = false;
+    };
+  }, [isPreview, previewConfig, previewCoupons]);
+
+  useEffect(() => {
+    return () => {
       if (shakeTimerRef.current) window.clearTimeout(shakeTimerRef.current);
       if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
     };
@@ -132,7 +160,40 @@ export default function HomepageCouponSlider() {
     setCouponError('');
   };
 
-  const featuredOffer = activeCoupons[0] || null;
+  if (!sliderActive) return null;
+
+  const cfg = sliderConfig || {};
+  const isLeft = cfg.position === 'left';
+  const showOnDesktop = cfg.showOnDesktop !== false;
+  const showOnMobile = cfg.showOnMobile !== false;
+  if (!showOnDesktop && !showOnMobile) return null;
+
+  const visibilityClass =
+    showOnDesktop && showOnMobile
+      ? ''
+      : showOnDesktop
+        ? 'hidden md:flex'
+        : 'flex md:hidden';
+
+  const tabLabel = cfg.tabLabel || '2027 SPECIAL OFFERS';
+  const campaignTitle = cfg.campaignTitle || '2027 Special Offers';
+  const campaignSubtitle = cfg.campaignSubtitle || 'Save More, Shop More!';
+  const ctaButtonText = cfg.ctaButtonText || 'Shop Now & Save';
+  const ctaButtonUrl = cfg.ctaButtonUrl || '/shop';
+  const bgPrimary = cfg.backgroundColor || '#4A0D20';
+  const bgSecondary = cfg.backgroundSecondaryColor || '#2A0510';
+  const goldBorder = cfg.goldBorderColor || '#D6A33A';
+  const glassEnabled = cfg.glassmorphismEnabled !== false;
+  const glassBlurPx = Number(cfg.glassBlurPx ?? 18);
+
+  const matchedPreviewCoupon =
+    isPreview && cfg.selectedCouponId
+      ? activeCoupons.find((c) => String(c._id) === String(cfg.selectedCouponId))
+      : null;
+
+  const featuredOffer =
+    matchedPreviewCoupon || selectedBackendCoupon || activeCoupons[0] || null;
+
   const previewCoupon = appliedCoupon
     ? appliedCoupon
     : featuredOffer
@@ -152,46 +213,92 @@ export default function HomepageCouponSlider() {
         }
       : null;
 
+  const resolvedCelebrationConfig = {
+    ...cfg,
+    giftBoxImage: cfg.giftBoxImage ? resolveImageUrl(cfg.giftBoxImage) : '',
+    promoImage: cfg.promoImage ? resolveImageUrl(cfg.promoImage) : '',
+  };
+
+  const panelStyle = {
+    borderColor: `${goldBorder}b8`,
+    backgroundColor: bgPrimary,
+    backgroundImage: cfg.backgroundImage
+      ? `linear-gradient(155deg, ${bgPrimary}e0, ${bgSecondary}eb), url(${resolveImageUrl(
+          cfg.backgroundImage
+        )})`
+      : `linear-gradient(155deg, ${bgPrimary}${glassEnabled ? 'eb' : ''}, ${bgSecondary}${
+          glassEnabled ? 'f2' : ''
+        })`,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+    backdropFilter: glassEnabled ? `blur(${glassBlurPx}px)` : 'none',
+    WebkitBackdropFilter: glassEnabled ? `blur(${glassBlurPx}px)` : 'none',
+  };
+
+  const tabStyle = {
+    borderColor: `${goldBorder}d9`,
+    background: `linear-gradient(180deg, ${bgPrimary} 0%, ${bgSecondary} 100%)`,
+  };
+
   return (
     <>
-      {/* CLOSED STATE: Right-Side Vertical Tab */}
+      {/* CLOSED STATE: Vertical Tab */}
       <button
         type="button"
         onClick={() => setIsOpen(true)}
-        aria-label="Open 2027 Special Offers"
+        aria-label={`Open ${campaignTitle}`}
         aria-expanded={isOpen}
-        className={`offers-vertical-tab px-2.5 py-4 flex items-center gap-2 text-[#FFF8ED] cursor-pointer no-print ${
+        style={tabStyle}
+        className={`offers-vertical-tab ${isLeft ? 'offers-vertical-tab--left' : ''} ${
+          isPreview ? 'offers-vertical-tab--preview' : ''
+        } ${visibilityClass} px-2.5 py-4 flex items-center gap-2 text-[#FFF8ED] cursor-pointer no-print ${
           isOpen ? 'offers-vertical-tab--hidden' : ''
         }`}
       >
-        <ChevronLeft className="w-3.5 h-3.5 text-[#FDE68A] offers-arrow-nudge rotate-90" />
+        {isLeft ? (
+          <ChevronRight className="w-3.5 h-3.5 text-[#FDE68A] offers-arrow-nudge rotate-90" />
+        ) : (
+          <ChevronLeft className="w-3.5 h-3.5 text-[#FDE68A] offers-arrow-nudge rotate-90" />
+        )}
         <Gift className="w-4 h-4 text-[#FDE68A] offers-gift-glow rotate-90" />
         <span className="offers-tab-text text-[11px] font-bold uppercase text-[#FDE68A] whitespace-nowrap">
-          2027 SPECIAL OFFERS
+          {tabLabel}
         </span>
         <Sparkles className="w-3 h-3 text-pink-300 rotate-90" />
       </button>
 
-      {/* OPEN STATE: Right-Side Glassmorphism Slide Panel */}
+      {/* OPEN STATE: Slide Panel */}
       <aside
-        aria-label="2027 Special Offers Panel"
+        aria-label={campaignTitle}
         aria-hidden={!isOpen}
-        className={`offers-slide-panel no-print ${
+        style={panelStyle}
+        className={`offers-slide-panel ${isLeft ? 'offers-slide-panel--left' : ''} ${
+          isPreview ? 'offers-slide-panel--preview' : ''
+        } ${visibilityClass} no-print ${
           isOpen ? 'offers-slide-panel--open' : 'offers-slide-panel--closed'
         }`}
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-[#D6A33A]/35 flex items-center justify-between gap-3 shrink-0">
+        <div
+          className="px-5 py-4 border-b flex items-center justify-between gap-3 shrink-0"
+          style={{ borderColor: `${goldBorder}55` }}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-9 h-9 rounded-xl bg-[#D6A33A]/20 border border-[#D6A33A]/60 flex items-center justify-center shrink-0">
+            <span
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: `${goldBorder}33`,
+                border: `1px solid ${goldBorder}99`,
+              }}
+            >
               <Gift className="w-5 h-5 text-[#FDE68A] offers-gift-glow" />
             </span>
             <div className="min-w-0">
               <h2 className="font-display text-base sm:text-lg font-bold text-[#FFF8ED] leading-tight truncate">
-                2027 Special Offers
+                {campaignTitle}
               </h2>
               <p className="text-[11px] font-medium text-amber-200/85 truncate">
-                Save More, Shop More!
+                {campaignSubtitle}
               </p>
             </div>
           </div>
@@ -199,30 +306,36 @@ export default function HomepageCouponSlider() {
           <button
             type="button"
             onClick={() => setIsOpen(false)}
-            aria-label="Close 2027 Special Offers"
+            aria-label={`Close ${campaignTitle}`}
             className="inline-flex items-center gap-0.5 p-2 rounded-full bg-white/10 hover:bg-white/20 text-[#FFF8ED] transition-colors shrink-0"
           >
-            <ChevronRight className="w-4 h-4 text-[#FDE68A]" />
+            {isLeft ? (
+              <ChevronLeft className="w-4 h-4 text-[#FDE68A]" />
+            ) : (
+              <ChevronRight className="w-4 h-4 text-[#FDE68A]" />
+            )}
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Scrollable Content */}
         <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden offers-panel-scroll p-4 sm:p-5 space-y-4">
-          {/* Main 2027 Gift Box Celebration */}
           {previewCoupon ? (
             <CouponCelebration
               active={isOpen}
               celebrationKey={appliedCoupon ? celebrationKey : 0}
               coupon={previewCoupon}
+              config={resolvedCelebrationConfig}
             />
           ) : (
             <div className="rounded-2xl border border-[#D6A33A]/40 bg-black/20 p-4 text-center space-y-1.5">
               <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#F3D27A]">
-                SWARA ETHNICS · 2027
+                {cfg.promotionalText || 'SWARA ETHNICS'}
               </p>
               <p className="font-display text-base font-bold text-[#FFF8ED]">
-                {loadingCoupons ? 'Loading active offers...' : 'A Little Gift for You!'}
+                {loadingCoupons
+                  ? 'Loading active offers...'
+                  : cfg.promotionalHeading || 'A Little Gift for You!'}
               </p>
               <p className="text-xs text-amber-100/80">
                 {loadingCoupons
@@ -303,7 +416,7 @@ export default function HomepageCouponSlider() {
                   )}
                 </button>
                 <Link
-                  to="/shop"
+                  to={ctaButtonUrl}
                   onClick={() => setIsOpen(false)}
                   className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-[#D6A33A] to-[#F3D27A] text-[#32121D] text-[11px] font-bold"
                 >
@@ -375,11 +488,11 @@ export default function HomepageCouponSlider() {
           )}
 
           <Link
-            to="/shop"
+            to={ctaButtonUrl}
             onClick={() => setIsOpen(false)}
             className="w-full py-2.5 px-4 rounded-full bg-gradient-to-r from-[#D6A33A] via-[#F3D27A] to-[#D6A33A] hover:brightness-105 text-[#32121D] text-xs font-bold flex items-center justify-center gap-1.5 shadow-md transition-all"
           >
-            Shop Now &amp; Save <ArrowRight className="w-4 h-4" />
+            {ctaButtonText} <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
       </aside>

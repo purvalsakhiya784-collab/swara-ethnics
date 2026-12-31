@@ -18,6 +18,7 @@ const {
   getEmailDiagnosticsAdmin,
 } = require('../controllers/orderController');
 const { protect, optionalAuth, adminOnly } = require('../middleware/authMiddleware');
+const { getPublicCouponSlider } = require('../controllers/couponSliderController');
 const { requireTermsAcceptance } = require('../middleware/termsMiddleware');
 const { upload } = require('../middleware/uploadMiddleware');
 
@@ -25,6 +26,7 @@ const router = express.Router();
 
 router.get('/config', getStoreConfig);
 router.get('/active-coupons', getActiveCouponsPublic);
+router.get('/coupon-slider', getPublicCouponSlider);
 router.post('/validate-coupon', optionalAuth, validateCouponPublic);
 router.post('/', optionalAuth, requireTermsAcceptance, createOrder);
 router.post('/razorpay/verify', optionalAuth, requireTermsAcceptance, verifyRazorpayPayment);

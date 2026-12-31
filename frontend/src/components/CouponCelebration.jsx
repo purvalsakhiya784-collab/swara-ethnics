@@ -21,6 +21,7 @@ export default function CouponCelebration({
   active,
   celebrationKey = 0,
   coupon,
+  config = null,
 }) {
   const [phase, setPhase] = useState('celebrating');
   const [lidOpen, setLidOpen] = useState(false);
@@ -36,9 +37,32 @@ export default function CouponCelebration({
     return `${formatINR(discountAmount)} OFF`;
   }, [coupon, discountAmount]);
 
+  const yearLabel = config?.yearLabel ?? '2027';
+  const promotionalHeading = config?.promotionalHeading || 'A Little Gift for You!';
+  const promotionalText = config?.promotionalText || 'SWARA ETHNICS';
+  const giftBoxImage = config?.giftBoxImage || '';
+  const promoImage = config?.promoImage || '';
+  const animationType = config?.animationType || 'gift-fireworks';
+  const animationIntensity = config?.animationIntensity || 'grand';
+  const glassmorphismEnabled = config?.glassmorphismEnabled !== false;
+  const glassBlurPx = Number(config?.glassBlurPx ?? 18);
+  const goldBorderColor = config?.goldBorderColor || '#D6A33A';
+  const accentPinkColor = config?.accentPinkColor || '#F9A8D4';
+  const bgPrimary = config?.backgroundColor || '#4A0D20';
+  const bgSecondary = config?.backgroundSecondaryColor || '#2A0510';
+
+  const particleCount =
+    animationType === 'minimal-fade'
+      ? 0
+      : animationIntensity === 'subtle'
+        ? 8
+        : animationIntensity === 'medium'
+          ? 12
+          : 18;
+
   const particles = useMemo(() => {
-    return Array.from({ length: 18 }, (_, i) => {
-      const angle = (i / 18) * Math.PI * 2;
+    return Array.from({ length: particleCount }, (_, i) => {
+      const angle = (i / Math.max(1, particleCount)) * Math.PI * 2;
       const distance = 52 + ((i * 23) % 58);
       const tx = Math.round(Math.cos(angle) * distance);
       const ty = Math.round(Math.sin(angle) * distance - 10);
@@ -54,7 +78,7 @@ export default function CouponCelebration({
         size: i % 4 === 0 ? 7 : 5,
       };
     });
-  }, []);
+  }, [particleCount]);
 
   useEffect(() => {
     if (!active || !coupon || discountAmount <= 0) {
@@ -142,34 +166,55 @@ export default function CouponCelebration({
     );
   }
 
+  const cardStyle = config
+    ? {
+        borderColor: `${goldBorderColor}99`,
+        background: glassmorphismEnabled
+          ? `linear-gradient(145deg, ${bgPrimary}eb, ${bgSecondary}f0)`
+          : `linear-gradient(145deg, ${bgPrimary}, ${bgSecondary})`,
+        backdropFilter: glassmorphismEnabled ? `blur(${glassBlurPx}px)` : 'none',
+        WebkitBackdropFilter: glassmorphismEnabled ? `blur(${glassBlurPx}px)` : 'none',
+      }
+    : undefined;
+
   return (
     <div
       key={celebrationKey}
+      style={cardStyle}
       className="coupon-glass-card px-4 py-4 text-center"
       aria-live="polite"
     >
       <div className="pointer-events-none absolute top-3 left-4 text-amber-300/80 coupon-star-twinkle">
         <Sparkles className="w-3.5 h-3.5" />
       </div>
-      <div className="pointer-events-none absolute top-3 right-4 text-pink-300/80 coupon-star-twinkle">
+      <div
+        className="pointer-events-none absolute top-3 right-4 coupon-star-twinkle"
+        style={{ color: accentPinkColor }}
+      >
         <Sparkles className="w-3.5 h-3.5" />
       </div>
 
       <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#F3D27A]">
-        SWARA ETHNICS
+        {promotionalText}
       </p>
-      <p className="font-display text-2xl font-extrabold tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-[#FFF3C4] via-[#D6A33A] to-[#F9A8D4] leading-tight">
-        2027
-      </p>
+      {yearLabel && (
+        <p className="font-display text-2xl font-extrabold tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-[#FFF3C4] via-[#D6A33A] to-[#F9A8D4] leading-tight">
+          {yearLabel}
+        </p>
+      )}
 
       <div className="relative my-3 flex items-center justify-center">
-        {burstActive && (
+        {burstActive && animationType !== 'minimal-fade' && (
           <>
-            <span className="coupon-firework-ring" style={{ '--delay': '0s' }} />
-            <span
-              className="coupon-firework-ring"
-              style={{ '--delay': '0.2s', borderColor: 'rgba(249, 168, 212, 0.55)' }}
-            />
+            {animationType === 'gift-fireworks' && (
+              <>
+                <span className="coupon-firework-ring" style={{ '--delay': '0s' }} />
+                <span
+                  className="coupon-firework-ring"
+                  style={{ '--delay': '0.2s', borderColor: `${accentPinkColor}99` }}
+                />
+              </>
+            )}
             {particles.map((p) => (
               <span
                 key={p.id}
@@ -191,26 +236,46 @@ export default function CouponCelebration({
           </>
         )}
 
-        <div className="gift-box-stage">
-          <div className={`gift-box-body-wrap ${!lidOpen ? 'gift-box-shaking' : ''}`}>
-            {lidOpen && <div className="gift-box-glow-beam" />}
-            <div className={`gift-box-lid ${lidOpen ? 'gift-box-lid-open' : ''}`}>
-              <div className="gift-box-bow">
-                <span className="gift-box-bow-loop" />
-                <span className="gift-box-bow-loop gift-box-bow-loop-right" />
+        {giftBoxImage ? (
+          <img
+            src={giftBoxImage}
+            alt="Gift Box"
+            className={`w-20 h-20 object-contain rounded-xl ${
+              !lidOpen && animationType !== 'minimal-fade' ? 'gift-box-shaking' : ''
+            }`}
+          />
+        ) : (
+          <div className="gift-box-stage">
+            <div
+              className={`gift-box-body-wrap ${
+                !lidOpen && animationType !== 'minimal-fade' ? 'gift-box-shaking' : ''
+              }`}
+            >
+              {lidOpen && <div className="gift-box-glow-beam" />}
+              <div className={`gift-box-lid ${lidOpen ? 'gift-box-lid-open' : ''}`}>
+                <div className="gift-box-bow">
+                  <span className="gift-box-bow-loop" />
+                  <span className="gift-box-bow-loop gift-box-bow-loop-right" />
+                </div>
+                <div className="gift-box-lid-ribbon" />
               </div>
-              <div className="gift-box-lid-ribbon" />
-            </div>
-            <div className="gift-box-base">
-              <div className="gift-box-ribbon-v" />
+              <div className="gift-box-base">
+                <div className="gift-box-ribbon-v" />
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
 
-      <p className="font-display text-lg font-bold text-[#FFF8ED]">
-        A Little Gift for You!
-      </p>
+      {promoImage && (
+        <img
+          src={promoImage}
+          alt={promotionalHeading}
+          className="w-full h-20 object-cover rounded-xl mb-2.5 border border-[#D6A33A]/40"
+        />
+      )}
+
+      <p className="font-display text-lg font-bold text-[#FFF8ED]">{promotionalHeading}</p>
 
       <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-[#D6A33A]/55 text-[11px] font-bold tracking-wider text-[#FDE68A]">
         <span>{coupon.code}</span>

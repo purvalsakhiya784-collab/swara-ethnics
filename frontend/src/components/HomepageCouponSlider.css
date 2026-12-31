@@ -1,4 +1,4 @@
-/* Closed Right-Side Vertical Tab */
+/* Closed Vertical Tab (Right or Left) */
 .offers-vertical-tab {
   position: fixed;
   right: 0;
@@ -18,6 +18,14 @@
   transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease, box-shadow 0.25s ease;
 }
 
+.offers-vertical-tab--left {
+  right: auto;
+  left: 0;
+  border-right: 1.5px solid rgba(214, 163, 58, 0.85);
+  border-left: none;
+  border-radius: 0 14px 14px 0;
+}
+
 .offers-vertical-tab:hover {
   box-shadow:
     -8px 10px 30px rgba(42, 5, 16, 0.55),
@@ -29,6 +37,10 @@
   transform: translateY(-50%) translateX(110%);
   opacity: 0;
   pointer-events: none;
+}
+
+.offers-vertical-tab--left.offers-vertical-tab--hidden {
+  transform: translateY(-50%) translateX(-110%);
 }
 
 .offers-tab-text {
@@ -66,7 +78,7 @@
   }
 }
 
-/* Open Right-Side Glassmorphism Slide Panel */
+/* Open Glassmorphism Slide Panel */
 .offers-slide-panel {
   position: fixed;
   right: 0;
@@ -93,10 +105,32 @@
   transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
 }
 
+.offers-slide-panel--left {
+  right: auto;
+  left: 0;
+  border-radius: 0 24px 24px 0;
+  border-right: 1.5px solid rgba(214, 163, 58, 0.72);
+  border-left: none;
+}
+
+.offers-slide-panel--preview {
+  position: absolute;
+  top: 0.75rem;
+  max-height: calc(100% - 1.5rem);
+}
+
+.offers-vertical-tab--preview {
+  position: absolute;
+}
+
 .offers-slide-panel--closed {
   transform: translateX(105%);
   opacity: 0;
   pointer-events: none;
+}
+
+.offers-slide-panel--left.offers-slide-panel--closed {
+  transform: translateX(-105%);
 }
 
 .offers-slide-panel--open {
