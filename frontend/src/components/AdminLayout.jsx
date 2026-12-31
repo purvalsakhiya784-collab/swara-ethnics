@@ -109,10 +109,21 @@ function AdminShellUI({
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const mainScrollRef = useRef(null);
+  const desktopSidebarScrollRef = useRef(null);
+  const desktopSidebarScrollTopRef = useRef(0);
 
   useEffect(() => {
     if (mainScrollRef.current) {
       mainScrollRef.current.scrollTop = 0;
+    }
+  }, [location.pathname]);
+
+  useLayoutEffect(() => {
+    if (
+      desktopSidebarScrollRef.current &&
+      desktopSidebarScrollRef.current.scrollTop !== desktopSidebarScrollTopRef.current
+    ) {
+      desktopSidebarScrollRef.current.scrollTop = desktopSidebarScrollTopRef.current;
     }
   }, [location.pathname]);
 
@@ -126,7 +137,17 @@ function AdminShellUI({
   };
 
   const renderNavItems = (isMobile = false) => (
-    <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden admin-sidebar-scroll py-3 px-2.5 space-y-1">
+    <div
+      ref={!isMobile ? desktopSidebarScrollRef : undefined}
+      onScroll={
+        !isMobile
+          ? (e) => {
+              desktopSidebarScrollTopRef.current = e.currentTarget.scrollTop;
+            }
+          : undefined
+      }
+      className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden admin-sidebar-scroll py-3 px-2.5 space-y-1"
+    >
       {SIDEBAR_ITEMS.map((item) => {
         const Icon = item.icon;
         return (
@@ -134,6 +155,7 @@ function AdminShellUI({
             key={item.to}
             to={item.to}
             end={item.end}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => isMobile && setMobileOpen(false)}
             title={collapsed && !isMobile ? item.label : undefined}
             className={({ isActive }) =>
