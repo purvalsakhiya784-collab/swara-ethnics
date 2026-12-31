@@ -832,8 +832,8 @@ const inspectUnverifiedJwtMeta = (idToken) => {
     const decoded = JSON.parse(json);
     const aud = Array.isArray(decoded.aud) ? decoded.aud[0] : decoded.aud;
     return {
-      tokenAudPrefix: aud ? String(aud).slice(0, 12) : null,
-      tokenAudSuffix: aud ? String(aud).slice(-28) : null,
+      tokenAud: aud ? String(aud) : null,
+      tokenAudPrefix: aud ? String(aud).slice(0, 24) : null,
       issuer: decoded.iss || null,
       tokenExpired: decoded.exp ? decoded.exp * 1000 <= Date.now() : null,
       emailVerified: decoded.email_verified ?? null,
@@ -851,7 +851,11 @@ const googleLogin = async (req, res, next) => {
       return next(new Error('Google credential token is required'));
     }
 
-    const clientId = cleanEnvClientId(process.env.GOOGLE_CLIENT_ID);
+    const clientId = cleanEnvClientId(
+      process.env.GOOGLE_SIGNIN_CLIENT_ID ||
+        process.env.GOOGLE_WEB_CLIENT_ID ||
+        process.env.GOOGLE_CLIENT_ID
+    );
     if (!clientId) {
       res.status(503);
       return next(
@@ -867,14 +871,17 @@ const googleLogin = async (req, res, next) => {
       });
     } catch (verifyErr) {
       const meta = inspectUnverifiedJwtMeta(idToken);
-      const expectedPrefix = clientId.slice(0, 12);
       const audienceMismatch =
-        Boolean(meta.tokenAudPrefix) && meta.tokenAudPrefix !== expectedPrefix;
+        Boolean(meta.tokenAud) && meta.tokenAud !== clientId;
       console.error('[GoogleAuth] ID token verification failed:', {
         reason: verifyErr?.message || 'verifyIdToken failed',
         audienceMismatch,
-        expectedClientPrefix: expectedPrefix,
-        ...meta,
+        expectedClientPrefix: clientId.slice(0, 24),
+        tokenAudPrefix: meta.tokenAudPrefix || null,
+        issuer: meta.issuer || null,
+        tokenExpired: meta.tokenExpired ?? null,
+        emailVerified: meta.emailVerified ?? null,
+        malformedJwt: meta.malformedJwt || false,
       });
       res.status(401);
       return next(
