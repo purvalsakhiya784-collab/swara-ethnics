@@ -106,10 +106,10 @@ export default function RegisterPage() {
     <AuthSplitLayout>
       <div className="space-y-5">
         <div className="space-y-1.5">
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-white">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#4A0D20]">
             Create Your Account
           </h1>
-          <p className="text-xs sm:text-sm text-stone-300">
+          <p className="text-xs sm:text-sm text-[#6B3A4B]">
             Join Swara Ethnics and discover beautiful ethnic styles for little stars.
           </p>
         </div>
@@ -117,7 +117,7 @@ export default function RegisterPage() {
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-stone-200 mb-1">
+              <label className="block text-xs font-semibold text-[#32121D] mb-1">
                 First Name
               </label>
               <input
@@ -126,11 +126,11 @@ export default function RegisterPage() {
                 placeholder="Priya"
                 value={form.firstName}
                 onChange={(e) => setForm({ ...form, firstName: e.target.value })}
-                className="w-full px-3.5 py-2.5 text-sm bg-[#231D21] border border-stone-700 text-white placeholder:text-stone-500 rounded-xl focus:outline-none focus:border-[#FBBF24]"
+                className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D6A33A]/50 text-[#32121D] placeholder:text-stone-400 rounded-xl focus:outline-none focus:border-[#922448] focus:ring-2 focus:ring-[#922448]/15"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-stone-200 mb-1">
+              <label className="block text-xs font-semibold text-[#32121D] mb-1">
                 Last Name
               </label>
               <input
@@ -139,24 +139,24 @@ export default function RegisterPage() {
                 placeholder="Sharma"
                 value={form.lastName}
                 onChange={(e) => setForm({ ...form, lastName: e.target.value })}
-                className="w-full px-3.5 py-2.5 text-sm bg-[#231D21] border border-stone-700 text-white placeholder:text-stone-500 rounded-xl focus:outline-none focus:border-[#FBBF24]"
+                className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#D6A33A]/50 text-[#32121D] placeholder:text-stone-400 rounded-xl focus:outline-none focus:border-[#922448] focus:ring-2 focus:ring-[#922448]/15"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-stone-200 mb-1">
+            <label className="block text-xs font-semibold text-[#32121D] mb-1">
               Username
             </label>
             <div className="relative">
-              <User className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <User className="w-4 h-4 text-[#922448]/70 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 required
                 placeholder="priya_sharma"
                 value={form.username}
                 onChange={(e) => setForm({ ...form, username: e.target.value })}
-                className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-[#231D21] border border-stone-700 text-white placeholder:text-stone-500 rounded-xl focus:outline-none focus:border-[#FBBF24]"
+                className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-white border border-[#D6A33A]/50 text-[#32121D] placeholder:text-stone-400 rounded-xl focus:outline-none focus:border-[#922448] focus:ring-2 focus:ring-[#922448]/15"
               />
             </div>
             {!isUsernameValid && (
@@ -167,18 +167,18 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-stone-200 mb-1">
+            <label className="block text-xs font-semibold text-[#32121D] mb-1">
               Email Address
             </label>
             <div className="relative">
-              <Mail className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Mail className="w-4 h-4 text-[#922448]/70 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="email"
                 required
                 placeholder="priya@example.com"
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
-                className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-[#231D21] border border-stone-700 text-white placeholder:text-stone-500 rounded-xl focus:outline-none focus:border-[#FBBF24]"
+                className="w-full pl-10 pr-3.5 py-2.5 text-sm bg-white border border-[#D6A33A]/50 text-[#32121D] placeholder:text-stone-400 rounded-xl focus:outline-none focus:border-[#922448] focus:ring-2 focus:ring-[#922448]/15"
               />
             </div>
             {!isEmailValid && (
@@ -189,11 +189,11 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-stone-200 mb-1">
+            <label className="block text-xs font-semibold text-[#32121D] mb-1">
               Password
             </label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Lock className="w-4 h-4 text-[#922448]/70 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type={showPassword ? 'text' : 'password'}
                 required
@@ -201,7 +201,7 @@ export default function RegisterPage() {
                 placeholder="Minimum 6 characters"
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
-                className="w-full pl-10 pr-10 py-2.5 text-sm bg-[#231D21] border border-stone-700 text-white placeholder:text-stone-500 rounded-xl focus:outline-none focus:border-[#FBBF24]"
+                className="w-full pl-10 pr-10 py-2.5 text-sm bg-white border border-[#D6A33A]/50 text-[#32121D] placeholder:text-stone-400 rounded-xl focus:outline-none focus:border-[#922448] focus:ring-2 focus:ring-[#922448]/15"
               />
               <button
                 type="button"
@@ -225,11 +225,11 @@ export default function RegisterPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-stone-200 mb-1">
+            <label className="block text-xs font-semibold text-[#32121D] mb-1">
               Confirm Password
             </label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Lock className="w-4 h-4 text-[#922448]/70 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type={showConfirmPassword ? 'text' : 'password'}
                 required
@@ -237,7 +237,7 @@ export default function RegisterPage() {
                 placeholder="Re-enter password"
                 value={form.confirmPassword}
                 onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
-                className="w-full pl-10 pr-10 py-2.5 text-sm bg-[#231D21] border border-stone-700 text-white placeholder:text-stone-500 rounded-xl focus:outline-none focus:border-[#FBBF24]"
+                className="w-full pl-10 pr-10 py-2.5 text-sm bg-white border border-[#D6A33A]/50 text-[#32121D] placeholder:text-stone-400 rounded-xl focus:outline-none focus:border-[#922448] focus:ring-2 focus:ring-[#922448]/15"
               />
               <button
                 type="button"
@@ -259,25 +259,25 @@ export default function RegisterPage() {
             )}
           </div>
 
-          <label className="flex items-start gap-2.5 text-xs text-stone-300 cursor-pointer pt-1">
+          <label className="flex items-start gap-2.5 text-xs text-[#6B3A4B] cursor-pointer pt-1">
             <input
               type="checkbox"
               checked={form.acceptTerms}
               onChange={(e) => setForm({ ...form, acceptTerms: e.target.checked })}
-              className="mt-0.5 accent-[#8B1E3F] rounded"
+              className="mt-0.5 accent-[#922448] rounded"
             />
             <span>
               I agree to the{' '}
               <Link
                 to="/terms-and-conditions"
-                className="text-[#FBBF24] hover:underline font-medium"
+                className="text-[#922448] hover:underline font-semibold"
               >
                 Terms &amp; Conditions
               </Link>{' '}
               and{' '}
               <Link
                 to="/terms-and-conditions"
-                className="text-[#FBBF24] hover:underline font-medium"
+                className="text-[#922448] hover:underline font-semibold"
               >
                 Privacy Policy
               </Link>
@@ -286,7 +286,7 @@ export default function RegisterPage() {
           </label>
 
           {errorMsg && (
-            <p className="text-xs text-rose-200 bg-rose-950/60 border border-rose-500/40 rounded-xl px-3 py-2 text-center">
+            <p className="text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 text-center">
               {errorMsg}
             </p>
           )}
@@ -308,9 +308,9 @@ export default function RegisterPage() {
           }}
         />
 
-        <p className="text-center text-xs sm:text-sm text-stone-300 pt-1">
+        <p className="text-center text-xs sm:text-sm text-[#6B3A4B] pt-1">
           Already have an account?{' '}
-          <Link to="/login" className="font-semibold text-[#FBBF24] hover:underline">
+          <Link to="/login" className="font-semibold text-[#922448] hover:text-[#B45309] hover:underline">
             Login
           </Link>
         </p>

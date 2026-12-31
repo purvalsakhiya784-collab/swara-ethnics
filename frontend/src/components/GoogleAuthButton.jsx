@@ -7,7 +7,7 @@ import {
   setActiveGoogleCredentialHandler,
 } from '../utils/googleIdentity';
 
-export default function GoogleAuthButton({ onSuccess }) {
+export default function GoogleAuthButton({ onSuccess, buttonWidth = 280 }) {
   const { googleLogin } = useAuth();
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -68,7 +68,7 @@ export default function GoogleAuthButton({ onSuccess }) {
           size: 'large',
           text: 'continue_with',
           shape: 'pill',
-          width: 280,
+          width: buttonWidth,
         });
         setButtonReady(true);
       })
@@ -84,11 +84,11 @@ export default function GoogleAuthButton({ onSuccess }) {
   return (
     <div className="space-y-3">
       <div className="relative flex items-center justify-center">
-        <div className="border-t border-stone-500/30 w-full" />
-        <span className="bg-stone-200/90 text-stone-700 rounded-full px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider shrink-0">
+        <div className="border-t border-[#D6A33A]/35 w-full" />
+        <span className="bg-[#FFF8ED] text-[#6B3A4B] rounded-full px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider shrink-0">
           OR
         </span>
-        <div className="border-t border-stone-500/30 w-full" />
+        <div className="border-t border-[#D6A33A]/35 w-full" />
       </div>
 
       {submitting && (

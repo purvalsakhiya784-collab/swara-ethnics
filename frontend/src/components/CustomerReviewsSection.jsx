@@ -274,7 +274,7 @@ export default function CustomerReviewsSection({ products = [] }) {
       return {
         transform: 'translateX(0%) scale(1)',
         opacity: 1,
-        zIndex: 30,
+        zIndex: 20,
         pointerEvents: 'auto',
       };
     }
@@ -284,7 +284,7 @@ export default function CustomerReviewsSection({ products = [] }) {
       return {
         transform: `translateX(${offset * shift}%) scale(0.88)`,
         opacity: 0.72,
-        zIndex: 20,
+        zIndex: 10,
         pointerEvents: 'auto',
       };
     }
@@ -292,7 +292,7 @@ export default function CustomerReviewsSection({ products = [] }) {
     return {
       transform: `translateX(${offset * 46}%) scale(0.76)`,
       opacity: 0.38,
-      zIndex: 10,
+      zIndex: 5,
       pointerEvents: 'auto',
     };
   };
@@ -353,20 +353,21 @@ export default function CustomerReviewsSection({ products = [] }) {
             onTouchEnd={handleTouchEnd}
             className="mt-8 sm:mt-10"
           >
-            {/* Layered Testimonial Stack */}
-            <div className="relative max-w-5xl mx-auto flex items-center justify-center">
+            {/* Layered Testimonial Stack with Flex-Positioned Navigation Arrows */}
+            <div className="relative isolate z-0 max-w-6xl mx-auto flex items-center justify-center md:justify-between gap-3 md:gap-5 lg:gap-8">
               {reviews.length > 1 && (
                 <button
                   type="button"
                   onClick={goPrev}
                   aria-label="Previous review"
-                  className="hidden md:flex absolute left-0 lg:-left-4 top-1/2 -translate-y-1/2 z-40 w-11 h-11 rounded-full bg-white hover:bg-[#8B1E3F] text-[#8B1E3F] hover:text-white border border-amber-300/90 shadow-lg items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B1E3F]"
+                  className="hidden md:inline-flex shrink-0 z-30 w-10 h-10 lg:w-11 lg:h-11 rounded-full bg-[#FFF8ED] hover:bg-[#8B1E3F] text-[#8B1E3F] hover:text-[#FFF8ED] border border-[#D6A33A]/75 shadow-md hover:shadow-lg items-center justify-center transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D6A33A] active:scale-95"
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
               )}
 
-              <div className="relative w-full max-w-[340px] sm:max-w-[460px] md:max-w-[520px] min-h-[310px] sm:min-h-[320px] flex items-center justify-center">
+              <div className="relative flex-1 min-w-0 flex items-center justify-center">
+              <div className="relative w-full max-w-[340px] sm:max-w-[460px] md:max-w-[500px] lg:max-w-[520px] min-h-[310px] sm:min-h-[320px] flex items-center justify-center">
                 {reviews.map((review, idx) => {
                   const offset = getCircularOffset(idx, activeIndex, reviews.length);
                   const isActive = offset === 0;
@@ -470,13 +471,14 @@ export default function CustomerReviewsSection({ products = [] }) {
                   );
                 })}
               </div>
+              </div>
 
               {reviews.length > 1 && (
                 <button
                   type="button"
                   onClick={goNext}
                   aria-label="Next review"
-                  className="hidden md:flex absolute right-0 lg:-right-4 top-1/2 -translate-y-1/2 z-40 w-11 h-11 rounded-full bg-white hover:bg-[#8B1E3F] text-[#8B1E3F] hover:text-white border border-amber-300/90 shadow-lg items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8B1E3F]"
+                  className="hidden md:inline-flex shrink-0 z-30 w-10 h-10 lg:w-11 lg:h-11 rounded-full bg-[#FFF8ED] hover:bg-[#8B1E3F] text-[#8B1E3F] hover:text-[#FFF8ED] border border-[#D6A33A]/75 shadow-md hover:shadow-lg items-center justify-center transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D6A33A] active:scale-95"
                 >
                   <ChevronRight className="w-5 h-5" />
                 </button>
@@ -490,7 +492,7 @@ export default function CustomerReviewsSection({ products = [] }) {
                   type="button"
                   onClick={goPrev}
                   aria-label="Previous review"
-                  className="w-9 h-9 rounded-full bg-white border border-amber-300 text-[#8B1E3F] shadow-sm flex items-center justify-center active:scale-95"
+                  className="w-10 h-10 rounded-full bg-[#FFF8ED] hover:bg-[#8B1E3F] border border-[#D6A33A]/75 text-[#8B1E3F] hover:text-[#FFF8ED] shadow-sm flex items-center justify-center transition-colors active:scale-95"
                 >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
@@ -501,7 +503,7 @@ export default function CustomerReviewsSection({ products = [] }) {
                   type="button"
                   onClick={goNext}
                   aria-label="Next review"
-                  className="w-9 h-9 rounded-full bg-white border border-amber-300 text-[#8B1E3F] shadow-sm flex items-center justify-center active:scale-95"
+                  className="w-10 h-10 rounded-full bg-[#FFF8ED] hover:bg-[#8B1E3F] border border-[#D6A33A]/75 text-[#8B1E3F] hover:text-[#FFF8ED] shadow-sm flex items-center justify-center transition-colors active:scale-95"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
