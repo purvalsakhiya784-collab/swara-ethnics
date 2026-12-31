@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import api, { getErrorMessage } from '../utils/api';
+import CouponCelebration from '../components/CouponCelebration';
 import { trackCheckoutStart } from '../utils/analytics';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -65,11 +66,59 @@ export default function CheckoutPage() {
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponError, setCouponError] = useState('');
   const [couponSuccess, setCouponSuccess] = useState('');
+  const [couponShake, setCouponShake] = useState(false);
+  const [celebrationKey, setCelebrationKey] = useState(0);
+  const [animatedDiscount, setAnimatedDiscount] = useState(0);
+  const shakeTimerRef = useRef(null);
 
   const discountAmount = appliedCoupon
     ? Math.min(Number(appliedCoupon.discountAmount) || 0, cartTotal)
     : 0;
   const finalTotal = Math.max(0, cartTotal - discountAmount);
+
+  useEffect(() => {
+    return () => {
+      if (shakeTimerRef.current) window.clearTimeout(shakeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (discountAmount <= 0) {
+      setAnimatedDiscount(0);
+      return undefined;
+    }
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      setAnimatedDiscount(discountAmount);
+      return undefined;
+    }
+    let rafId = 0;
+    const start = performance.now();
+    const duration = 550;
+    const tick = (now) => {
+      const progress = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setAnimatedDiscount(Math.round(discountAmount * eased));
+      if (progress < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [discountAmount]);
+
+  const triggerInvalidShake = () => {
+    if (shakeTimerRef.current) window.clearTimeout(shakeTimerRef.current);
+    setCouponShake(false);
+    window.requestAnimationFrame(() => {
+      setCouponShake(true);
+      shakeTimerRef.current = window.setTimeout(() => setCouponShake(false), 480);
+    });
+  };
   const [submitting, setSubmitting] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState(null);
   const [upiId, setUpiId] = useState('');
@@ -231,6 +280,7 @@ export default function CheckoutPage() {
     if (!trimmed) {
       setCouponError('Please enter a coupon code');
       setCouponSuccess('');
+      triggerInvalidShake();
       return;
     }
     setCouponLoading(true);
@@ -241,21 +291,29 @@ export default function CheckoutPage() {
         code: trimmed,
         subtotal: cartTotal,
       });
-      setAppliedCoupon({
+      if (!data?.valid) {
+        throw new Error('Invalid or inapplicable coupon code');
+      }
+      const nextCoupon = {
         code: data.code || trimmed,
         discountAmount: Number(data.discountAmount) || 0,
         discountType: data.discountType || '',
         discountValue: Number(data.discountValue) || 0,
         title: data.title || '',
-      });
-      setCouponInput(data.code || trimmed);
+      };
+      setAppliedCoupon(nextCoupon);
+      setCouponInput(nextCoupon.code);
       setCouponSuccess(
-        `Coupon "${data.code || trimmed}" applied! You save ${formatINR(data.discountAmount || 0)}.`
+        `Coupon "${nextCoupon.code}" applied! You save ${formatINR(nextCoupon.discountAmount)}.`
       );
-      showToast(`Coupon ${data.code || trimmed} applied!`);
+      if (nextCoupon.discountAmount > 0) {
+        setCelebrationKey((k) => k + 1);
+      }
+      showToast(`Coupon ${nextCoupon.code} applied!`);
     } catch (err) {
       setAppliedCoupon(null);
       setCouponError(getErrorMessage(err, 'Invalid or inapplicable coupon code'));
+      triggerInvalidShake();
     } finally {
       setCouponLoading(false);
     }
@@ -784,24 +842,38 @@ export default function CheckoutPage() {
                 )}
               </div>
 
-              <div className="flex items-stretch gap-2">
-                <input
-                  type="text"
-                  value={couponInput}
-                  onChange={(e) => {
-                    setCouponInput(e.target.value.toUpperCase());
-                    if (couponError) setCouponError('');
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      if (!appliedCoupon && !couponLoading) handleApplyCoupon();
-                    }
-                  }}
-                  disabled={Boolean(appliedCoupon) || couponLoading}
-                  placeholder="Enter coupon code (e.g. SWARA10)"
-                  className="flex-1 min-w-0 px-3 py-2 text-sm uppercase bg-[#FAF8F5] border border-amber-200/90 rounded-xl focus:outline-none focus:border-[#8B1E3F] disabled:opacity-75"
-                />
+              <div className={`flex items-stretch gap-2 ${couponShake ? 'coupon-input-shake' : ''}`}>
+                <div className="relative flex-1 min-w-0">
+                  <input
+                    type="text"
+                    value={couponInput}
+                    onChange={(e) => {
+                      setCouponInput(e.target.value.toUpperCase());
+                      if (couponError) setCouponError('');
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        if (!appliedCoupon && !couponLoading) handleApplyCoupon();
+                      }
+                    }}
+                    disabled={Boolean(appliedCoupon) || couponLoading}
+                    placeholder="Enter coupon code (e.g. SWARA10)"
+                    className={`w-full px-3 py-2 text-sm uppercase rounded-xl border transition-all focus:outline-none disabled:opacity-90 ${
+                      appliedCoupon
+                        ? 'pr-9 border-[#D6A33A] bg-amber-50/40 ring-1 ring-[#D6A33A]/45 font-semibold text-stone-900'
+                        : couponError
+                          ? 'border-rose-400 bg-rose-50/50 focus:border-rose-500'
+                          : 'bg-[#FAF8F5] border-amber-200/90 focus:border-[#8B1E3F]'
+                    }`}
+                  />
+                  {appliedCoupon && (
+                    <CheckCircle2
+                      aria-label="Coupon applied"
+                      className="w-4 h-4 text-emerald-600 drop-shadow-[0_0_6px_rgba(214,163,58,0.75)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    />
+                  )}
+                </div>
                 {!appliedCoupon && (
                   <button
                     type="button"
@@ -815,10 +887,26 @@ export default function CheckoutPage() {
               </div>
 
               {couponError && (
-                <p className="text-xs text-red-600 font-medium">{couponError}</p>
+                <div className="coupon-glass-error px-3 py-2 text-xs text-rose-700 font-medium">
+                  {couponError}
+                </div>
               )}
-              {couponSuccess && (
-                <p className="text-xs text-emerald-700 font-medium">{couponSuccess}</p>
+              {appliedCoupon ? (
+                <CouponCelebration
+                  active={Boolean(appliedCoupon)}
+                  celebrationKey={celebrationKey}
+                  coupon={appliedCoupon}
+                />
+              ) : (
+                couponSuccess && (
+                  <p className="text-xs text-emerald-700 font-medium flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span>
+                      Coupon &ldquo;{appliedCoupon?.code}&rdquo; applied! You save{' '}
+                      <span className="font-bold tabular-nums">{formatINR(animatedDiscount)}</span>.
+                    </span>
+                  </p>
+                )
               )}
             </div>
 
@@ -833,7 +921,7 @@ export default function CheckoutPage() {
                 <div className="flex justify-between text-emerald-700">
                   <span>Coupon Discount ({appliedCoupon?.code})</span>
                   <span className="font-semibold tabular-nums">
-                    -{formatINR(discountAmount)}
+                    -{formatINR(animatedDiscount)}
                   </span>
                 </div>
               )}
