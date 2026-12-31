@@ -26,6 +26,11 @@ const createApp = () => {
   const app = express();
   app.set('trust proxy', 1);
 
+  app.use((req, res, next) => {
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    next();
+  });
+
   const configuredOrigins = process.env.CLIENT_URL
     ? process.env.CLIENT_URL.split(',').map((s) => s.trim()).filter(Boolean)
     : [];

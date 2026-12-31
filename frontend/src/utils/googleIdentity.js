@@ -64,6 +64,12 @@ export const ensureGoogleInitialized = async (clientId) => {
   if (!clientId) return null;
   const gsi = await ensureGoogleIdentityScript();
   if (initializedClientId !== clientId) {
+    console.info('[GoogleAuth] Initializing GIS:', {
+      origin: typeof window !== 'undefined' ? window.location.origin : 'ssr',
+      runtimeClientId: String(clientId),
+      matchesExpectedLength: String(clientId).length === 72,
+      source: 'googleIdentity.js',
+    });
     gsi.initialize({
       client_id: clientId,
       callback: (response) => {

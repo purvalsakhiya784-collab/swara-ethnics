@@ -13,15 +13,19 @@ export default function GoogleAuthButton({ onSuccess }) {
   const [submitting, setSubmitting] = useState(false);
   const [buttonReady, setButtonReady] = useState(false);
   const buttonContainerRef = useRef(null);
-  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  const submittingRef = useRef(false);
+  const clientId = String(import.meta.env.VITE_GOOGLE_CLIENT_ID || '')
+    .trim()
+    .replace(/^["']|["']$/g, '');
 
   const handleCredentialSuccess = async (credentialResponse) => {
-    if (submitting) return;
+    if (submittingRef.current) return;
     setError('');
     if (!credentialResponse?.credential) {
       setError('Google sign-in was cancelled or did not return a credential.');
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       const loggedIn = await googleLogin(credentialResponse.credential);
@@ -33,6 +37,7 @@ export default function GoogleAuthButton({ onSuccess }) {
     } catch (err) {
       setError(getErrorMessage(err, 'Google sign-in failed. Please try again.'));
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };

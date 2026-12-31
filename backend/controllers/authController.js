@@ -818,6 +818,31 @@ const customerResetPassword = async (req, res, next) => {
   }
 };
 
+const cleanEnvClientId = (raw) =>
+  String(raw || '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .trim();
+
+const inspectUnverifiedJwtMeta = (idToken) => {
+  try {
+    const parts = String(idToken || '').split('.');
+    if (parts.length !== 3) return { malformedJwt: true };
+    const json = Buffer.from(parts[1], 'base64url').toString('utf8');
+    const decoded = JSON.parse(json);
+    const aud = Array.isArray(decoded.aud) ? decoded.aud[0] : decoded.aud;
+    return {
+      tokenAudPrefix: aud ? String(aud).slice(0, 12) : null,
+      tokenAudSuffix: aud ? String(aud).slice(-28) : null,
+      issuer: decoded.iss || null,
+      tokenExpired: decoded.exp ? decoded.exp * 1000 <= Date.now() : null,
+      emailVerified: decoded.email_verified ?? null,
+    };
+  } catch {
+    return { malformedJwt: true };
+  }
+};
+
 const googleLogin = async (req, res, next) => {
   try {
     const idToken = req.body?.credential || req.body?.idToken || req.body?.id_token;
@@ -826,7 +851,7 @@ const googleLogin = async (req, res, next) => {
       return next(new Error('Google credential token is required'));
     }
 
-    const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+    const clientId = cleanEnvClientId(process.env.GOOGLE_CLIENT_ID);
     if (!clientId) {
       res.status(503);
       return next(
@@ -834,10 +859,33 @@ const googleLogin = async (req, res, next) => {
       );
     }
 
-    const ticket = await googleClient.verifyIdToken({
-      idToken,
-      audience: clientId,
-    });
+    let ticket;
+    try {
+      ticket = await googleClient.verifyIdToken({
+        idToken,
+        audience: clientId,
+      });
+    } catch (verifyErr) {
+      const meta = inspectUnverifiedJwtMeta(idToken);
+      const expectedPrefix = clientId.slice(0, 12);
+      const audienceMismatch =
+        Boolean(meta.tokenAudPrefix) && meta.tokenAudPrefix !== expectedPrefix;
+      console.error('[GoogleAuth] ID token verification failed:', {
+        reason: verifyErr?.message || 'verifyIdToken failed',
+        audienceMismatch,
+        expectedClientPrefix: expectedPrefix,
+        ...meta,
+      });
+      res.status(401);
+      return next(
+        new Error(
+          audienceMismatch
+            ? 'Google Sign-In configuration mismatch between frontend and backend Client ID.'
+            : verifyErr?.message || 'Invalid or expired Google credential'
+        )
+      );
+    }
+
     const payload = ticket.getPayload();
     const validIssuers = new Set(['accounts.google.com', 'https://accounts.google.com']);
     if (
@@ -846,6 +894,12 @@ const googleLogin = async (req, res, next) => {
       (payload.iss && !validIssuers.has(payload.iss)) ||
       (payload.exp && payload.exp * 1000 <= Date.now())
     ) {
+      console.warn('[GoogleAuth] Token payload rejected:', {
+        hasEmail: Boolean(payload?.email),
+        emailVerified: payload?.email_verified ?? null,
+        issuer: payload?.iss || null,
+        expired: payload?.exp ? payload.exp * 1000 <= Date.now() : null,
+      });
       res.status(401);
       return next(new Error('Google account email must be verified'));
     }
@@ -922,7 +976,13 @@ const googleLogin = async (req, res, next) => {
     const session = await createUserSession(user, req, 'Google');
     res.json(formatUserResponse(user, true, session));
   } catch (err) {
-    res.status(401);
+    console.error('[GoogleAuth] Unexpected error during Google login:', {
+      name: err?.name || 'Error',
+      code: err?.code || null,
+      message: err?.message || 'Google authentication failed',
+    });
+    const status = res.statusCode && res.statusCode >= 400 ? res.statusCode : 500;
+    res.status(status);
     next(new Error(err?.message || 'Google authentication failed'));
   }
 };

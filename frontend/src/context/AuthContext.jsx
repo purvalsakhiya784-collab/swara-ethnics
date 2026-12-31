@@ -1,5 +1,4 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { googleLogout } from '@react-oauth/google';
 import api, {
   API_BASE,
   getStoredAuth,
@@ -143,7 +142,6 @@ export function AuthProvider({ children }) {
   const logout = () => {
     const currentToken = user?.token || getStoredAuth()?.token;
     try {
-      googleLogout();
       window.google?.accounts?.id?.disableAutoSelect?.();
     } catch {
       // ignore if GSI is not initialized

@@ -259,4 +259,44 @@ describe('Google Authentication & Session End-to-End API Tests', () => {
     const expired = await request('/api/auth/profile', { token: expiredToken });
     assert.equal(expired.status, 401);
   });
+
+  it('sets Cross-Origin-Opener-Policy: same-origin-allow-popups and detects audience mismatch without exposing tokens', async () => {
+    const healthRes = await fetch(`${baseUrl}/api/health`);
+    assert.equal(
+      healthRes.headers.get('cross-origin-opener-policy'),
+      'same-origin-allow-popups'
+    );
+
+    const prevClientId = process.env.GOOGLE_CLIENT_ID;
+    try {
+      process.env.GOOGLE_CLIENT_ID = '"test-google-client-id.apps.googleusercontent.com"';
+
+      const fakeHeader = Buffer.from(JSON.stringify({ alg: 'RS256' })).toString('base64url');
+      const fakePayload = Buffer.from(
+        JSON.stringify({
+          aud: 'other-client-id.apps.googleusercontent.com',
+          iss: 'https://accounts.google.com',
+          exp: Math.floor(Date.now() / 1000) + 3600,
+          email_verified: true,
+        })
+      ).toString('base64url');
+      const fakeJwt = `${fakeHeader}.${fakePayload}.fakesig`;
+
+      let receivedAudience = null;
+      OAuth2Client.prototype.verifyIdToken = async ({ audience }) => {
+        receivedAudience = audience;
+        throw new Error('Wrong recipient, payload audience != requiredAudience');
+      };
+
+      const res = await request('/api/auth/google', {
+        method: 'POST',
+        body: { credential: fakeJwt },
+      });
+      assert.equal(receivedAudience, 'test-google-client-id.apps.googleusercontent.com');
+      assert.equal(res.status, 401);
+      assert.match(res.data.message, /configuration mismatch/i);
+    } finally {
+      process.env.GOOGLE_CLIENT_ID = prevClientId;
+    }
+  });
 });

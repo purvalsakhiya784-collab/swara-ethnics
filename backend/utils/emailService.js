@@ -245,16 +245,20 @@ const cleanEnvValue = (value) => {
 };
 
 const getGmailApiConfig = () => {
-  const clientId = cleanEnvValue(process.env.GOOGLE_CLIENT_ID);
-  const clientSecret = cleanEnvValue(process.env.GOOGLE_CLIENT_SECRET);
+  const clientId = cleanEnvValue(
+    process.env.GMAIL_CLIENT_ID || process.env.GMAIL_OAUTH_CLIENT_ID || process.env.GOOGLE_CLIENT_ID
+  );
+  const clientSecret = cleanEnvValue(
+    process.env.GMAIL_CLIENT_SECRET || process.env.GMAIL_OAUTH_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET
+  );
   const refreshToken = cleanEnvValue(
     process.env.GOOGLE_REFRESH_TOKEN || process.env.GMAIL_REFRESH_TOKEN
   );
   const user = cleanEnvValue(process.env.GMAIL_API_USER);
 
   const missing = [];
-  if (!clientId) missing.push('GOOGLE_CLIENT_ID');
-  if (!clientSecret) missing.push('GOOGLE_CLIENT_SECRET');
+  if (!clientId) missing.push('GMAIL_CLIENT_ID/GOOGLE_CLIENT_ID');
+  if (!clientSecret) missing.push('GMAIL_CLIENT_SECRET/GOOGLE_CLIENT_SECRET');
   if (!refreshToken) missing.push('GOOGLE_REFRESH_TOKEN');
   if (!user) missing.push('GMAIL_API_USER');
 
