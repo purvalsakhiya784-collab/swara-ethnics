@@ -188,6 +188,7 @@ export default function AdminCategoriesPage() {
       }
       closeModal();
       loadCategories(search, statusFilter);
+      window.dispatchEvent(new CustomEvent('swara:categories-updated'));
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to save category'), 'error');
     } finally {
@@ -203,6 +204,7 @@ export default function AdminCategoriesPage() {
       setCategories((prev) =>
         prev.map((c) => (c._id === cat._id ? { ...c, isActive: !c.isActive } : c))
       );
+      window.dispatchEvent(new CustomEvent('swara:categories-updated'));
       showToast(cat.isActive ? 'Category deactivated' : 'Category activated');
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to update status'), 'error');
@@ -223,6 +225,7 @@ export default function AdminCategoriesPage() {
     try {
       await api.delete(`/admin/categories/${cat._id}`);
       setCategories((prev) => prev.filter((c) => c._id !== cat._id));
+      window.dispatchEvent(new CustomEvent('swara:categories-updated'));
       showToast('Category deleted', 'info');
     } catch (err) {
       showToast(getErrorMessage(err, 'Delete failed'), 'error');
