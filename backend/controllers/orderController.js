@@ -235,6 +235,9 @@ const computeCouponDiscount = async ({ code, subtotal, userId }) => {
       throw new Error('You have already reached the usage limit for this coupon');
     }
   }
+  if (!['percentage', 'fixed'].includes(coupon.discountType) || !(Number(coupon.discountValue) > 0)) {
+    throw new Error('Invalid coupon discount configuration');
+  }
   let discount =
     coupon.discountType === 'percentage'
       ? Math.round((subtotal * coupon.discountValue) / 100)
@@ -249,6 +252,10 @@ const computeCouponDiscount = async ({ code, subtotal, userId }) => {
 const validateCouponPublic = async (req, res, next) => {
   try {
     const { code, subtotal } = req.body;
+    if (!code || !String(code).trim()) {
+      res.status(400);
+      return next(new Error('Please enter a coupon code'));
+    }
     const result = await computeCouponDiscount({
       code,
       subtotal: Number(subtotal) || 0,
@@ -257,6 +264,9 @@ const validateCouponPublic = async (req, res, next) => {
     res.json({
       valid: true,
       code: result.coupon?.code || '',
+      title: result.coupon?.title || '',
+      discountType: result.coupon?.discountType || '',
+      discountValue: result.coupon?.discountValue || 0,
       discountAmount: result.discountAmount,
     });
   } catch (err) {

@@ -8,6 +8,8 @@ import {
   MessageCircle,
   ArrowRight,
   Lock,
+  Tag,
+  X,
 } from 'lucide-react';
 import api, { getErrorMessage } from '../utils/api';
 import { trackCheckoutStart } from '../utils/analytics';
@@ -58,6 +60,16 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState('WhatsApp');
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [publishedTermsVersion, setPublishedTermsVersion] = useState('');
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [couponError, setCouponError] = useState('');
+  const [couponSuccess, setCouponSuccess] = useState('');
+
+  const discountAmount = appliedCoupon
+    ? Math.min(Number(appliedCoupon.discountAmount) || 0, cartTotal)
+    : 0;
+  const finalTotal = Math.max(0, cartTotal - discountAmount);
   const [submitting, setSubmitting] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState(null);
   const [upiId, setUpiId] = useState('');
@@ -157,6 +169,7 @@ export default function CheckoutPage() {
           ageGroup: i.ageGroup,
           quantity: i.quantity,
         })),
+        couponCode: appliedCoupon?.code || undefined,
         paymentMethod,
         termsAccepted: true,
       };
@@ -201,10 +214,59 @@ export default function CheckoutPage() {
         showToast(`Order ${data.order.orderId} placed! Complete payment on WhatsApp.`);
       }
     } catch (err) {
-      showToast(getErrorMessage(err, 'Unable to place order'), 'error');
+      const errMsg = getErrorMessage(err, 'Unable to place order');
+      if (appliedCoupon && /coupon|minimum purchase|expired|usage limit/i.test(errMsg)) {
+        setAppliedCoupon(null);
+        setCouponSuccess('');
+        setCouponError(errMsg);
+      }
+      showToast(errMsg, 'error');
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleApplyCoupon = async () => {
+    const trimmed = couponInput.trim().toUpperCase();
+    if (!trimmed) {
+      setCouponError('Please enter a coupon code');
+      setCouponSuccess('');
+      return;
+    }
+    setCouponLoading(true);
+    setCouponError('');
+    setCouponSuccess('');
+    try {
+      const { data } = await api.post('/orders/validate-coupon', {
+        code: trimmed,
+        subtotal: cartTotal,
+      });
+      setAppliedCoupon({
+        code: data.code || trimmed,
+        discountAmount: Number(data.discountAmount) || 0,
+        discountType: data.discountType || '',
+        discountValue: Number(data.discountValue) || 0,
+        title: data.title || '',
+      });
+      setCouponInput(data.code || trimmed);
+      setCouponSuccess(
+        `Coupon "${data.code || trimmed}" applied! You save ${formatINR(data.discountAmount || 0)}.`
+      );
+      showToast(`Coupon ${data.code || trimmed} applied!`);
+    } catch (err) {
+      setAppliedCoupon(null);
+      setCouponError(getErrorMessage(err, 'Invalid or inapplicable coupon code'));
+    } finally {
+      setCouponLoading(false);
+    }
+  };
+
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponInput('');
+    setCouponError('');
+    setCouponSuccess('');
+    showToast('Coupon removed', 'info');
   };
 
   if (confirmedOrder) {
@@ -704,15 +766,85 @@ export default function CheckoutPage() {
               ))}
             </div>
 
+            <div className="border-t border-stone-200 pt-4 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-stone-600 flex items-center gap-1.5">
+                  <Tag className="w-3.5 h-3.5 text-[#D97706]" />
+                  Apply Coupon
+                </span>
+                {appliedCoupon && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveCoupon}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#8B1E3F] hover:underline"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    Remove Coupon
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-stretch gap-2">
+                <input
+                  type="text"
+                  value={couponInput}
+                  onChange={(e) => {
+                    setCouponInput(e.target.value.toUpperCase());
+                    if (couponError) setCouponError('');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (!appliedCoupon && !couponLoading) handleApplyCoupon();
+                    }
+                  }}
+                  disabled={Boolean(appliedCoupon) || couponLoading}
+                  placeholder="Enter coupon code (e.g. SWARA10)"
+                  className="flex-1 min-w-0 px-3 py-2 text-sm uppercase bg-[#FAF8F5] border border-amber-200/90 rounded-xl focus:outline-none focus:border-[#8B1E3F] disabled:opacity-75"
+                />
+                {!appliedCoupon && (
+                  <button
+                    type="button"
+                    onClick={handleApplyCoupon}
+                    disabled={couponLoading || !couponInput.trim()}
+                    className="px-4 py-2 rounded-xl bg-[#8B1E3F] hover:bg-[#6E1631] disabled:bg-stone-300 text-white text-xs font-semibold shrink-0 transition-colors"
+                  >
+                    {couponLoading ? 'Applying...' : 'Apply'}
+                  </button>
+                )}
+              </div>
+
+              {couponError && (
+                <p className="text-xs text-red-600 font-medium">{couponError}</p>
+              )}
+              {couponSuccess && (
+                <p className="text-xs text-emerald-700 font-medium">{couponSuccess}</p>
+              )}
+            </div>
+
             <div className="border-t border-stone-200 pt-4 space-y-2 text-sm">
+              <div className="flex justify-between text-stone-600">
+                <span>Subtotal</span>
+                <span className="font-semibold text-stone-800 tabular-nums">
+                  {formatINR(cartTotal)}
+                </span>
+              </div>
+              {discountAmount > 0 && (
+                <div className="flex justify-between text-emerald-700">
+                  <span>Coupon Discount ({appliedCoupon?.code})</span>
+                  <span className="font-semibold tabular-nums">
+                    -{formatINR(discountAmount)}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between text-stone-600">
                 <span>Shipping</span>
                 <span className="font-semibold text-emerald-700">FREE</span>
               </div>
-              <div className="flex justify-between items-baseline text-base">
+              <div className="flex justify-between items-baseline text-base pt-1 border-t border-stone-100">
                 <span className="font-bold text-stone-900">Total Amount</span>
                 <span className="text-2xl font-bold text-[#8B1E3F] tabular-nums">
-                  {formatINR(cartTotal)}
+                  {formatINR(finalTotal)}
                 </span>
               </div>
             </div>
@@ -764,7 +896,7 @@ export default function CheckoutPage() {
               className="w-full py-3.5 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] disabled:bg-stone-400 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md transition-colors"
             >
               <Lock className="w-4 h-4" />
-              {submitting ? 'Placing Order...' : `Place Order (${formatINR(cartTotal)})`}
+              {submitting ? 'Placing Order...' : `Place Order (${formatINR(finalTotal)})`}
             </button>
           </div>
         </div>
