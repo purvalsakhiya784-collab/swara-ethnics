@@ -146,8 +146,7 @@ function AppShell() {
                   <Route path="hero-banners" element={<AdminHeroManagerPage />} />
                   <Route path="orders" element={<AdminOrdersPage />} />
                   <Route path="customers" element={<AdminCustomersPage />} />
-                  <Route path="coupons" element={<AdminCouponsPage mode="coupons" />} />
-                  <Route path="offers" element={<AdminCouponsPage mode="offers" />} />
+                  <Route path="coupons" element={<AdminCouponsPage />} />
                   <Route path="reviews" element={<AdminReviewsPage />} />
                   <Route path="wishlist" element={<AdminWishlistInsightsPage />} />
                   <Route path="notifications" element={<AdminNotificationsPage />} />

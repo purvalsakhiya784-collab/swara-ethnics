@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Trash2, Ticket, Percent } from 'lucide-react';
+import { Plus, Pencil, Trash2, Ticket, X } from 'lucide-react';
 import AdminLayout from '../components/AdminLayout';
 import AdminRefreshButton from '../components/AdminRefreshButton';
 import api, { getErrorMessage } from '../utils/api';
@@ -21,13 +21,20 @@ const EMPTY_FORM = {
   isActive: true,
 };
 
-export default function AdminCouponsPage({ mode = 'coupons' }) {
+const toDateInputValue = (val) => {
+  if (!val) return '';
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+};
+
+export default function AdminCouponsPage() {
   const { showToast } = useToast();
   const [coupons, setCoupons] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
-  const [form, setForm] = useState({ ...EMPTY_FORM, isOfferBanner: mode === 'offers' });
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
 
   const loadCoupons = async ({ isManual = false } = {}) => {
@@ -38,7 +45,7 @@ export default function AdminCouponsPage({ mode = 'coupons' }) {
       const { data } = await api.get('/admin/coupons');
       setCoupons(data.coupons || []);
       setLastUpdated(new Date());
-      if (isManual) showToast('Coupons & offers refreshed');
+      if (isManual) showToast('Coupons refreshed');
     } catch (err) {
       showToast(getErrorMessage(err, 'Failed to load coupons'), 'error');
     } finally {
@@ -52,16 +59,52 @@ export default function AdminCouponsPage({ mode = 'coupons' }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleCreate = async (e) => {
+  const resetForm = () => {
+    setForm(EMPTY_FORM);
+    setEditingId(null);
+  };
+
+  const handleEdit = (c) => {
+    setEditingId(c._id);
+    setForm({
+      code: c.code || '',
+      title: c.title || '',
+      discountType: c.discountType || 'percentage',
+      discountValue: Number(c.discountValue) || 10,
+      minPurchaseAmount: Number(c.minPurchaseAmount) || 0,
+      maxDiscountAmount: Number(c.maxDiscountAmount) || 0,
+      startDate: toDateInputValue(c.startDate),
+      expiryDate: toDateInputValue(c.expiryDate),
+      usageLimit: Number(c.usageLimit) || 0,
+      perCustomerLimit: c.perCustomerLimit ?? 1,
+      isOfferBanner: Boolean(c.isOfferBanner),
+      isActive: c.isActive !== false,
+    });
+  };
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
     try {
-      await api.post('/admin/coupons', form);
-      showToast('Coupon created successfully');
-      setForm({ ...EMPTY_FORM, isOfferBanner: mode === 'offers' });
+      const payload = {
+        ...form,
+        startDate: form.startDate || null,
+        expiryDate: form.expiryDate || null,
+      };
+      if (editingId) {
+        await api.put(`/admin/coupons/${editingId}`, payload);
+        showToast('Coupon updated successfully');
+      } else {
+        await api.post('/admin/coupons', payload);
+        showToast('Coupon created successfully');
+      }
+      resetForm();
       loadCoupons();
     } catch (err) {
-      showToast(getErrorMessage(err, 'Failed to create coupon'), 'error');
+      showToast(
+        getErrorMessage(err, editingId ? 'Failed to update coupon' : 'Failed to create coupon'),
+        'error'
+      );
     } finally {
       setSaving(false);
     }
@@ -84,18 +127,16 @@ export default function AdminCouponsPage({ mode = 'coupons' }) {
     try {
       await api.delete(`/admin/coupons/${id}`);
       setCoupons((prev) => prev.filter((x) => x._id !== id));
+      if (editingId === id) resetForm();
       showToast('Coupon deleted', 'info');
     } catch (err) {
       showToast(getErrorMessage(err, 'Delete failed'), 'error');
     }
   };
 
-  const displayed =
-    mode === 'offers' ? coupons.filter((c) => c.isOfferBanner || c.isActive) : coupons;
-
   return (
     <AdminLayout
-      title={mode === 'offers' ? 'Offers & Discounts' : 'Coupons Manager'}
+      title="Coupons Manager"
       subtitle="Create percentage or fixed discounts with min purchase, expiry, and usage limits"
       actions={
         <AdminRefreshButton
@@ -107,13 +148,25 @@ export default function AdminCouponsPage({ mode = 'coupons' }) {
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <form
-          onSubmit={handleCreate}
+          onSubmit={handleSubmit}
           className="lg:col-span-4 bg-white rounded-2xl border border-amber-200/80 p-5 shadow-xs space-y-3.5 h-fit"
         >
-          <h2 className="font-display text-lg font-bold text-[#8B1E3F] flex items-center gap-2">
-            {mode === 'offers' ? <Percent className="w-4 h-4" /> : <Ticket className="w-4 h-4" />}
-            Create {mode === 'offers' ? 'Offer / Coupon' : 'Coupon'}
-          </h2>
+          <div className="flex items-center justify-between">
+            <h2 className="font-display text-lg font-bold text-[#8B1E3F] flex items-center gap-2">
+              <Ticket className="w-4 h-4" />
+              {editingId ? 'Edit Coupon' : 'Create Coupon'}
+            </h2>
+            {editingId && (
+              <button
+                type="button"
+                onClick={resetForm}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 hover:text-stone-800"
+              >
+                <X className="w-3.5 h-3.5" />
+                Cancel
+              </button>
+            )}
+          </div>
 
           <div>
             <label className="block text-xs font-semibold text-stone-700 mb-1">
@@ -268,7 +321,7 @@ export default function AdminCouponsPage({ mode = 'coupons' }) {
             className="w-full py-2.5 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5"
           >
             <Plus className="w-4 h-4" />
-            {saving ? 'Saving...' : 'Create Coupon'}
+            {saving ? 'Saving...' : editingId ? 'Update Coupon' : 'Create Coupon'}
           </button>
         </form>
 
@@ -290,14 +343,14 @@ export default function AdminCouponsPage({ mode = 'coupons' }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
-                  {displayed.length === 0 ? (
+                  {coupons.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="py-10 text-center text-stone-400">
                         No coupons created yet.
                       </td>
                     </tr>
                   ) : (
-                    displayed.map((c) => (
+                    coupons.map((c) => (
                       <tr key={c._id} className="hover:bg-amber-50/30">
                         <td className="px-4 py-3">
                           <span className="font-bold text-[#8B1E3F]">{c.code}</span>
@@ -333,10 +386,19 @@ export default function AdminCouponsPage({ mode = 'coupons' }) {
                             {c.isActive ? 'Active' : 'Inactive'}
                           </button>
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => handleEdit(c)}
+                            title="Edit coupon"
+                            className="p-1.5 rounded-lg text-stone-600 hover:bg-amber-50 hover:text-[#8B1E3F] mr-1"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleDelete(c._id)}
+                            title="Delete coupon"
                             className="p-1.5 rounded-lg text-red-600 hover:bg-red-50"
                           >
                             <Trash2 className="w-4 h-4" />
