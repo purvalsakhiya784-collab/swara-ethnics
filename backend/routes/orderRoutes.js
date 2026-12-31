@@ -1,6 +1,7 @@
 const express = require('express');
 const {
   getStoreConfig,
+  getActiveCouponsPublic,
   validateCouponPublic,
   createOrder,
   verifyRazorpayPayment,
@@ -23,6 +24,7 @@ const { upload } = require('../middleware/uploadMiddleware');
 const router = express.Router();
 
 router.get('/config', getStoreConfig);
+router.get('/active-coupons', getActiveCouponsPublic);
 router.post('/validate-coupon', optionalAuth, validateCouponPublic);
 router.post('/', optionalAuth, requireTermsAcceptance, createOrder);
 router.post('/razorpay/verify', optionalAuth, requireTermsAcceptance, verifyRazorpayPayment);

@@ -8,6 +8,7 @@ const Order = require('../models/Order');
 const Notification = require('../models/Notification');
 const TermsPolicy = require('../models/TermsPolicy');
 const {
+  getActiveCouponsPublic,
   validateCouponPublic,
   createOrder,
 } = require('../controllers/orderController');
@@ -26,6 +27,7 @@ const makeRes = () => ({
 });
 
 describe('Checkout Coupon Validation & Order Creation Tests', () => {
+  let origCouponFind;
   let origCouponFindOne;
   let origProductFindOneAndUpdate;
   let origOrderFind;
@@ -35,6 +37,7 @@ describe('Checkout Coupon Validation & Order Creation Tests', () => {
   let origTermsFindOne;
 
   beforeEach(() => {
+    origCouponFind = Coupon.find;
     origCouponFindOne = Coupon.findOne;
     origProductFindOneAndUpdate = Product.findOneAndUpdate;
     origOrderFind = Order.find;
@@ -45,6 +48,7 @@ describe('Checkout Coupon Validation & Order Creation Tests', () => {
   });
 
   afterEach(() => {
+    Coupon.find = origCouponFind;
     Coupon.findOne = origCouponFindOne;
     Product.findOneAndUpdate = origProductFindOneAndUpdate;
     Order.find = origOrderFind;
@@ -268,5 +272,46 @@ describe('Checkout Coupon Validation & Order Creation Tests', () => {
     assert.equal(couponDoc.usedCount, 3);
     assert.equal(couponDoc.usedBy.length, 1);
     assert.equal(couponSaved, true);
+  });
+
+  it('returns only non-exhausted active coupons from getActiveCouponsPublic', async () => {
+    Coupon.find = () => ({
+      select: () => ({
+        sort: () => ({
+          lean: async () => [
+            {
+              _id: new mongoose.Types.ObjectId(),
+              code: 'SWARA10',
+              title: 'New Year Special',
+              discountType: 'percentage',
+              discountValue: 10,
+              minPurchaseAmount: 1000,
+              usageLimit: 50,
+              usedCount: 5,
+            },
+            {
+              _id: new mongoose.Types.ObjectId(),
+              code: 'EXHAUSTED',
+              title: 'Used Up',
+              discountType: 'fixed',
+              discountValue: 200,
+              usageLimit: 2,
+              usedCount: 2,
+            },
+          ],
+        }),
+      }),
+    });
+
+    const res = makeRes();
+    let err = null;
+    await getActiveCouponsPublic({}, res, (e) => {
+      err = e;
+    });
+
+    assert.equal(err, null);
+    assert.equal(res.body.coupons.length, 1);
+    assert.equal(res.body.coupons[0].code, 'SWARA10');
+    assert.equal(res.body.coupons[0].usedCount, undefined);
   });
 });

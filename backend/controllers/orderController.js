@@ -275,6 +275,30 @@ const validateCouponPublic = async (req, res, next) => {
   }
 };
 
+const getActiveCouponsPublic = async (req, res, next) => {
+  try {
+    const now = new Date();
+    const coupons = await Coupon.find({
+      isActive: true,
+      $and: [
+        { $or: [{ startDate: null }, { startDate: { $lte: now } }] },
+        { $or: [{ expiryDate: null }, { expiryDate: { $gte: now } }] },
+      ],
+    })
+      .select('code title discountType discountValue minPurchaseAmount maxDiscountAmount expiryDate isOfferBanner usageLimit usedCount')
+      .sort({ isOfferBanner: -1, createdAt: -1 })
+      .lean();
+
+    const available = coupons
+      .filter((c) => !(c.usageLimit > 0 && c.usedCount >= c.usageLimit))
+      .map(({ usageLimit, usedCount, ...rest }) => rest);
+
+    res.json({ coupons: available });
+  } catch (err) {
+    next(err);
+  }
+};
+
 const generateReadableOrderId = async () => {
   const year = new Date().getFullYear();
   const prefix = `ORD-${year}-`;
@@ -1569,6 +1593,7 @@ const getEmailDiagnosticsAdmin = async (req, res) => {
 
 module.exports = {
   getStoreConfig,
+  getActiveCouponsPublic,
   validateCouponPublic,
   createOrder,
   verifyRazorpayPayment,

@@ -9,6 +9,7 @@ import api, { getErrorMessage } from '../utils/api';
 import ProductCard from '../components/ProductCard';
 import LookbookSection from '../components/LookbookSection';
 import CustomerReviewsSection from '../components/CustomerReviewsSection';
+import HomepageCouponSlider from '../components/HomepageCouponSlider';
 import ShoppableReelCard from '../components/ShoppableReelCard';
 import SizeChartModal from '../components/SizeChartModal';
 import HeroBannerSlider from '../components/HeroBannerSlider';
@@ -696,6 +697,8 @@ export default function HomePage() {
       )}
 
       <CustomerReviewsSection products={featured} />
+
+      <HomepageCouponSlider />
 
       <AdSlot targetPage="Homepage" position="Bottom" />
 
