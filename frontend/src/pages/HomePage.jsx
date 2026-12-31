@@ -236,7 +236,12 @@ export default function HomePage() {
           headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
         })
         .catch(() => null),
-      api.get('/products/categories', { params: { onlyWithProducts: 'true' } }).catch(() => null),
+      api
+        .get('/products/categories', {
+          params: { _t: Date.now() },
+          headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+        })
+        .catch(() => null),
       api.get('/hero-banners').catch(() => null),
       api.get('/ads/active', { params: { targetPage: 'Homepage' } }).catch(() => null),
     ])
@@ -264,7 +269,7 @@ export default function HomePage() {
             },
           });
         }
-        if (Array.isArray(catsRes?.data?.categories) && catsRes.data.categories.length > 0) {
+        if (Array.isArray(catsRes?.data?.categories)) {
           setDynamicCategories(catsRes.data.categories);
         }
 
@@ -362,7 +367,7 @@ export default function HomePage() {
             ))}
           </div>
         </section>
-      ) : dynamicCategories.length > 0 && (
+      ) : (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 pb-6">
           <div className="mb-6">
             <p className="text-xs font-bold uppercase tracking-widest text-[#D97706]">
@@ -373,13 +378,24 @@ export default function HomePage() {
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-            {(() => {
-              const occAndCraft = dynamicCategories.filter(
-                (c) => c.type === 'occasion' || c.type === 'craft'
-              );
-              const list = occAndCraft.length > 0 ? occAndCraft : dynamicCategories;
-              return list.map((cat, idx) => {
+          {dynamicCategories.length === 0 ? (
+            <div className="rounded-2xl border border-amber-200/80 bg-white/80 p-8 text-center">
+              <p className="font-display text-lg font-semibold text-stone-800">
+                No active categories available right now
+              </p>
+              <p className="text-sm text-stone-500 mt-1">
+                Explore our full collection in Shop All while we curate new styles.
+              </p>
+              <Link
+                to="/shop"
+                className="inline-flex items-center gap-1.5 mt-4 px-5 py-2 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] text-white text-xs font-semibold transition-colors"
+              >
+                Browse Shop All <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+              {dynamicCategories.map((cat, idx) => {
                 const bg = OCCASION_CARDS[idx % OCCASION_CARDS.length].bg;
                 const toUrl =
                   cat.type === 'occasion'
@@ -415,9 +431,9 @@ export default function HomePage() {
                     </span>
                   </Link>
                 );
-              });
-            })()}
-          </div>
+              })}
+            </div>
+          )}
         </section>
       )}
 
