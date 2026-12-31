@@ -129,8 +129,8 @@ export default function ShopPage() {
   };
 
   const filterSidebarContent = (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="flex flex-col h-full min-h-0">
+      <div className="flex items-center justify-between pb-4 pr-8 lg:pr-0 border-b border-stone-100 shrink-0">
         <h2 className="font-display text-lg font-bold text-stone-900">Filters</h2>
         <button
           onClick={clearFilters}
@@ -140,7 +140,8 @@ export default function ShopPage() {
         </button>
       </div>
 
-      <div>
+      <div className="flex-1 min-h-0 overflow-y-auto pt-4 pr-1.5 space-y-6 shop-filter-scroll">
+        <div>
         <h3 className="text-xs font-bold uppercase tracking-wider text-stone-500 mb-2.5">
           Age / Size
         </h3>
@@ -250,6 +251,7 @@ export default function ShopPage() {
         />
         <span className="text-sm font-medium text-stone-700">In-Stock Sizes Only</span>
       </label>
+      </div>
     </div>
   );
 
@@ -304,7 +306,7 @@ export default function ShopPage() {
       </div>
 
       <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <aside className="hidden lg:block lg:col-span-3 bg-white rounded-2xl p-5 border border-stone-200/80 h-fit sticky top-24">
+        <aside className="hidden lg:flex lg:flex-col lg:col-span-3 bg-white rounded-2xl p-5 border border-stone-200/80 max-h-[calc(100vh-7rem)] sticky top-24 overflow-hidden">
           {filterSidebarContent}
         </aside>
 
@@ -360,10 +362,10 @@ export default function ShopPage() {
             className="fixed inset-0 bg-black/50"
             onClick={() => setDrawerOpen(false)}
           />
-          <div className="relative ml-auto w-80 max-w-full bg-white h-full p-5 overflow-y-auto shadow-2xl">
+          <div className="relative ml-auto w-80 max-w-full bg-white h-full max-h-[100dvh] p-5 flex flex-col overflow-hidden shadow-2xl">
             <button
               onClick={() => setDrawerOpen(false)}
-              className="absolute top-4 right-4 p-1.5 rounded-full hover:bg-stone-100"
+              className="absolute top-4 right-4 z-10 p-1.5 rounded-full hover:bg-stone-100"
               aria-label="Close filters"
             >
               <X className="w-5 h-5" />
