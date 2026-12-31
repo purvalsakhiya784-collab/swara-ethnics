@@ -1,4 +1,5 @@
 import {
+  Suspense,
   createContext,
   useContext,
   useEffect,
@@ -63,6 +64,7 @@ const SIDEBAR_ITEMS = [
 ];
 
 const AdminShellContext = createContext(null);
+let persistedDesktopSidebarScrollTop = 0;
 
 function useHeaderStoreValue(store) {
   const [val, setVal] = useState(() => store.current.data);
@@ -110,7 +112,6 @@ function AdminShellUI({
   const [mobileOpen, setMobileOpen] = useState(false);
   const mainScrollRef = useRef(null);
   const desktopSidebarScrollRef = useRef(null);
-  const desktopSidebarScrollTopRef = useRef(0);
 
   useEffect(() => {
     if (mainScrollRef.current) {
@@ -121,9 +122,9 @@ function AdminShellUI({
   useLayoutEffect(() => {
     if (
       desktopSidebarScrollRef.current &&
-      desktopSidebarScrollRef.current.scrollTop !== desktopSidebarScrollTopRef.current
+      desktopSidebarScrollRef.current.scrollTop !== persistedDesktopSidebarScrollTop
     ) {
-      desktopSidebarScrollRef.current.scrollTop = desktopSidebarScrollTopRef.current;
+      desktopSidebarScrollRef.current.scrollTop = persistedDesktopSidebarScrollTop;
     }
   }, [location.pathname]);
 
@@ -142,7 +143,7 @@ function AdminShellUI({
       onScroll={
         !isMobile
           ? (e) => {
-              desktopSidebarScrollTopRef.current = e.currentTarget.scrollTop;
+              persistedDesktopSidebarScrollTop = e.currentTarget.scrollTop;
             }
           : undefined
       }
@@ -401,7 +402,16 @@ export function AdminPersistentShell() {
   return (
     <AdminShellContext.Provider value={setHeader}>
       <AdminShellUI headerStore={headerStore}>
-        <Outlet />
+        <Suspense
+          fallback={
+            <div className="space-y-4 animate-pulse">
+              <div className="h-8 w-56 bg-stone-200 rounded-xl" />
+              <div className="h-64 bg-white rounded-2xl border border-stone-200" />
+            </div>
+          }
+        >
+          <Outlet />
+        </Suspense>
       </AdminShellUI>
     </AdminShellContext.Provider>
   );
