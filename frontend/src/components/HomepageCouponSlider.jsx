@@ -22,6 +22,7 @@ export default function HomepageCouponSlider({
   previewConfig = null,
   previewCoupons = null,
   previewDefaultOpen = false,
+  previewDevice = 'desktop',
 }) {
   const isPreview = Boolean(previewConfig);
   const { cartTotal } = useCart();
@@ -166,10 +167,16 @@ export default function HomepageCouponSlider({
   const isLeft = cfg.position === 'left';
   const showOnDesktop = cfg.showOnDesktop !== false;
   const showOnMobile = cfg.showOnMobile !== false;
-  if (!showOnDesktop && !showOnMobile) return null;
+  if (isPreview) {
+    if (previewDevice === 'desktop' && !showOnDesktop) return null;
+    if (previewDevice === 'mobile' && !showOnMobile) return null;
+  } else if (!showOnDesktop && !showOnMobile) {
+    return null;
+  }
 
-  const visibilityClass =
-    showOnDesktop && showOnMobile
+  const visibilityClass = isPreview
+    ? 'flex'
+    : showOnDesktop && showOnMobile
       ? ''
       : showOnDesktop
         ? 'hidden md:flex'
@@ -274,30 +281,32 @@ export default function HomepageCouponSlider({
         style={panelStyle}
         className={`offers-slide-panel ${isLeft ? 'offers-slide-panel--left' : ''} ${
           isPreview ? 'offers-slide-panel--preview' : ''
+        } ${
+          isPreview && previewDevice === 'mobile' ? 'offers-slide-panel--preview-mobile' : ''
         } ${visibilityClass} no-print ${
           isOpen ? 'offers-slide-panel--open' : 'offers-slide-panel--closed'
         }`}
       >
         {/* Header */}
         <div
-          className="px-5 py-4 border-b flex items-center justify-between gap-3 shrink-0"
+          className="px-4 py-3 sm:px-5 sm:py-4 border-b flex items-center justify-between gap-2.5 shrink-0"
           style={{ borderColor: `${goldBorder}55` }}
         >
           <div className="flex items-center gap-2.5 min-w-0">
             <span
-              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+              className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0"
               style={{
                 backgroundColor: `${goldBorder}33`,
                 border: `1px solid ${goldBorder}99`,
               }}
             >
-              <Gift className="w-5 h-5 text-[#FDE68A] offers-gift-glow" />
+              <Gift className="w-4 h-4 sm:w-5 sm:h-5 text-[#FDE68A] offers-gift-glow" />
             </span>
             <div className="min-w-0">
-              <h2 className="font-display text-base sm:text-lg font-bold text-[#FFF8ED] leading-tight truncate">
+              <h2 className="font-display text-sm sm:text-lg font-bold text-[#FFF8ED] leading-tight break-words">
                 {campaignTitle}
               </h2>
-              <p className="text-[11px] font-medium text-amber-200/85 truncate">
+              <p className="text-[11px] font-medium text-amber-200/85 break-words">
                 {campaignSubtitle}
               </p>
             </div>
@@ -307,7 +316,7 @@ export default function HomepageCouponSlider({
             type="button"
             onClick={() => setIsOpen(false)}
             aria-label={`Close ${campaignTitle}`}
-            className="inline-flex items-center gap-0.5 p-2 rounded-full bg-white/10 hover:bg-white/20 text-[#FFF8ED] transition-colors shrink-0"
+            className="inline-flex items-center gap-0.5 p-1.5 sm:p-2 rounded-full bg-white/10 hover:bg-white/20 text-[#FFF8ED] transition-colors shrink-0"
           >
             {isLeft ? (
               <ChevronLeft className="w-4 h-4 text-[#FDE68A]" />
@@ -319,7 +328,7 @@ export default function HomepageCouponSlider({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden offers-panel-scroll p-4 sm:p-5 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden offers-panel-scroll p-3.5 sm:p-5 space-y-3.5 sm:space-y-4">
           {previewCoupon ? (
             <CouponCelebration
               active={isOpen}
@@ -363,7 +372,7 @@ export default function HomepageCouponSlider({
               )}
             </div>
 
-            <div className={`flex items-stretch gap-2 ${couponShake ? 'coupon-input-shake' : ''}`}>
+            <div className={`flex items-stretch gap-1.5 sm:gap-2 ${couponShake ? 'coupon-input-shake' : ''}`}>
               <input
                 type="text"
                 value={couponInput}
@@ -378,13 +387,13 @@ export default function HomepageCouponSlider({
                   }
                 }}
                 placeholder="Enter code (e.g. SWARA10)"
-                className="flex-1 min-w-0 px-3 py-2 text-xs sm:text-sm uppercase rounded-xl bg-white/10 border border-[#D6A33A]/50 text-[#FFF8ED] placeholder:text-amber-100/45 focus:outline-none focus:border-[#FDE68A]"
+                className="flex-1 min-w-0 px-2.5 sm:px-3 py-2 text-xs sm:text-sm uppercase rounded-xl bg-white/10 border border-[#D6A33A]/50 text-[#FFF8ED] placeholder:text-amber-100/45 focus:outline-none focus:border-[#FDE68A]"
               />
               <button
                 type="button"
                 onClick={() => validateAndApply(couponInput)}
                 disabled={validating || !couponInput.trim()}
-                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#D6A33A] to-[#F3D27A] hover:brightness-105 disabled:opacity-50 text-[#32121D] text-xs font-bold shrink-0 transition-all"
+                className="px-3 sm:px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#D6A33A] to-[#F3D27A] hover:brightness-105 disabled:opacity-50 text-[#32121D] text-xs font-bold shrink-0 transition-all"
               >
                 {validating ? 'Checking...' : 'Apply'}
               </button>

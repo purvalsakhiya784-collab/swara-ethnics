@@ -71,7 +71,8 @@ export function AdminCategoriesPage() {
           </button>
         </form>
         <div className="lg:col-span-8 bg-white rounded-2xl border overflow-hidden">
-          <table className="w-full text-sm text-left">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
             <thead className="bg-[#FAF8F5] text-xs uppercase border-b">
               <tr>
                 <th className="px-4 py-3">Name</th>
@@ -93,6 +94,7 @@ export function AdminCategoriesPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       </div>
     </AdminLayout>

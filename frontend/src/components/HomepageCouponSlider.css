@@ -116,7 +116,12 @@
 .offers-slide-panel--preview {
   position: absolute;
   top: 0.75rem;
+  width: min(92%, 370px);
   max-height: calc(100% - 1.5rem);
+}
+
+.offers-slide-panel--preview-mobile {
+  width: min(92%, 316px);
 }
 
 .offers-vertical-tab--preview {

@@ -268,7 +268,7 @@ function AdminShellUI({
             className="w-72 max-w-[85vw] h-full flex flex-col bg-gradient-to-b from-[#5E1128] via-[#7A1836] to-[#4A0E20] text-white shadow-2xl"
           >
             <div className="h-16 px-4 flex items-center justify-between border-b border-white/10">
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 max-w-full">
                 <div className="w-8 h-8 rounded-full bg-[#D97706] flex items-center justify-center text-white">
                   <Sparkles className="w-4 h-4" />
                 </div>
@@ -347,7 +347,7 @@ function AdminShellUI({
               )}
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 max-w-full">
               {headerStore ? <AdminHeaderActions store={headerStore} /> : actions}
               <Link
                 to="/admin/notifications"

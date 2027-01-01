@@ -346,7 +346,7 @@ export default function AdminCouponSliderPage() {
 
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
             {/* LEFT: Configuration Editor */}
-            <div className="xl:col-span-6 bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-xs">
+            <div className="xl:col-span-6 min-w-0 bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-xs">
               <div className="flex flex-wrap border-b border-stone-200 bg-[#FAF8F5] px-3 pt-2.5 gap-1">
                 {[
                   { id: 'content', label: 'Campaign & Text', icon: Gift },
@@ -592,7 +592,7 @@ export default function AdminCouponSliderPage() {
                               onChange={(e) => updateField(col.key, e.target.value)}
                               className="w-6 h-6 rounded cursor-pointer border-0"
                             />
-                            <span className="text-[11px] font-mono text-stone-600">
+                            <span className="text-[11px] font-mono text-stone-600 truncate">
                               {draft[col.key]}
                             </span>
                           </div>
@@ -717,13 +717,13 @@ export default function AdminCouponSliderPage() {
                           <label className="block text-xs font-semibold text-stone-700">
                             {img.label}
                           </label>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                             <input
                               type="text"
                               value={draft[img.field]}
                               onChange={(e) => updateField(img.field, e.target.value)}
                               placeholder="Image URL or upload..."
-                              className="flex-1 px-3 py-1.5 text-xs border border-stone-300 rounded-xl"
+                              className="flex-1 min-w-0 px-3 py-1.5 text-xs border border-stone-300 rounded-xl"
                             />
                             <label className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-[#8B1E3F] text-xs font-semibold cursor-pointer shrink-0">
                               <Upload className="w-3.5 h-3.5" />
@@ -769,7 +769,7 @@ export default function AdminCouponSliderPage() {
                       configMeta.versions.map((ver) => (
                         <div
                           key={ver._id}
-                          className="rounded-xl border border-stone-200 p-3 flex items-center justify-between gap-3 bg-[#FAF8F5]"
+                          className="rounded-xl border border-stone-200 p-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 bg-[#FAF8F5]"
                         >
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
@@ -804,8 +804,8 @@ export default function AdminCouponSliderPage() {
             </div>
 
             {/* RIGHT: Real-Time Live Preview */}
-            <div className="xl:col-span-6 bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-xs flex flex-col">
-              <div className="px-5 py-3.5 border-b border-stone-200 bg-[#FAF8F5] flex items-center justify-between gap-3">
+            <div className="xl:col-span-6 min-w-0 bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-xs flex flex-col">
+              <div className="px-4 sm:px-5 py-3.5 border-b border-stone-200 bg-[#FAF8F5] flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2">
                   <Eye className="w-4 h-4 text-[#8B1E3F]" />
                   <span className="text-sm font-bold text-stone-900">
@@ -840,11 +840,11 @@ export default function AdminCouponSliderPage() {
                 </div>
               </div>
 
-              <div className="p-4 bg-stone-100 flex-1 flex items-center justify-center">
+              <div className="p-3 sm:p-4 bg-stone-100 flex-1 flex items-center justify-center overflow-hidden">
                 <div
                   className={`relative rounded-2xl border border-stone-300 bg-gradient-to-br from-[#FFF8ED] via-rose-50/40 to-amber-50/60 overflow-hidden shadow-inner transition-all ${
                     previewDevice === 'mobile'
-                      ? 'w-[340px] h-[560px]'
+                      ? 'w-full max-w-[360px] h-[560px]'
                       : 'w-full h-[560px]'
                   }`}
                 >
@@ -868,6 +868,7 @@ export default function AdminCouponSliderPage() {
                       previewConfig={draft}
                       previewCoupons={coupons.filter((c) => c.isActive)}
                       previewDefaultOpen={true}
+                      previewDevice={previewDevice}
                     />
                   )}
                 </div>
