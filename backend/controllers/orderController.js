@@ -206,6 +206,7 @@ const ensureOrderInvoiceNumber = async (order) => {
 };
 const StoreSetting = require('../models/StoreSetting');
 const { isRazorpayEnabled, getRazorpayInstance } = require('../config/razorpay');
+const { getEffectivePaymentSettings } = require('./paymentSettingsController');
 
 const computeCouponDiscount = async ({ code, subtotal, userId }) => {
   if (!code || !String(code).trim()) return { discountAmount: 0, coupon: null };
@@ -450,11 +451,17 @@ const createOrder = async (req, res, next) => {
       };
     }
 
-    if (paymentMethod !== 'WhatsApp') {
+    const paymentSettings = await getEffectivePaymentSettings();
+    const isPaymentMethodAllowed =
+      (paymentMethod === 'COD' && paymentSettings.codEnabled) ||
+      (paymentMethod === 'WhatsApp' && paymentSettings.whatsappEnabled) ||
+      (paymentMethod === 'Razorpay' && paymentSettings.razorpayEnabled);
+
+    if (!isPaymentMethodAllowed) {
       res.status(400);
       return next(
         new Error(
-          'Cash on Delivery and online payments are currently unavailable. Only WhatsApp payment is accepted.'
+          `${paymentMethod || 'Selected'} payment is currently unavailable. Please select an enabled payment method.`
         )
       );
     }

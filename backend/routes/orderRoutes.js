@@ -19,12 +19,14 @@ const {
 } = require('../controllers/orderController');
 const { protect, optionalAuth, adminOnly } = require('../middleware/authMiddleware');
 const { getPublicCouponSlider } = require('../controllers/couponSliderController');
+const { getPublicPaymentSettings } = require('../controllers/paymentSettingsController');
 const { requireTermsAcceptance } = require('../middleware/termsMiddleware');
 const { upload } = require('../middleware/uploadMiddleware');
 
 const router = express.Router();
 
 router.get('/config', getStoreConfig);
+router.get('/payment-settings', getPublicPaymentSettings);
 router.get('/active-coupons', getActiveCouponsPublic);
 router.get('/coupon-slider', getPublicCouponSlider);
 router.post('/validate-coupon', optionalAuth, validateCouponPublic);

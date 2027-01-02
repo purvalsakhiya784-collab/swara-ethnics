@@ -35,6 +35,7 @@ import {
   FileText,
   Megaphone,
   Gift,
+  CreditCard,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -59,6 +60,7 @@ const SIDEBAR_ITEMS = [
   { label: 'Homepage Coupon Slider', to: '/admin/coupon-slider', icon: Gift },
   { label: 'Reels / Videos Manager', to: '/admin/reels', icon: Video },
   { label: 'Settings', to: '/admin/settings', icon: Settings },
+  { label: 'Payment Settings', to: '/admin/payment-settings', icon: CreditCard },
   { label: 'Terms & Conditions', to: '/admin/terms', icon: FileText },
   { label: 'Admin Profile', to: '/admin/profile', icon: UserCheck },
 ];

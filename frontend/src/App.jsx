@@ -47,6 +47,7 @@ const AdminProfilePage = lazy(() => import('./pages/AdminProfilePage'));
 const AdminTermsPage = lazy(() => import('./pages/AdminTermsPage'));
 const AdminAdsPage = lazy(() => import('./pages/AdminAdsPage'));
 const AdminCouponSliderPage = lazy(() => import('./pages/AdminCouponSliderPage'));
+const AdminPaymentSettingsPage = lazy(() => import('./pages/AdminPaymentSettingsPage'));
 const AdminReviewsPage = lazy(() =>
   import('./pages/AdminWorkspacePages').then((m) => ({ default: m.AdminReviewsPage }))
 );
@@ -158,6 +159,7 @@ function AppShell() {
                   <Route path="terms" element={<AdminTermsPage />} />
                   <Route path="ads" element={<AdminAdsPage />} />
                   <Route path="coupon-slider" element={<AdminCouponSliderPage />} />
+                  <Route path="payment-settings" element={<AdminPaymentSettingsPage />} />
                   <Route path="profile" element={<AdminProfilePage />} />
                   <Route path="*" element={<Navigate to="/admin/dashboard" replace />} />
                 </Route>

@@ -59,6 +59,12 @@ export default function CheckoutPage() {
   });
   const [saveToProfile, setSaveToProfile] = useState(true);
   const [paymentMethod, setPaymentMethod] = useState('WhatsApp');
+  const [paymentSettings, setPaymentSettings] = useState({
+    codEnabled: false,
+    whatsappEnabled: true,
+    razorpayEnabled: false,
+  });
+  const [paymentSettingsLoaded, setPaymentSettingsLoaded] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [publishedTermsVersion, setPublishedTermsVersion] = useState('');
   const [couponInput, setCouponInput] = useState('');
@@ -129,6 +135,31 @@ export default function CheckoutPage() {
       .then(({ data }) => setStoreConfig(data))
       .catch(() => { });
     api
+      .get('/orders/payment-settings', {
+        params: { _t: Date.now() },
+        headers: { 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+      })
+      .then(({ data }) => {
+        if (!data) return;
+        const next = {
+          codEnabled: Boolean(data.codEnabled),
+          whatsappEnabled: Boolean(data.whatsappEnabled),
+          razorpayEnabled: Boolean(data.razorpayEnabled),
+        };
+        setPaymentSettings(next);
+        setPaymentMethod((prev) => {
+          if (prev === 'WhatsApp' && next.whatsappEnabled) return 'WhatsApp';
+          if (prev === 'COD' && next.codEnabled) return 'COD';
+          if (prev === 'Razorpay' && next.razorpayEnabled) return 'Razorpay';
+          if (next.whatsappEnabled) return 'WhatsApp';
+          if (next.codEnabled) return 'COD';
+          if (next.razorpayEnabled) return 'Razorpay';
+          return '';
+        });
+      })
+      .catch(() => {})
+      .finally(() => setPaymentSettingsLoaded(true));
+    api
       .get('/terms/published')
       .then(({ data }) => {
         if (data?.policy?.version) setPublishedTermsVersion(data.policy.version);
@@ -196,11 +227,13 @@ export default function CheckoutPage() {
         return;
       }
 
-      if (paymentMethod !== 'WhatsApp') {
-        showToast(
-          'Cash on Delivery is currently unavailable. Please select Confirm & Pay via WhatsApp.',
-          'error'
-        );
+      const isSelectedMethodEnabled =
+        (paymentMethod === 'COD' && paymentSettings.codEnabled) ||
+        (paymentMethod === 'WhatsApp' && paymentSettings.whatsappEnabled) ||
+        (paymentMethod === 'Razorpay' && paymentSettings.razorpayEnabled);
+
+      if (!isSelectedMethodEnabled) {
+        showToast('Please select an available payment method.', 'error');
         setSubmitting(false);
         return;
       }
@@ -260,7 +293,11 @@ export default function CheckoutPage() {
         }
         if (data.upiId) setUpiId(data.upiId);
         setConfirmedOrder(data.order);
-        showToast(`Order ${data.order.orderId} placed! Complete payment on WhatsApp.`);
+        showToast(
+          paymentMethod === 'COD'
+            ? `Order ${data.order.orderId} confirmed with Cash on Delivery!`
+            : `Order ${data.order.orderId} placed! Complete payment on WhatsApp.`
+        );
       }
     } catch (err) {
       const errMsg = getErrorMessage(err, 'Unable to place order');
@@ -708,94 +745,99 @@ export default function CheckoutPage() {
               Payment Method
             </h2>
 
-            <label
-              aria-disabled="true"
-              onClick={(e) => e.preventDefault()}
-              className="flex items-start gap-3 p-4 rounded-xl border border-stone-200 bg-stone-50/70 opacity-50 cursor-not-allowed select-none transition-all"
-            >
-              <input
-                type="radio"
-                name="paymentMethod"
-                value="COD"
-                checked={false}
-                disabled
-                tabIndex={-1}
-                onChange={() => {}}
-                className="mt-1 accent-[#8B1E3F] pointer-events-none"
-              />
-              <Banknote className="w-5 h-5 text-[#8B1E3F] shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-bold text-stone-900">Cash on Delivery (COD)</p>
-                <p className="text-xs text-stone-500">
-                  Pay in cash or UPI upon delivery at your doorstep.
-                </p>
-                <p className="text-[11px] font-semibold text-red-600 mt-1">
-                  Currently Unavailable
-                </p>
-              </div>
-            </label>
+            {paymentSettingsLoaded &&
+              !paymentSettings.codEnabled &&
+              !paymentSettings.whatsappEnabled &&
+              !paymentSettings.razorpayEnabled && (
+                <div className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-700 font-medium">
+                  No payment methods are currently enabled. Please contact store support to complete your order.
+                </div>
+              )}
 
-
-            <label
-              className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-all ${paymentMethod === 'WhatsApp'
-                ? 'border-[#8B1E3F] bg-[#FDF2F5]'
-                : 'border-stone-200 hover:border-stone-300'
+            {paymentSettings.codEnabled && (
+              <label
+                className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-all ${
+                  paymentMethod === 'COD'
+                    ? 'border-[#8B1E3F] bg-[#FDF2F5]'
+                    : 'border-stone-200 hover:border-stone-300'
                 }`}
-            >
-              <input
-                type="radio"
-                name="paymentMethod"
-                value="WhatsApp"
-                checked={paymentMethod === 'WhatsApp'}
-                onChange={() => setPaymentMethod('WhatsApp')}
-                className="mt-1 accent-[#8B1E3F]"
-              />
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="COD"
+                  checked={paymentMethod === 'COD'}
+                  onChange={() => setPaymentMethod('COD')}
+                  className="mt-1 accent-[#8B1E3F]"
+                />
+                <Banknote className="w-5 h-5 text-[#8B1E3F] shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-bold text-stone-900">Cash on Delivery (COD)</p>
+                  <p className="text-xs text-stone-500">
+                    Pay in cash or UPI upon delivery at your doorstep.
+                  </p>
+                </div>
+              </label>
+            )}
 
-              <MessageCircle className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+            {paymentSettings.whatsappEnabled && (
+              <label
+                className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-all ${
+                  paymentMethod === 'WhatsApp'
+                    ? 'border-[#8B1E3F] bg-[#FDF2F5]'
+                    : 'border-stone-200 hover:border-stone-300'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="WhatsApp"
+                  checked={paymentMethod === 'WhatsApp'}
+                  onChange={() => setPaymentMethod('WhatsApp')}
+                  className="mt-1 accent-[#8B1E3F]"
+                />
+                <MessageCircle className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-bold text-stone-900">
+                    Confirm &amp; Pay via WhatsApp
+                  </p>
+                  <p className="text-xs text-stone-500">
+                    Reserve your sizes now and complete UPI/GPay directly with our family store on WhatsApp.
+                  </p>
+                  <p className="text-xs text-emerald-600 font-semibold mt-1">
+                    Available
+                  </p>
+                </div>
+              </label>
+            )}
 
-              <div>
-                <p className="text-sm font-bold text-stone-900">
-                  Confirm & Pay via WhatsApp
-                </p>
-
-                <p className="text-xs text-stone-500">
-                  Reserve your sizes now and complete UPI/GPay directly with our family store on WhatsApp.
-                </p>
-
-                <p className="text-xs text-emerald-600 font-semibold mt-1">
-                  Available
-                </p>
-              </div>
-            </label>
-
-            <label
-              aria-disabled="true"
-              onClick={(e) => e.preventDefault()}
-              className="flex items-start gap-3 p-4 rounded-xl border border-stone-200 bg-stone-50 opacity-50 cursor-not-allowed select-none transition-all"
-            >
-              <input
-                type="radio"
-                name="paymentMethod"
-                value="Razorpay"
-                disabled
-                tabIndex={-1}
-                checked={false}
-                onChange={() => {}}
-                className="mt-1 accent-[#8B1E3F] pointer-events-none"
-              />
-              <CreditCard className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
-              <div>
-                <p className="text-sm font-bold text-stone-900">
-                  Online Payment (Razorpay UPI / Cards)
-                  <span className="ml-2 text-[11px] font-medium text-stone-500">
-                    (Currently Unavailable)
-                  </span>
-                </p>
-                <p className="text-xs text-stone-500">
-                  Instant payment via UPI, Debit/Credit Cards, or Netbanking.
-                </p>
-              </div>
-            </label>
+            {paymentSettings.razorpayEnabled && (
+              <label
+                className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-all ${
+                  paymentMethod === 'Razorpay'
+                    ? 'border-[#8B1E3F] bg-[#FDF2F5]'
+                    : 'border-stone-200 hover:border-stone-300'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="paymentMethod"
+                  value="Razorpay"
+                  checked={paymentMethod === 'Razorpay'}
+                  onChange={() => setPaymentMethod('Razorpay')}
+                  className="mt-1 accent-[#8B1E3F]"
+                />
+                <CreditCard className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-bold text-stone-900">
+                    Online Payment (Razorpay UPI / Cards)
+                  </p>
+                  <p className="text-xs text-stone-500">
+                    Instant payment via UPI, Debit/Credit Cards, or Netbanking.
+                  </p>
+                </div>
+              </label>
+            )}
           </div>
         </div>
 
@@ -980,7 +1022,12 @@ export default function CheckoutPage() {
 
             <button
               type="submit"
-              disabled={submitting || !termsAccepted || isBlocked}
+              disabled={
+                submitting ||
+                !termsAccepted ||
+                isBlocked ||
+                !paymentMethod
+              }
               className="w-full py-3.5 rounded-full bg-[#8B1E3F] hover:bg-[#6E1631] disabled:bg-stone-400 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md transition-colors"
             >
               <Lock className="w-4 h-4" />

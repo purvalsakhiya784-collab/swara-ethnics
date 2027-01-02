@@ -54,6 +54,10 @@ const {
   restoreCouponSliderVersion,
   uploadCouponSliderImage,
 } = require('../controllers/couponSliderController');
+const {
+  getAdminPaymentSettings,
+  updateAdminPaymentSettings,
+} = require('../controllers/paymentSettingsController');
 
 const router = express.Router();
 
@@ -117,6 +121,9 @@ router.delete('/reels/:id', deleteReelAdmin);
 
 router.get('/settings', getSettingsAdmin);
 router.put('/settings', updateSettingsAdmin);
+
+router.get('/payment-settings', getAdminPaymentSettings);
+router.put('/payment-settings', updateAdminPaymentSettings);
 
 router.get('/coupon-slider', getAdminCouponSlider);
 router.put('/coupon-slider/draft', saveCouponSliderDraft);
